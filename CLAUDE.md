@@ -4,7 +4,7 @@ A branch-centric git TUI. Branches are the home screen; status/staging, commit, 
 
 ## Stack
 - Go 1.27, module `github.com/alexnakagama/branchy`
-- Bubble Tea, Bubbles, Lip Gloss (one major version across all three)
+- Bubble Tea, Bubbles, Lip Gloss, all v2 via `charm.land/.../v2` (ADR 0003). Never import the v1 `github.com/charmbracelet` paths.
 - The `git` CLI, run as a subprocess. No go-git.
 
 ## Commands
@@ -33,4 +33,6 @@ Verify before calling work done: `gofmt -l . && go vet ./... && go test ./...`
 ## Docs
 - [docs/architecture.md](docs/architecture.md): packages, message flow, views
 - [docs/conventions.md](docs/conventions.md): parsing, errors, keys, styles, tests
+- [docs/keys.md](docs/keys.md): key map
+- [docs/roadmap.md](docs/roadmap.md): milestones, MVP scope
 - [docs/decisions/](docs/decisions/): ADRs
