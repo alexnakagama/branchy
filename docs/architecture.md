@@ -1,6 +1,6 @@
 # Architecture
 
-> Planned design; the code doesn't exist yet. Items marked TODO(verify) must be checked once implemented.
+> M0 is implemented (`cmd/branchy`, `internal/git/runner.go`, `internal/ui/app.go`); the rest is planned. Items marked TODO(verify) must be checked once implemented.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program`. Exits with a clear error outside a repo.
