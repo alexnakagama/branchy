@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M7 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M7 are implemented; M8 (hunk staging) is planned. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -48,8 +48,38 @@ Build in this order; each step ends green on the verify command, and parsers get
 
 Out of scope for M7: `stash branch`, stashing selected paths, `--keep-index`, renaming a stash.
 
+## M8: Hunk staging (planned, see [ADR 0005](decisions/0005-hunk-staging.md))
+Build in this order; each step ends green on the verify command, and parsers get fixture tests first.
+
+1. **Git layer, `internal/git/hunks.go`.**
+   - `Patch{Header []string, Hunks []Hunk, Plain bool}` and `Hunk{OldStart, OldLines, NewStart, NewLines int, Lines []string, Start int}`. `Start` is the hunk's line index in the diff text.
+   - `ParsePatch(diff)` reads one file's unified diff:
+     - `\ No newline at end of file` stays attached to its hunk.
+     - An empty line inside a hunk is a blank context line.
+     - `Plain` is false for binary, new, deleted, rename, copy and mode-only headers.
+   - `Patch.One(i)` returns the header plus hunk `i`, newline-terminated.
+   - `StageHunk`, `UnstageHunk`, `DiscardHunk(ctx, p, i)` run `apply [--cached] [--reverse] --whitespace=nowarn -` with `One(i)` on stdin. They refuse non-plain patches and an out-of-range `i`.
+   - `FileDiff` gets `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` (ADR 0005 rule 3).
+   - Tests:
+     - Parser fixtures: one hunk, several hunks, the no-newline marker, a blank context line, CRLF, a quoted or unicode path, and each non-plain header.
+     - Integration tests: staging hunk 2 of 3 leaves hunks 1 and 3 unstaged; unstage and discard one hunk; a stale patch is refused after the file is edited and the index is unchanged; it still works with `diff.noprefix=true` and `diff.context=0` set; a non-plain patch is refused.
+2. **UI plumbing.**
+   - `detailLoader` returns `detailResult{text, diff, patch *git.Patch}`, and `detailMsg` carries the patch. Parsing happens in the Cmd.
+   - `App` keeps the patch and `hunkSel` for the shown key and resets them when the key changes. After a refresh with the same key it clamps `hunkSel`, so the next hunk takes the selected one's place.
+3. **Hunk mode in the Status diff pane** (reached with `tab`).
+   - `n`/`N` move to the next or previous hunk and scroll to it; `j`/`k` still scroll.
+   - `space` stages the hunk, or unstages it in the staged section.
+   - `x` discards it, unstaged only. The confirm reads "Discard hunk 2/5 of <path>?" and defaults to Cancel.
+   - The selected hunk gets a `▌` gutter and the pane title shows "hunk 2/5". Lines are pre-split in the loader, so Update only moves the gutter.
+   - Everything goes through `a.mutate`. Refusals (ADR 0005 rule 4) set the error line.
+4. **Tests and docs.**
+   - UI flow tests: `n` moves the selection and updates the title; `space` stages and the selection survives the refresh; `x` defaults to Cancel; a second mutation is refused while busy; an untracked file is refused.
+   - Update `keys.md`, `architecture.md` and `conventions.md`, and mark this section implemented. Then run the code reviewer and fix its findings.
+
+Out of scope for M8: splitting hunks, line-level selection, hunks for untracked files, editing a patch.
+
 ## Out of scope for the MVP
-Conflict resolution UI, interactive rebase, worktree management, submodules, hunk-level staging. (Stash moved to M7.)
+Conflict resolution UI, interactive rebase, worktree management, submodules. (Stash moved to M7, hunk-level staging to M8.)
 
 ## Environment assumptions
 - Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.
