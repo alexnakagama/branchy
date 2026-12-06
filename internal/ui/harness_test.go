@@ -67,7 +67,7 @@ func drain(t *testing.T, a *App, cmd tea.Cmd) {
 		case nil:
 		case tea.BatchMsg:
 			queue = append(queue, m...)
-		case branchesMsg, statusMsg, logMsg, stashMsg, detailMsg, opDoneMsg, amendMsg, integrateMsg:
+		case branchesMsg, statusMsg, logMsg, stashMsg, detailMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg:
 			_, next := a.Update(m)
 			queue = append(queue, next)
 		default:

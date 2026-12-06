@@ -11,7 +11,12 @@ type branchesMsg struct {
 	branches []git.Branch
 	head     string // current branch name, "" when detached
 	detached bool
-	err      error
+	// base is the ref branches are compared with for the `merged` tag
+	// ("" when it could not be worked out); merged holds the local refs
+	// already merged into it.
+	base   string
+	merged map[string]bool
+	err    error
 }
 
 // statusMsg carries a fresh work-tree status.
@@ -72,4 +77,11 @@ type integrateMsg struct {
 	in      git.Integration
 	refusal string
 	err     error
+}
+
+// cleanupMsg carries the result of the branch cleanup scan (`c`).
+type cleanupMsg struct {
+	base  string
+	cands []git.Candidate
+	err   error
 }

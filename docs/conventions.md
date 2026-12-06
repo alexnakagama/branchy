@@ -29,6 +29,11 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. Continuing cherry-pick, revert and `am` is out of scope.
 
+## Branch cleanup
+- A bulk delete carries the full hash each branch had when it was analysed (`git.Candidate.Hash`); `DeleteBranches` re-resolves `refs/heads/<name>` right before each `branch -D` and keeps a branch that moved or is checked out now. The scan reads every hash in one `for-each-ref`, so a branch is analysed at exactly one hash. Failures don't stop the batch; they come back joined, one line each ("x kept: ...").
+- Patch-ids (squash detection) come only from diffs run with `diffFlags` (`--no-ext-diff --no-textconv --no-renames --binary -U3`, fixed prefixes), so user config can't change them. A diff or log too large to read is "no match", never an error.
+- The base is a full ref, never `HEAD`, checked by `checkBase` before it reaches git; no base means no tag and no cleanup (`ErrNoBase`). The expensive scan runs only on `c`; refresh does the single `--merged` call.
+
 ## Errors
 - Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
 

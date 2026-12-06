@@ -37,11 +37,14 @@ const (
 
 // modal is the active dialog, if any. Exactly one of the widgets is set.
 type modal struct {
-	confirm *components.Confirm
-	prompt  *components.Prompt
-	editor  *components.Editor
+	confirm   *components.Confirm
+	prompt    *components.Prompt
+	editor    *components.Editor
+	checklist *components.Checklist
 	// accept runs when the dialog is accepted; value is the prompt or editor text.
 	accept func(value string) tea.Cmd
+	// acceptSel runs when a checklist is accepted, with the ticked rows.
+	acceptSel func(selected []int) tea.Cmd
 }
 
 // App is the root model.
@@ -183,6 +186,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.refresh()
 	case integrateMsg:
 		return a.onIntegrate(msg)
+	case cleanupMsg:
+		return a.onCleanup(msg)
 	case amendMsg:
 		a.busy = ""
 		if msg.err != nil {
@@ -318,6 +323,14 @@ func (a *App) refresh() tea.Cmd {
 			m.branches, m.err = g.ListBranches(c)
 			if m.err == nil {
 				m.head, m.detached, m.err = g.CurrentBranch(c)
+			}
+			if m.err == nil {
+				// The tag is a hint: when it can't be worked out the list still shows.
+				if base, err := g.DefaultBase(c); err == nil {
+					if merged, err := g.MergedInto(c, base); err == nil {
+						m.base, m.merged = base, merged
+					}
+				}
 			}
 			return m
 		},
@@ -588,10 +601,21 @@ func (a *App) modalUpdate(msg tea.Msg) tea.Cmd {
 		var e components.Editor
 		e, cmd, res = m.editor.Update(msg)
 		m.editor, text = &e, e.Value()
+	case m.checklist != nil:
+		k, ok := msg.(tea.KeyPressMsg)
+		if !ok {
+			return nil
+		}
+		var c components.Checklist
+		c, res = m.checklist.Update(k)
+		m.checklist = &c
 	}
 	switch res {
 	case components.Accepted:
 		a.modal = nil
+		if m.checklist != nil {
+			return m.acceptSel(m.checklist.Selected())
+		}
 		return m.accept(text)
 	case components.Cancelled:
 		a.modal = nil
@@ -682,6 +706,8 @@ func (a *App) modalView(bodyH int) string {
 		return m.confirm.View(theme, a.width)
 	case m.prompt != nil:
 		return m.prompt.View(theme, a.width)
+	case m.checklist != nil:
+		return m.checklist.View(theme, a.width, bodyH)
 	default:
 		return m.editor.View(theme, a.width, bodyH)
 	}
@@ -737,7 +763,7 @@ func (a *App) hintLine() string {
 	var s string
 	switch a.view {
 	case viewBranches:
-		s = "enter switch  n new  R ren  d del  m merge  b rebase"
+		s = "enter switch  n new  R ren  d del  m merge  b rebase  c clean"
 	case viewStatus:
 		s = "space stage  a all  x discard  c commit  A amend  s stash  tab hunks"
 		if a.detailFocus {

@@ -32,10 +32,21 @@ type branchesView struct {
 	branches []git.Branch
 	head     string
 	detached bool
+	// base and merged drive the `merged` tag (see isMerged); twin is the
+	// local branch that mirrors a remote base ("main" for origin/main).
+	base   string
+	merged map[string]bool
+	twin   string
 }
 
 func (v *branchesView) set(m branchesMsg) {
 	v.branches, v.head, v.detached = m.branches, m.head, m.detached
+	v.base, v.merged, v.twin = m.base, m.merged, ""
+	for _, b := range m.branches {
+		if b.IsRemote() && b.Ref == m.base {
+			v.twin = b.Short
+		}
+	}
 	ids := make([]string, len(m.branches))
 	labels := make([]string, len(m.branches))
 	for i, b := range m.branches {
@@ -49,6 +60,27 @@ func (v *branchesView) selected() (git.Branch, bool) {
 		return v.branches[i], true
 	}
 	return git.Branch{}, false
+}
+
+// isMerged reports whether b gets the `merged` tag: a local branch, other
+// than the checked-out one, the base and the base's twin, that is already
+// merged into the base (ADR 0007 rule 3).
+func (v *branchesView) isMerged(b git.Branch) bool {
+	if b.IsRemote() || b.Current || !v.merged[b.Ref] || b.Ref == v.base {
+		return false
+	}
+	return v.twin == "" || b.Name != v.twin
+}
+
+// baseName is the display name of a base ref ("origin/main").
+func baseName(base string) string {
+	if base == "" {
+		return ""
+	}
+	if rest, ok := strings.CutPrefix(base, "refs/heads/"); ok {
+		return rest
+	}
+	return strings.TrimPrefix(base, "refs/remotes/")
 }
 
 func (v *branchesView) render(w int) string {
@@ -66,6 +98,10 @@ func (v *branchesView) render(w int) string {
 		}
 		name := sanitize(b.Name)
 		track := plainTrack(b)
+		merged := v.isMerged(b)
+		if merged {
+			track += " merged"
+		}
 		plain := mark + name + track
 		var styled string
 		switch {
@@ -78,6 +114,9 @@ func (v *branchesView) render(w int) string {
 		}
 		if b.Gone {
 			styled += styleRed.Render(" gone")
+		}
+		if merged {
+			styled += styleDim.Render(" merged")
 		}
 		return plain, styled
 	})
@@ -106,7 +145,8 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	}
 	g := a.git
 	head := a.br.head
-	key := "branch:" + b.Ref + "@" + b.Hash + "/" + head
+	base, merged := baseName(a.br.base), a.br.isMerged(b)
+	key := fmt.Sprintf("branch:%s@%s/%s/%s/%t", b.Ref, b.Hash, head, base, merged)
 	load := func(ctx context.Context) (detailResult, error) {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "%s  %s\n", b.Name, b.Hash)
@@ -115,6 +155,13 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 		}
 		if !b.Date.IsZero() {
 			fmt.Fprintf(&sb, "%s: %s\n", relTime(b.Date), b.Subject)
+		}
+		if base != "" {
+			if merged {
+				fmt.Fprintf(&sb, "merged into %s\n", base)
+			} else {
+				fmt.Fprintf(&sb, "base: %s\n", base)
+			}
 		}
 		sb.WriteString("\n")
 
@@ -153,6 +200,8 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.openPrompt("New branch from HEAD", "", validateName, func(name string) tea.Cmd {
 			return a.mutate("create "+sanitize(name), localTimeout, func(ctx context.Context) error { return a.git.CreateBranch(ctx, name) })
 		})
+	case key.Matches(msg, kCleanup):
+		return a.startCleanup()
 	case !ok:
 		return a.navigate(msg)
 	case key.Matches(msg, kEnter):

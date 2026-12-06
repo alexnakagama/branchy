@@ -52,6 +52,8 @@ Branches
   d D        delete / force delete (confirm)
   m          merge into HEAD           b  rebase HEAD onto it
              (both preview what happens and confirm first)
+  c          clean up: delete merged, squash-merged and gone branches
+             (pick them in a list, then confirm; merged ones are pre-ticked)
 
 Status
   space      stage / unstage           a  stage all
@@ -78,6 +80,7 @@ var (
 	kForceDel = key.NewBinding(key.WithKeys("D"))
 	kMerge    = key.NewBinding(key.WithKeys("m"))
 	kRebase   = key.NewBinding(key.WithKeys("b"))
+	kCleanup  = key.NewBinding(key.WithKeys("c"))
 
 	kSpace    = key.NewBinding(key.WithKeys("space", " "))
 	kStageAll = key.NewBinding(key.WithKeys("a"))

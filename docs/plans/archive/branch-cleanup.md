@@ -1,8 +1,10 @@
+Status: done 2026-12-06
+
 # Branch cleanup (M10)
 **Goal:** Tag local branches already merged into the default branch, and let `c` in Branches delete merged, squash-merged and gone branches in bulk, with one confirm.   **ADR:** `docs/decisions/0007-branch-cleanup.md` (written in task 1)
 
 ## Decisions
-- **Base** = `refs/remotes/<remote>/HEAD`, followed with `symbolic-ref --quiet`, using `origin`, or the only remote if there is just one. Fallbacks in order: local `main`, local `master`, then HEAD. Chosen by the user so results don't depend on what is checked out.
+- **Base** = `refs/remotes/<remote>/HEAD`, followed with `symbolic-ref --quiet`, using `origin`, or the only remote if there is just one. Fallbacks in order: local `main`, local `master`; none means no base (HEAD was dropped after review, see ADR 0007). Chosen by the user so results don't depend on what is checked out.
 - **Two tiers of detection.**
   - On every refresh, a single `for-each-ref --merged=<base> --format=%(refname)%00 refs/heads/` call drives the `merged` tag. It is cheap.
   - Squash and rebase-merge detection is expensive, so it runs only when `c` is pressed, inside a Cmd.
@@ -20,7 +22,7 @@
 - ⚠ The `--stable` patch-id of a squash commit matches the combined branch diff only when the squash merge had no conflicts. A conflicted squash-merge is missed and the branch stays unmerged. That errs on the safe side.
 - ⚠ To cap the cost of check (b), it is skipped when `<merge-base>..<base>` holds more than 2000 commits. Old branches then fall back to the cherry check and the `gone` flag.
 - Key `c` is free in Branches. `c` means commit in Status, but per-view reuse is the existing pattern, like `n` (new branch) and `n` (next hunk).
-- A repo with no commits, or a detached HEAD with no remote and no main or master, uses HEAD as the base. Pressing `c` while busy shows the busy error from `a.mutate`.
+- A repo with no commits, or with no remote HEAD, main or master, has no base: no `merged` tag, and `c` says it can't tell the default branch. Pressing `c` while busy shows the busy error from `a.mutate`.
 
 ## Touches
 - `internal/git/cleanup.go` (new), `internal/git/cleanup_test.go` (new)

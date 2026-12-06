@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M8 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M10 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -98,6 +98,19 @@ Build in this order; each step ends green on the verify command, and parsers get
 5. **Tests and docs.** UI flow tests for the preview, the refusals, conflict then continue and conflict then skip. Update `keys.md`, `architecture.md` and `conventions.md`, mark this section implemented, then run the code reviewer and fix its findings.
 
 Out of scope for M9: continuing a cherry-pick, revert or `am`; a conflict-resolution UI; interactive rebase; rebasing the selected branch onto HEAD; merge strategy options; "stash and merge".
+
+## M10: Branch cleanup (implemented, see [ADR 0007](decisions/0007-branch-cleanup.md))
+Build in this order; each step ends green on the verify command, and parsers get fixture tests first. The detailed plan is [plans/archive/branch-cleanup.md](plans/archive/branch-cleanup.md).
+
+1. **Git layer, `internal/git/cleanup.go`.**
+   - `DefaultBase`, `MergedInto` (one `for-each-ref --merged` call), `CleanupCandidates` (merged, squash/rebase-merged by `git cherry` and patch-ids, gone) and `DeleteBranches` (re-checks each hash before `branch -D`).
+   - Parsers `parseRefList`, `parseRefHashes`, `parseCherry`, `parsePatchIDs` have fixture tests; the rest run against temp repos (true merge, single and multi-commit squash, rebase-merge, gone, `diff.noprefix`).
+2. **Branches view.** `merged` tag in dim style for local branches that are merged into the base, except the current branch and the base's twin; the detail names the base.
+3. **`components.Checklist`.** Modal with `j`/`k`, `space`, `a`, `enter` (refused with nothing ticked) and `esc`.
+4. **`c` flow.** Scan in a Cmd (spinner), checklist (merged pre-ticked, gone-unmerged unticked and red), destructive confirm that defaults to Cancel, one `a.mutate`.
+5. **Tests and docs.** UI flow tests; update `keys.md`, `architecture.md`, `conventions.md`, mark this section implemented, then run the code reviewer and fix its findings.
+
+Out of scope for M10: deleting remote branches, deleting branches by age, parallel scanning, per-branch "why is this a candidate" detail beyond the reason in the list.
 
 ## Out of scope for the MVP
 Conflict resolution UI, interactive rebase, worktree management, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)

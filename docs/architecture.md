@@ -1,6 +1,6 @@
 # Architecture
 
-> M0–M9 are implemented. The MVP scope in the roadmap is covered.
+> M0–M10 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
@@ -10,19 +10,21 @@
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`.
   - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream).
+  - `cleanup.go`: `DefaultBase`, `MergedInto`, `CleanupCandidates` (merged, squash/rebase-merged via `git cherry` and `patch-id`, gone) and `DeleteBranches` (re-checks each hash).
   - `actions.go`: mutations (switch/create/rename/delete branch, merge and rebase against a preview, continue/skip, abort, stage/unstage/discard, commit/amend, fetch, pull `--ff-only`, push). Every user-supplied branch name goes through `ValidateBranchName`.
 - `internal/ui`: Bubble Tea models.
   - `app.go`: root model; active view, layout, status bar, modals, the busy lock and refresh; routes messages.
   - `hunks.go`: hunk mode of the Status diff pane (selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
+  - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `list.go` is the shared filterable list, `detail.go` the right-hand viewport.
-  - `components/`: confirm modal, one-line prompt, commit-message editor (styled through `Theme`).
+  - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
   - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
 
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
-          -> branchesMsg / statusMsg / logMsg / stashMsg / detailMsg / opDoneMsg / integrateMsg -> root Update
+          -> branchesMsg / statusMsg / logMsg / stashMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes)
           -> on error: first lines of stderr shown in the status bar
 ```
@@ -43,6 +45,9 @@ Merge/rebase conflicts are detected from status and shown as a banner. Files are
 
 ## Merge and rebase (M9)
 See [ADR 0006](decisions/0006-merge-rebase-flow.md). `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd (`busy = "checking merge"`) re-reads `Status` and `InProgress`, repeats the refusal on fresh state and computes `git.Integration`. Update gets `integrateMsg` and shows the refusal, "already up to date", or a confirm built by `previewText`. On yes, `a.mutate` runs `Merge`/`Rebase` with the preview; the git layer refuses a ref outside `refs/heads/`/`refs/remotes/`, tracked changes, and a HEAD or target that moved since the preview. `C`/`S` check `continueRefusal`/`skipRefusal` on loaded state and run `Continue`/`Skip`, which re-check the operation in progress. The refusal, preview and banner texts are pure functions with table tests.
+
+## Branch cleanup (M10)
+See [ADR 0007](decisions/0007-branch-cleanup.md). Every refresh also reads `DefaultBase` and `MergedInto` (one `for-each-ref --merged` call) for the `merged` tag; if that fails the list still shows. `c` sets `busy = "scanning branches"` and a Cmd re-reads the branches and runs `CleanupCandidates`; `cleanupMsg` opens a `components.Checklist` (no candidates: "nothing to clean up"). Accepting it opens a destructive confirm that runs one `a.mutate` calling `DeleteBranches` with the ticked candidates. The modal carries the checklist and an `acceptSel` callback instead of `accept`.
 
 ## Hunk staging (M8)
 See [ADR 0005](decisions/0005-hunk-staging.md). A detail loader returns `detailResult{text, diff, patch}`; the Status loader parses the diff into a `git.Patch` inside the Cmd, and `detailMsg` carries it with the pre-split, already sanitized and colored lines. `App.patch` is only set while it matches what the right pane shows (nil while loading and after any mutation). Hunk keys act on `a.patch.One(hunkSel)`; Update only moves the gutter (`detail.paint`). Everything mutating goes through `a.mutate`, and `git apply` is atomic, so a stale diff is refused, never half-applied.

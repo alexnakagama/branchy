@@ -28,6 +28,11 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `d` | Delete (confirm; `D` force, also confirm) |
 | `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
 | `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
+| `c` | Clean up: scan for merged, squash/rebase-merged and gone branches, pick them in a checklist, then confirm (default Cancel). Merged and squash-merged ones are pre-ticked; gone branches that are not merged are unticked and red. |
+
+Branches already merged into the default branch carry a dim `merged` tag. The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
+
+Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not red (or clears them; red rows are ticked one by one), `enter` accepts (needs at least one tick), `esc` cancels. If a branch moved after the scan, or is checked out now, it is kept and named in the error.
 
 Before `m`/`b` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
 
