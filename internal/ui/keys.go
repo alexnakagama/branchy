@@ -53,6 +53,10 @@ Status
   x          discard changes (confirm)
   c          commit                    A  amend last commit
   s          stash all changes (optional message)
+  tab        diff pane: hunk mode
+    n N      next / previous hunk
+    space    stage hunk (unstage in the staged section)
+    x        discard hunk (confirm, unstaged only)
 
 Log
   enter      toggle patch / stat
@@ -75,6 +79,9 @@ var (
 	kDiscard  = key.NewBinding(key.WithKeys("x"))
 	kCommit   = key.NewBinding(key.WithKeys("c"))
 	kAmend    = key.NewBinding(key.WithKeys("A"))
+
+	kNextHunk = key.NewBinding(key.WithKeys("n"))
+	kPrevHunk = key.NewBinding(key.WithKeys("N"))
 
 	kStash = key.NewBinding(key.WithKeys("s"))
 	kPop   = key.NewBinding(key.WithKeys("o"))

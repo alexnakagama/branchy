@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M7 are implemented; M8 (hunk staging) is planned. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M8 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -48,7 +48,7 @@ Build in this order; each step ends green on the verify command, and parsers get
 
 Out of scope for M7: `stash branch`, stashing selected paths, `--keep-index`, renaming a stash.
 
-## M8: Hunk staging (planned, see [ADR 0005](decisions/0005-hunk-staging.md))
+## M8: Hunk staging (implemented, see [ADR 0005](decisions/0005-hunk-staging.md))
 Build in this order; each step ends green on the verify command, and parsers get fixture tests first.
 
 1. **Git layer, `internal/git/hunks.go`.**
@@ -59,13 +59,16 @@ Build in this order; each step ends green on the verify command, and parsers get
      - `Plain` is false for binary, new, deleted, rename, copy and mode-only headers.
    - `Patch.One(i)` returns the header plus hunk `i`, newline-terminated.
    - `StageHunk`, `UnstageHunk`, `DiscardHunk(ctx, p, i)` run `apply [--cached] [--reverse] --whitespace=nowarn -` with `One(i)` on stdin. They refuse non-plain patches and an out-of-range `i`.
+   - `StageHunk` first runs `apply --reverse --check` against the work tree: `apply --cached` only looks at the index, so without it a hunk edited away in the work tree since the diff was read would still be staged.
+   - Hunk lines are cut by the counts in the `@@` header, not by prefix, so a content line like `--- x` or `diff --git` can't end a hunk. `Patch.Reason` says why a patch is not plain; `index` lines for symlinks (120000) and submodules (160000) are not plain either.
    - `FileDiff` gets `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` (ADR 0005 rule 3).
    - Tests:
      - Parser fixtures: one hunk, several hunks, the no-newline marker, a blank context line, CRLF, a quoted or unicode path, and each non-plain header.
      - Integration tests: staging hunk 2 of 3 leaves hunks 1 and 3 unstaged; unstage and discard one hunk; a stale patch is refused after the file is edited and the index is unchanged; it still works with `diff.noprefix=true` and `diff.context=0` set; a non-plain patch is refused.
 2. **UI plumbing.**
    - `detailLoader` returns `detailResult{text, diff, patch *git.Patch}`, and `detailMsg` carries the patch. Parsing happens in the Cmd.
-   - `App` keeps the patch and `hunkSel` for the shown key and resets them when the key changes. After a refresh with the same key it clamps `hunkSel`, so the next hunk takes the selected one's place.
+   - `App` keeps the patch, `hunkSel` and `hunkFile` (section + path, without the status letters, so staging one hunk keeps the selection). `hunkSel` resets when another file or section is selected and is clamped otherwise, so the next hunk takes the selected one's place.
+   - `App.patch` is nil while a diff loads and after any mutation, so a hunk action only ever uses the diff that is on screen.
 3. **Hunk mode in the Status diff pane** (reached with `tab`).
    - `n`/`N` move to the next or previous hunk and scroll to it; `j`/`k` still scroll.
    - `space` stages the hunk, or unstages it in the staged section.

@@ -56,9 +56,9 @@ func (a *App) logDetail() (string, string, detailLoader) {
 	if patch {
 		key += ":patch"
 	}
-	return key, sanitize(c.Short), func(ctx context.Context) (string, bool, error) {
+	return key, sanitize(c.Short), func(ctx context.Context) (detailResult, error) {
 		out, err := g.Show(ctx, c.Hash, patch)
-		return out, true, err
+		return detailResult{text: out, diff: true}, err
 	}
 }
 

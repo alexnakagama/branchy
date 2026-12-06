@@ -9,6 +9,13 @@
 - Push refuses to re-create a branch whose configured upstream was deleted on the remote.
 - Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
 
+## Hunks
+- Patches come only from git's own `diff` output, unchanged (ADR 0005). Never edit, re-number or recount a hunk; the only thing branchy chooses is which hunk of the file to send to `git apply`.
+- `FileDiff` pins `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` so user config can't change the patch format. Don't add flags that change hunk shape.
+- A hunk ends where its `@@` counts say, never at a line that merely looks like a header.
+- Hunk actions apply only to plain modifications (`Patch.Plain`); refuse everything else with `Patch.Reason` before running git.
+- The UI keeps the patch only while it is the diff on screen (`App.patch` is nil while loading and after a mutation).
+
 ## Stash
 - Never pass `stash@{N}` from the UI. Carry the stash's commit hash and let `internal/git` resolve it to the current index right before the command; refuse if it is gone.
 - Detect "nothing to stash" by comparing `refs/stash` before and after, not by matching git's output text.

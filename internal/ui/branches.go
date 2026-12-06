@@ -13,9 +13,18 @@ import (
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
-// detailLoader fetches the text for the right pane. diff says whether the text
-// is a unified diff that should be colored.
-type detailLoader func(ctx context.Context) (text string, diff bool, err error)
+// detailResult is what a loader fetched for the right pane.
+type detailResult struct {
+	text string
+	// diff says the text is a unified diff that should be colored.
+	diff bool
+	// patch is set for a diff whose hunks can be acted on (Status view); the
+	// loader parses it so Update never does.
+	patch *git.Patch
+}
+
+// detailLoader fetches the content for the right pane.
+type detailLoader func(ctx context.Context) (detailResult, error)
 
 // branchesView is the home view state.
 type branchesView struct {
@@ -98,7 +107,7 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	g := a.git
 	head := a.br.head
 	key := "branch:" + b.Ref + "@" + b.Hash + "/" + head
-	load := func(ctx context.Context) (string, bool, error) {
+	load := func(ctx context.Context) (detailResult, error) {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "%s  %s\n", b.Name, b.Hash)
 		if b.Upstream != "" {
@@ -125,14 +134,14 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 		if len(commits) == 0 {
 			var err error
 			if commits, err = g.ListCommits(ctx, b.Ref, 50); err != nil {
-				return "", false, err
+				return detailResult{}, err
 			}
 		}
 		sb.WriteString(heading + "\n")
 		for _, c := range commits {
 			fmt.Fprintf(&sb, "%s  %-12s %s  %s\n", c.Short, relTime(c.Date), c.Author, c.Subject)
 		}
-		return sb.String(), false, nil
+		return detailResult{text: sb.String()}, nil
 	}
 	return key, sanitize(b.Name), load
 }

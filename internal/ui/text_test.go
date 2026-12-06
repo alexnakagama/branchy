@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/alexnakagama/branchy/internal/git"
 )
 
 func TestSanitizeBlock(t *testing.T) {
@@ -42,8 +44,23 @@ func TestColorizeDiffKeepsLines(t *testing.T) {
 
 func TestPrepareDetail(t *testing.T) {
 	big := strings.Repeat("+line \x1b[31m\n", maxDetailLines*2)
-	got := prepareDetail(big, true)
+	got, lines := prepareDetail(detailResult{text: big, diff: true})
+	if lines != nil {
+		t.Error("a diff without a patch must come back as text")
+	}
 	if strings.Count(got, "\n") > maxDetailLines+1 || strings.Contains(got, "\x1b[31m") {
 		t.Errorf("not capped/sanitized: %d newlines", strings.Count(got, "\n"))
+	}
+}
+
+func TestPrepareDetailKeepsHunkLineIndexes(t *testing.T) {
+	d := "diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\r\n-b\x1b[31m\n+c\n"
+	p := git.ParsePatch(d)
+	text, lines := prepareDetail(detailResult{text: d, diff: true, patch: p})
+	if text != "" || len(lines) < 9 {
+		t.Fatalf("text=%q lines=%d", text, len(lines))
+	}
+	if !strings.Contains(lines[p.Hunks[0].Start], "@@") || strings.Contains(strings.Join(lines, ""), "\x1b[31m") {
+		t.Errorf("hunk start %d points at %q", p.Hunks[0].Start, lines[p.Hunks[0].Start])
 	}
 }

@@ -121,12 +121,19 @@ func (a *App) statusDetail() (string, string, detailLoader) {
 	}
 	g := a.git
 	key := "status:" + string(rune('0'+e.sec)) + e.file.Path + string([]byte{e.file.X, e.file.Y})
-	return key, sanitize(e.file.Path), func(ctx context.Context) (string, bool, error) {
+	return key, sanitize(e.file.Path), func(ctx context.Context) (detailResult, error) {
 		out, err := g.FileDiff(ctx, e.file, e.sec == secStaged)
-		if err == nil && out == "" {
-			out = "(no textual changes)"
+		if err != nil {
+			return detailResult{}, err
 		}
-		return out, true, err
+		if out == "" {
+			return detailResult{text: "(no textual changes)", diff: true}, nil
+		}
+		res := detailResult{text: out, diff: true}
+		if e.sec == secStaged || e.sec == secUnstaged {
+			res.patch = git.ParsePatch(out)
+		}
+		return res, nil
 	}
 }
 

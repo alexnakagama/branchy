@@ -36,6 +36,20 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `c` | Commit (message modal) |
 | `A` | Amend last commit (message modal prefilled) |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
+| `tab` | Focus the diff pane: hunk mode |
+
+### Status: hunk mode (diff pane focused)
+Works on plain modifications of tracked files. Untracked, conflicted, binary, new, deleted, renamed and mode-only changes are refused with a message pointing at the whole-file keys.
+
+| Key | Action |
+|---|---|
+| `n` / `N` | Next / previous hunk (marked with `▌`; the pane title shows "hunk 2/5") |
+| `space` | Stage the hunk, or unstage it in the staged section |
+| `x` | Discard the hunk (confirm, default Cancel; unstaged section only) |
+| `j` `k` `g` `G` `ctrl+d` `ctrl+u` | Scroll |
+| `tab` | Back to the file list |
+
+Hunk mode ends by itself when the selection moves to another file or section (for example after staging the last hunk), so a repeated key press can't act on it unseen. Hunks past the display cap (5000 lines) can't be selected; use the whole-file keys.
 
 ## Log
 `enter` toggles patch vs stat in the detail pane. (copying the hash is not implemented.)

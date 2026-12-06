@@ -1,13 +1,13 @@
 # 0005: Hunk-level staging (M8)
 
-Status: accepted (2026-12-06), not yet implemented
+Status: accepted (2026-12-06), implemented
 
 ## Decision
 In the Status view's diff pane, the user selects a single hunk and stages it, unstages it or discards it. The full spec is in the M8 section of [roadmap.md](../roadmap.md).
 
 Four rules shape the design:
 1. **Patches come only from git's own diff output, unchanged.** branchy never edits hunk lines. A patch is the file header plus exactly one hunk, applied with `git apply` reading from stdin:
-   - stage: `apply --cached` of the work-tree diff
+   - stage: `apply --cached` of the work-tree diff, after an `apply --reverse --check` against the work tree (`--cached` alone only checks the index, so a hunk the user edited away since would still be staged)
    - unstage: `apply --cached --reverse` of the staged diff
    - discard: `apply --reverse` of the work-tree diff (confirm, default focus Cancel)
 2. **Staleness is git's job.** `git apply` is atomic: if the file changed since the diff was read, the patch does not apply and nothing changes. branchy shows "file changed, refresh" and reloads. It never retries with `--3way`, `--recount` or fuzz.

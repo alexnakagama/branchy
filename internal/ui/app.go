@@ -65,6 +65,17 @@ type App struct {
 	// dtCancel stops the superseded detail load's git process.
 	dtCancel context.CancelFunc
 
+	// patch is the parsed diff of the status entry shown in the right pane. It
+	// is nil while that diff is loading or after a mutation, so a hunk action
+	// can only ever use the diff that is on screen. patchKey is the detail key
+	// it was loaded for.
+	patch    *git.Patch
+	patchKey string
+	// hunkSel is the selected hunk of the file identified by hunkFile; it is
+	// reset when another file or section is selected and clamped otherwise.
+	hunkSel  int
+	hunkFile string
+
 	repo       git.Status // latest status, for the header and banner
 	repoLoaded bool
 	op         git.Operation
@@ -113,6 +124,7 @@ func (a *App) quit() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.update(msg)
 	a.layout()
+	a.paintHunks()
 	return a, cmd
 }
 
@@ -143,13 +155,19 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 			return nil // stale answer for an earlier selection or load
 		}
 		if msg.err != nil {
-			a.dt.show(msg.key, "error: "+sanitize(errLine(msg.err)))
+			a.dt.show(msg.key, "error: "+sanitize(errLine(msg.err)), nil)
 			return nil
 		}
-		a.dt.show(msg.key, msg.text)
+		a.dt.show(msg.key, msg.text, msg.lines)
+		a.onPatch(msg)
 		return nil
 	case opDoneMsg:
 		a.busy = ""
+		a.patch = nil // the diff on screen is out of date until it reloads
+		a.dtGen++     // and so is any load still in flight
+		if a.dtCancel != nil {
+			a.dtCancel()
+		}
 		offer := a.offer
 		a.offer = nil
 		a.pendingOffer = nil
@@ -203,7 +221,11 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kView4):
 		return a.setView(viewStash)
 	case key.Matches(msg, kTab):
-		a.detailFocus = !a.detailFocus
+		if a.detailFocus {
+			a.detailFocus = false
+		} else {
+			a.enterDetail()
+		}
 		return nil
 	case key.Matches(msg, kHelp):
 		a.help = true
@@ -227,6 +249,11 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if a.detailFocus {
+		if a.view == viewStatus {
+			if cmd, ok := a.hunkKey(msg); ok {
+				return cmd
+			}
+		}
 		a.dt.handleKey(msg)
 		return nil
 	}
@@ -400,6 +427,7 @@ func (a *App) syncDetail(force bool) tea.Cmd {
 			a.dtCancel()
 			a.dtCancel = nil
 		}
+		a.patch = nil
 		a.dt.clear()
 		a.dt.title = ""
 		return nil
@@ -409,6 +437,7 @@ func (a *App) syncDetail(force bool) tea.Cmd {
 		return nil
 	}
 	a.dt.loading(key)
+	a.patch = nil
 	a.dtGen++
 	if a.dtCancel != nil {
 		a.dtCancel()
@@ -424,11 +453,12 @@ func (a *App) syncDetail(force bool) tea.Cmd {
 		}()
 		c, cancel := context.WithTimeout(ctx, readTimeout)
 		defer cancel()
-		text, diff, err := load(c)
+		res, err := load(c)
 		if err != nil {
 			return detailMsg{key: key, gen: gen, err: err}
 		}
-		return detailMsg{key: key, gen: gen, text: prepareDetail(text, diff)}
+		text, lines := prepareDetail(res)
+		return detailMsg{key: key, gen: gen, text: text, lines: lines, patch: res.patch}
 	}
 }
 
@@ -644,7 +674,7 @@ func (a *App) render() string {
 			theme.Box.Render(helpText+"\n\n"+styleDim.Render("press any key to close")))
 	default:
 		left := pane(a.leftTitle(), a.leftBody(leftW-2), leftW, bodyH, !a.detailFocus)
-		right := pane(sanitize(a.dt.title), a.dt.vp.View(), rightW, bodyH, a.detailFocus)
+		right := pane(sanitize(a.dt.title)+a.hunkTitle(), a.dt.vp.View(), rightW, bodyH, a.detailFocus)
 		body = lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 	}
 	parts = append(parts, body, a.statusLine(), a.hintLine())
@@ -715,7 +745,10 @@ func (a *App) hintLine() string {
 	case viewBranches:
 		s = "enter switch  n new  R ren  d del  m merge  b rebase"
 	case viewStatus:
-		s = "space stage  a all  x discard  c commit  A amend  s stash"
+		s = "space stage  a all  x discard  c commit  A amend  s stash  tab hunks"
+		if a.detailFocus {
+			s = "n/N hunk  space stage/unstage hunk  x discard hunk  j/k scroll  tab files"
+		}
 	case viewStash:
 		s = "enter apply  o pop  d drop  s stash"
 	default:

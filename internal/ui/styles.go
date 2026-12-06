@@ -28,6 +28,7 @@ var (
 	styleYellow   = lipgloss.NewStyle().Foreground(colYellow)
 	styleCyan     = lipgloss.NewStyle().Foreground(colCyan)
 	styleBold     = lipgloss.NewStyle().Bold(true)
+	styleAccent   = lipgloss.NewStyle().Foreground(colAccent).Bold(true)
 	styleSection  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 
 	stylePane   = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colDim)

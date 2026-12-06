@@ -183,9 +183,13 @@ func (r Runner) InProgress(ctx context.Context) (Operation, error) {
 
 // FileDiff returns the diff for one file. staged selects index-vs-HEAD;
 // otherwise it is work-tree-vs-index (untracked files diff against /dev/null).
-// External diff drivers and textconv filters are disabled.
+// External diff drivers and textconv filters are disabled, and the output is
+// pinned against user config (`diff.noprefix`, `diff.mnemonicPrefix`,
+// `diff.context`, `diff.relative`) so ParsePatch and `git apply` always see
+// the same `a/` `b/` format with three lines of context.
 func (r Runner) FileDiff(ctx context.Context, f FileChange, staged bool) (string, error) {
-	base := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv"}
+	base := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"-U3", "--src-prefix=a/", "--dst-prefix=b/", "--no-relative"}
 	var (
 		res Result
 		err error

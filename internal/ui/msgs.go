@@ -44,7 +44,11 @@ type detailMsg struct {
 	// text is already sanitized, capped and colored by the loader, so Update
 	// only has to hand it to the viewport.
 	text string
-	err  error
+	// lines is the same prepared text pre-split, set instead of text for a
+	// diff with a patch so Update only has to move the hunk gutter.
+	lines []string
+	patch *git.Patch
+	err   error
 }
 
 // opDoneMsg reports the end of a mutating git operation.

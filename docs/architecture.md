@@ -1,6 +1,6 @@
 # Architecture
 
-> M0–M7 are implemented. The MVP scope in the roadmap is covered.
+> M0–M8 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
@@ -8,9 +8,11 @@
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
+  - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`.
   - `actions.go`: mutations (switch/create/rename/delete branch, merge, rebase, abort, stage/unstage/discard, commit/amend, fetch, pull `--ff-only`, push). Every user-supplied branch name goes through `ValidateBranchName`.
 - `internal/ui`: Bubble Tea models.
   - `app.go`: root model; active view, layout, status bar, modals, the busy lock and refresh; routes messages.
+  - `hunks.go`: hunk mode of the Status diff pane (selection, gutter, keys, refusals).
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `list.go` is the shared filterable list, `detail.go` the right-hand viewport.
   - `components/`: confirm modal, one-line prompt, commit-message editor (styled through `Theme`).
   - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
@@ -36,6 +38,9 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 4 | Stash | stashes, newest first | diff of the stash + its untracked files |
 
 Merge/rebase conflicts are detected from status and shown as a banner; resolving them happens outside the app in the MVP.
+
+## Hunk staging (M8)
+See [ADR 0005](decisions/0005-hunk-staging.md). A detail loader returns `detailResult{text, diff, patch}`; the Status loader parses the diff into a `git.Patch` inside the Cmd, and `detailMsg` carries it with the pre-split, already sanitized and colored lines. `App.patch` is only set while it matches what the right pane shows (nil while loading and after any mutation). Hunk keys act on `a.patch.One(hunkSel)`; Update only moves the gutter (`detail.paint`). Everything mutating goes through `a.mutate`, and `git apply` is atomic, so a stale diff is refused, never half-applied.
 
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

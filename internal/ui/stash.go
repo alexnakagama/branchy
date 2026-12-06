@@ -72,10 +72,10 @@ func (a *App) stashDetail() (string, string, detailLoader) {
 	}
 	g := a.git
 	key := "stash:" + s.Hash
-	return key, "stash " + sanitize(s.Short), func(ctx context.Context) (string, bool, error) {
+	return key, "stash " + sanitize(s.Short), func(ctx context.Context) (detailResult, error) {
 		out, err := g.StashShow(ctx, s.Hash)
 		if err != nil {
-			return "", false, err
+			return detailResult{}, err
 		}
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "  %s\n", sanitize(s.Message))
@@ -87,7 +87,7 @@ func (a *App) stashDetail() (string, string, detailLoader) {
 			out = "  (no changes)"
 		}
 		sb.WriteString(out)
-		return sb.String(), true, nil
+		return detailResult{text: sb.String(), diff: true}, nil
 	}
 }
 
