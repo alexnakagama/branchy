@@ -7,6 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,6 +40,9 @@ func run() error {
 		return err
 	}
 
-	_, err = tea.NewProgram(ui.New(root)).Run()
+	// Cancelling the context on exit or SIGTERM stops any git child process.
+	appCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	_, err = tea.NewProgram(ui.NewWithContext(appCtx, root)).Run()
 	return err
 }

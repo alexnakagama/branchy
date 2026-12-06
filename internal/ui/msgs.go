@@ -1,0 +1,53 @@
+package ui
+
+import "github.com/alexnakagama/branchy/internal/git"
+
+// Messages produced by tea.Cmds. Every git call reports back through one of
+// these; nothing blocks in Update or View.
+
+// branchesMsg carries a fresh branch list.
+type branchesMsg struct {
+	seq      int
+	branches []git.Branch
+	head     string // current branch name, "" when detached
+	detached bool
+	err      error
+}
+
+// statusMsg carries a fresh work-tree status.
+type statusMsg struct {
+	seq    int
+	status git.Status
+	op     git.Operation
+	err    error
+}
+
+// logMsg carries the commits on HEAD.
+type logMsg struct {
+	seq     int
+	commits []git.Commit
+	err     error
+}
+
+// detailMsg carries the text for the right pane. key and gen identify the
+// request so a slow answer for a stale selection or an older load is dropped.
+type detailMsg struct {
+	key string
+	gen int // load generation; only the latest load for a key is shown
+	// text is already sanitized, capped and colored by the loader, so Update
+	// only has to hand it to the viewport.
+	text string
+	err  error
+}
+
+// opDoneMsg reports the end of a mutating git operation.
+type opDoneMsg struct {
+	name string
+	err  error
+}
+
+// amendMsg carries the message of the commit being amended.
+type amendMsg struct {
+	message string
+	err     error
+}

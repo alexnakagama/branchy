@@ -1,5 +1,7 @@
 # Roadmap
 
+Status: M0–M6 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
 ## M0: Scaffold
@@ -30,6 +32,6 @@ Fetch/pull/push with spinner, one mutating op at a time, merge/rebase with confi
 Conflict resolution UI, interactive rebase, stash, worktree management, submodules, hunk-level staging.
 
 ## Environment assumptions
-- Minimum git 2.30 (`--porcelain=v2`, `--force-with-lease` behavior). TODO(verify) the exact floor once the parsers exist.
+- Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.
 - Bare repos: exit with a clear error. Linked worktrees: work normally, since `-C <root>` handles them.
 - Terminal under 60x15: show a "terminal too small" message instead of rendering panes.

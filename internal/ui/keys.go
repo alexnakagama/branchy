@@ -1,0 +1,72 @@
+package ui
+
+import "charm.land/bubbles/v2/key"
+
+// Key bindings. Update docs/keys.md when these change.
+var (
+	kQuit    = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
+	kView1   = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
+	kView2   = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
+	kView3   = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
+	kTab     = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
+	kHelp    = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
+	kRefresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
+	kFetch   = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
+	kPull    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
+	kPush    = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
+	kForce   = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
+	kAbort   = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase"))
+
+	kUp     = key.NewBinding(key.WithKeys("k", "up"))
+	kDown   = key.NewBinding(key.WithKeys("j", "down"))
+	kTop    = key.NewBinding(key.WithKeys("g", "home"))
+	kBottom = key.NewBinding(key.WithKeys("G", "end"))
+	kPgUp   = key.NewBinding(key.WithKeys("ctrl+u", "pgup"))
+	kPgDown = key.NewBinding(key.WithKeys("ctrl+d", "pgdown"))
+	kFilter = key.NewBinding(key.WithKeys("/"))
+	kEsc    = key.NewBinding(key.WithKeys("esc"))
+	kEnter  = key.NewBinding(key.WithKeys("enter"))
+)
+
+// helpText is what the `?` overlay shows.
+const helpText = `Global
+  1 2 3      Branches / Status / Log
+  tab        switch between list and detail pane
+  r          refresh          ?  toggle help      q  quit
+  f          fetch            p  pull (fast-forward only)
+  P          push             F  force push (with lease, confirm)
+  X          abort an in-progress merge or rebase (confirm)
+
+Lists
+  j k        move             g G  top / bottom   ctrl+d ctrl+u  page
+  /          filter           esc  clear filter / close modal
+
+Branches
+  enter      switch (remote branch: create tracking branch)
+  n          new branch from HEAD      R  rename
+  d D        delete / force delete (confirm)
+  m          merge into HEAD (confirm) b  rebase HEAD onto it (confirm)
+
+Status
+  space      stage / unstage           a  stage all
+  x          discard changes (confirm)
+  c          commit                    A  amend last commit
+
+Log
+  enter      toggle patch / stat`
+
+// View-specific bindings.
+var (
+	kNew      = key.NewBinding(key.WithKeys("n"))
+	kRename   = key.NewBinding(key.WithKeys("R"))
+	kDelete   = key.NewBinding(key.WithKeys("d"))
+	kForceDel = key.NewBinding(key.WithKeys("D"))
+	kMerge    = key.NewBinding(key.WithKeys("m"))
+	kRebase   = key.NewBinding(key.WithKeys("b"))
+
+	kSpace    = key.NewBinding(key.WithKeys("space", " "))
+	kStageAll = key.NewBinding(key.WithKeys("a"))
+	kDiscard  = key.NewBinding(key.WithKeys("x"))
+	kCommit   = key.NewBinding(key.WithKeys("c"))
+	kAmend    = key.NewBinding(key.WithKeys("A"))
+)

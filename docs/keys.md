@@ -1,4 +1,4 @@
-# Key map (draft)
+# Key map
 
 Bindings are defined in `internal/ui/keys.go`. Update this file when they change.
 
@@ -9,7 +9,9 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `tab` | Move focus between list and detail pane |
 | `?` | Toggle help |
 | `r` | Refresh |
-| `f` `p` `P` | Fetch / pull / push (`P` with force-with-lease needs confirm) |
+| `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote, if there is exactly one. |
+| `F` | Force push with `--force-with-lease` (confirm) |
+| `X` | Abort an in-progress merge or rebase (confirm) |
 | `q`, `ctrl+c` | Quit |
 
 ## Navigation (all lists)
@@ -19,7 +21,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | Key | Action |
 |---|---|
 | `enter` | Checkout selected branch. A remote branch with no local twin creates a tracking branch. |
-| `n` | New branch from HEAD (prompt) |
+| `n` | New branch from HEAD and switch to it (prompt) |
 | `R` | Rename (prompt) |
 | `d` | Delete (confirm; `D` force, also confirm) |
 | `m` | Merge selected into HEAD (confirm) |
@@ -35,7 +37,9 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `A` | Amend last commit (message modal prefilled) |
 
 ## Log
-`enter` toggles patch vs stat in the detail pane. `y` copies the hash (TODO(verify): clipboard in v2).
+`enter` toggles patch vs stat in the detail pane. (copying the hash is not implemented.)
 
 ## Confirm modal
-`y`/`enter` confirms, `n`/`esc` cancels. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions.
+`y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.
+
+Commit modal: `ctrl+s` commits, `esc` cancels.

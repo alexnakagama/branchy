@@ -1,15 +1,15 @@
 # Conventions
 
-> Planned; update as code lands. TODO(verify) once the build steps are implemented.
-
 ## Talking to git
 - Always via `internal/git`'s runner. Pass `context.Context` so long ops can be cancelled.
-- Machine-readable output only: `status --porcelain=v2 -z --branch`, `for-each-ref --format=...`, `log --format=...` with `%x1f` between fields and `%x1e` between records.
+- Machine-readable output only: `status --porcelain=v2 -z --branch`, and `for-each-ref`/`log` with `--format`. Every format field is terminated by NUL (`%00` for `for-each-ref`, `%x00` for `log`), which cannot occur in refs, subjects or author names; records are recovered by counting fields (`splitFields`), so untrusted text can't shift fields.
 - Commit messages go through stdin (`git commit -F -`), never interpolated into args.
-- Branch names from user input are validated with `git check-ref-format --branch` and passed as separate args.
+- Branch names from user input are validated (`ValidateBranchName`: no leading `-`, no whitespace/control chars, `check-ref-format --branch`, output must equal input) and passed as separate args after `--`. Revisions go after `--end-of-options`; commit hashes are matched against a hex regexp.
+- Paths are passed after `--`, and the runner sets `GIT_LITERAL_PATHSPECS=1` so names like `*.txt` or `:(top)x` are literal. Diffs run with `--no-ext-diff --no-textconv`.
+- Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
 
 ## Errors
-- Git functions return `error` wrapping git's trimmed stderr. The UI shows it in the status bar; it never panics or exits on a git error.
+- Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar; it never panics or exits on a git error.
 
 ## UI
 - Key bindings live in `internal/ui/keys.go` as `key.Binding`s with help text, so `?` help stays accurate.
@@ -20,3 +20,5 @@
 - Parsers: table-driven tests on fixture strings (empty repo, detached HEAD, no upstream, renames, paths with spaces/newlines).
 - Actions: integration tests that `git init` in `t.TempDir()`, set `user.name`/`user.email` locally, and assert results via the parsers.
 - UI: test model `Update` logic with synthetic messages where practical; no snapshot tests for now.
+
+- UI flow tests (`internal/ui/flow_test.go`) drive `Update` with key messages against a real temp repo; `harness_test.go` feeds only the app's own messages back, because spinner ticks and cursor blinks reschedule forever.

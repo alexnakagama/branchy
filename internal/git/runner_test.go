@@ -40,7 +40,7 @@ func TestCleanEnv(t *testing.T) {
 			t.Errorf("env still contains %q: %v", bad, env)
 		}
 	}
-	for _, want := range []string{"PATH=/bin", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"} {
+	for _, want := range []string{"PATH=/bin", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("env missing %q: %v", want, env)
 		}
@@ -140,5 +140,59 @@ func TestRun(t *testing.T) {
 	cancel()
 	if _, err := r.Run(cctx, nil, "status"); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancel: got %v", err)
+	}
+}
+
+func TestBatchSSH(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("GIT_SSH", "")
+	if got := r.batchSSH(ctx); len(got) != 2 || !strings.Contains(got[1], "BatchMode=yes") {
+		t.Errorf("default: %v", got)
+	}
+	g(t, r, "config", "core.sshCommand", "ssh -i mykey")
+	if got := r.batchSSH(ctx); got != nil {
+		t.Errorf("must respect core.sshCommand, got %v", got)
+	}
+	g(t, r, "config", "--unset", "core.sshCommand")
+	t.Setenv("GIT_SSH_COMMAND", "ssh -i other")
+	if got := r.batchSSH(ctx); got != nil {
+		t.Errorf("must respect GIT_SSH_COMMAND, got %v", got)
+	}
+}
+
+func TestCmdName(t *testing.T) {
+	if got := cmdName([]string{"-c", "a=b", "fetch", "--all"}); got != "fetch" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRunAllow(t *testing.T) {
+	ctx := context.Background()
+	r := Runner{Dir: gitInit(t)}
+	if _, err := r.Run(ctx, nil, "diff", "--no-index", "--quiet", "/dev/null", "/etc/hostname"); err == nil {
+		t.Error("exit 1 should be an error with Run")
+	}
+	if _, err := r.RunAllow(ctx, nil, []int{1}, "diff", "--no-index", "--quiet", "/dev/null", "/etc/hostname"); err != nil {
+		t.Errorf("exit 1 should be allowed: %v", err)
+	}
+}
+
+func TestCapBuffer(t *testing.T) {
+	var c capBuffer
+	if _, err := c.Write(make([]byte, maxOutput)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write([]byte("x")); !errors.Is(err, ErrOutputTooLarge) || !c.over {
+		t.Errorf("got %v over=%v, want ErrOutputTooLarge", err, c.over)
+	}
+}
+
+func TestLastLine(t *testing.T) {
+	for in, want := range map[string]string{"": "", "a": "a", "a\nb\n": "b", "x\n\n  y  \n\n": "y"} {
+		if got := lastLine(in); got != want {
+			t.Errorf("lastLine(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

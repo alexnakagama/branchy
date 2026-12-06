@@ -2,69 +2,723 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
-	"unicode"
+	"time"
 
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 const (
 	minWidth  = 60
 	minHeight = 15
+
+	readTimeout   = 30 * time.Second
+	localTimeout  = 2 * time.Minute // commits may run hooks; rebases take a while
+	remoteTimeout = 10 * time.Minute
 )
+
+type viewID int
+
+const (
+	viewBranches viewID = iota
+	viewStatus
+	viewLog
+)
+
+// modal is the active dialog, if any. Exactly one of the widgets is set.
+type modal struct {
+	confirm *components.Confirm
+	prompt  *components.Prompt
+	editor  *components.Editor
+	// accept runs when the dialog is accepted; value is the prompt or editor text.
+	accept func(value string) tea.Cmd
+}
 
 // App is the root model.
 type App struct {
-	root          string
+	ctx    context.Context
+	cancel context.CancelFunc
+	git    git.Runner
+	root   string
+
 	width, height int
+	view          viewID
+	detailFocus   bool
+	seq           int // generation of the latest refresh; older results are dropped
+
+	br    branchesView
+	st    statusView
+	lg    logView
+	dt    detail
+	dtGen int // generation of the latest detail load
+
+	repo       git.Status // latest status, for the header and banner
+	repoLoaded bool
+	op         git.Operation
+
+	modal *modal
+	busy  string // name of the running mutating operation, "" when idle
+	spin  spinner.Model
+	err   string
+	info  string
+	help  bool
 }
 
 // New returns the root model for the repository at root.
-func New(root string) App { return App{root: root} }
+func New(root string) *App { return NewWithContext(context.Background(), root) }
+
+// NewWithContext is New with a parent context; cancelling it stops any
+// running git command.
+func NewWithContext(parent context.Context, root string) *App {
+	ctx, cancel := context.WithCancel(parent)
+	return &App{
+		ctx: ctx, cancel: cancel,
+		git:  git.Runner{Dir: root},
+		root: root,
+		dt:   newDetail(),
+		spin: spinner.New(spinner.WithSpinner(spinner.Dot)),
+	}
+}
 
 // Init implements tea.Model.
-func (a App) Init() tea.Cmd { return nil }
+func (a *App) Init() tea.Cmd { return a.refresh() }
+
+// quit cancels running git commands and exits.
+func (a *App) quit() tea.Cmd {
+	a.cancel()
+	return tea.Quit
+}
 
 // Update implements tea.Model.
-func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := a.update(msg)
+	a.layout()
+	return a, cmd
+}
+
+func (a *App) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
+		return nil
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return a, tea.Quit
+		return a.handleKey(msg)
+	case spinner.TickMsg:
+		if a.busy == "" {
+			return nil
 		}
+		var cmd tea.Cmd
+		a.spin, cmd = a.spin.Update(msg)
+		return cmd
+	case branchesMsg:
+		return a.onBranches(msg)
+	case statusMsg:
+		return a.onStatus(msg)
+	case logMsg:
+		return a.onLog(msg)
+	case detailMsg:
+		if msg.key != a.dt.key || msg.gen != a.dtGen {
+			return nil // stale answer for an earlier selection or load
+		}
+		if msg.err != nil {
+			a.dt.show(msg.key, "error: "+sanitize(errLine(msg.err)))
+			return nil
+		}
+		a.dt.show(msg.key, msg.text)
+		return nil
+	case opDoneMsg:
+		a.busy = ""
+		if msg.err != nil {
+			a.err = errLine(msg.err)
+		} else {
+			a.info = msg.name + ": done"
+		}
+		return a.refresh() // state may have changed even on failure (conflicts)
+	case amendMsg:
+		a.busy = ""
+		if msg.err != nil {
+			a.err = errLine(msg.err)
+			return nil
+		}
+		return a.openEditor("Amend commit", msg.message, true)
 	}
-	return a, nil
+	// Anything else (cursor blink, ...) belongs to the active modal.
+	return a.modalUpdate(msg)
 }
 
+func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "ctrl+c" {
+		return a.quit()
+	}
+	if a.modal != nil {
+		return a.modalUpdate(msg)
+	}
+	if a.help {
+		a.help = false
+		return nil
+	}
+	if l := a.list(); l.filtering {
+		l.handleKey(msg)
+		return a.syncDetail(false)
+	}
+
+	switch {
+	case key.Matches(msg, kQuit):
+		return a.quit()
+	case key.Matches(msg, kView1):
+		return a.setView(viewBranches)
+	case key.Matches(msg, kView2):
+		return a.setView(viewStatus)
+	case key.Matches(msg, kView3):
+		return a.setView(viewLog)
+	case key.Matches(msg, kTab):
+		a.detailFocus = !a.detailFocus
+		return nil
+	case key.Matches(msg, kHelp):
+		a.help = true
+		return nil
+	case key.Matches(msg, kRefresh):
+		a.err, a.info = "", ""
+		return a.refresh()
+	case key.Matches(msg, kFetch):
+		return a.mutate("fetch", remoteTimeout, a.git.Fetch)
+	case key.Matches(msg, kPull):
+		return a.mutate("pull", remoteTimeout, a.git.Pull)
+	case key.Matches(msg, kPush):
+		return a.mutate("push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, false) })
+	case key.Matches(msg, kForce):
+		return a.confirm("Force push the current branch to its remote?\n(--force-with-lease: refuses if the remote has commits you haven't fetched.)", true,
+			func() tea.Cmd {
+				return a.mutate("force push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, true) })
+			})
+	case key.Matches(msg, kAbort):
+		return a.abortOp()
+	}
+
+	if a.detailFocus {
+		a.dt.handleKey(msg)
+		return nil
+	}
+	switch a.view {
+	case viewBranches:
+		return a.branchesKey(msg)
+	case viewStatus:
+		return a.statusKey(msg)
+	default:
+		return a.logKey(msg)
+	}
+}
+
+// list returns the list of the active view.
+func (a *App) list() *listModel {
+	switch a.view {
+	case viewStatus:
+		return &a.st.list
+	case viewLog:
+		return &a.lg.list
+	}
+	return &a.br.list
+}
+
+// navigate feeds a navigation key to the active list and reloads the detail
+// pane if the selection moved.
+func (a *App) navigate(msg tea.KeyPressMsg) tea.Cmd {
+	if a.list().handleKey(msg) {
+		return a.syncDetail(false)
+	}
+	return nil
+}
+
+func (a *App) setView(v viewID) tea.Cmd {
+	a.view = v
+	a.detailFocus = false
+	return a.syncDetail(true)
+}
+
+// --- loading ---------------------------------------------------------------
+
+// refresh re-reads branches, status and log. Results carry a.seq, so a slow
+// older refresh can't overwrite a newer one.
+func (a *App) refresh() tea.Cmd {
+	a.seq++
+	seq, g, ctx := a.seq, a.git, a.ctx
+	return tea.Batch(
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := branchesMsg{seq: seq}
+			m.branches, m.err = g.ListBranches(c)
+			if m.err == nil {
+				m.head, m.detached, m.err = g.CurrentBranch(c)
+			}
+			return m
+		},
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := statusMsg{seq: seq}
+			if m.status, m.err = g.Status(c); m.err == nil {
+				m.op, m.err = g.InProgress(c)
+			}
+			return m
+		},
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := logMsg{seq: seq}
+			has, err := g.HasCommits(c)
+			if err != nil {
+				m.err = err
+			} else if has {
+				m.commits, m.err = g.ListCommits(c, "HEAD", 500)
+			}
+			return m
+		},
+	)
+}
+
+func (a *App) onBranches(m branchesMsg) tea.Cmd {
+	if m.seq != a.seq {
+		return nil
+	}
+	if m.err != nil {
+		a.err = errLine(m.err)
+		return nil
+	}
+	a.br.set(m)
+	if a.view == viewBranches {
+		return a.syncDetail(true)
+	}
+	return nil
+}
+
+func (a *App) onStatus(m statusMsg) tea.Cmd {
+	if m.seq != a.seq {
+		return nil
+	}
+	if m.err != nil {
+		a.err = errLine(m.err)
+		return nil
+	}
+	a.repo, a.repoLoaded, a.op = m.status, true, m.op
+	a.st.set(m.status)
+	if a.view == viewStatus {
+		return a.syncDetail(true)
+	}
+	return nil
+}
+
+func (a *App) onLog(m logMsg) tea.Cmd {
+	if m.seq != a.seq {
+		return nil
+	}
+	if m.err != nil {
+		a.err = errLine(m.err)
+		return nil
+	}
+	a.lg.set(m.commits)
+	if a.view == viewLog {
+		return a.syncDetail(true)
+	}
+	return nil
+}
+
+// syncDetail starts loading the right pane for the current selection. Unless
+// force is set it does nothing when that content is already showing.
+func (a *App) syncDetail(force bool) tea.Cmd {
+	key, title, load := a.detailRequest()
+	if load == nil {
+		a.dt.clear()
+		a.dt.title = ""
+		return nil
+	}
+	a.dt.title = title
+	if !force && key == a.dt.key {
+		return nil
+	}
+	a.dt.loading(key)
+	a.dtGen++
+	gen, ctx := a.dtGen, a.ctx
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = detailMsg{key: key, gen: gen, err: fmt.Errorf("internal error: %v", r)}
+			}
+		}()
+		c, cancel := context.WithTimeout(ctx, readTimeout)
+		defer cancel()
+		text, diff, err := load(c)
+		if err != nil {
+			return detailMsg{key: key, gen: gen, err: err}
+		}
+		return detailMsg{key: key, gen: gen, text: prepareDetail(text, diff)}
+	}
+}
+
+// detailRequest describes what the right pane should show for the active
+// view: a key identifying the request, a title, and a function that fetches it.
+func (a *App) detailRequest() (key, title string, load detailLoader) {
+	switch a.view {
+	case viewStatus:
+		return a.statusDetail()
+	case viewLog:
+		return a.logDetail()
+	}
+	return a.branchDetail()
+}
+
+// --- mutating operations ---------------------------------------------------
+
+// mutate runs a mutating git operation off the UI goroutine. Only one runs at
+// a time; a second request is refused rather than queued.
+func (a *App) mutate(name string, timeout time.Duration, fn func(context.Context) error) tea.Cmd {
+	if a.busy != "" {
+		a.err = "busy: " + a.busy + " is still running"
+		return nil
+	}
+	a.busy, a.err, a.info = name, "", ""
+	ctx := a.ctx
+	run := func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = opDoneMsg{name: name, err: fmt.Errorf("internal error: %v", r)}
+			}
+		}()
+		c, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return opDoneMsg{name: name, err: fn(c)}
+	}
+	return tea.Batch(a.spin.Tick, run)
+}
+
+// guardBusy reports (and shows) whether an operation is already running.
+func (a *App) guardBusy() bool {
+	if a.busy != "" {
+		a.err = "busy: " + a.busy + " is still running"
+		return true
+	}
+	return false
+}
+
+func (a *App) abortOp() tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	op := a.op
+	if op == git.OpNone {
+		a.info = "nothing to abort"
+		return nil
+	}
+	return a.confirm(fmt.Sprintf("Abort the %s in progress? Work done so far in it is discarded.", op), true,
+		func() tea.Cmd {
+			return a.mutate("abort "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Abort(ctx, op) })
+		})
+}
+
+// --- modals ----------------------------------------------------------------
+
+func (a *App) confirm(text string, destructive bool, onYes func() tea.Cmd) tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	c := components.NewConfirm(text, destructive)
+	a.modal = &modal{confirm: &c, accept: func(string) tea.Cmd { return onYes() }}
+	return nil
+}
+
+func (a *App) openPrompt(title, initial string, validate func(string) error, onOK func(string) tea.Cmd) tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	p, cmd := components.NewPrompt(title, initial, validate)
+	a.modal = &modal{prompt: &p, accept: onOK}
+	return cmd
+}
+
+func (a *App) openEditor(title, initial string, amend bool) tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	e, cmd := components.NewEditor(title, initial)
+	a.modal = &modal{editor: &e, accept: func(msg string) tea.Cmd {
+		return a.mutate("commit", localTimeout, func(ctx context.Context) error { return a.git.Commit(ctx, msg, amend) })
+	}}
+	return cmd
+}
+
+func (a *App) modalUpdate(msg tea.Msg) tea.Cmd {
+	m := a.modal
+	if m == nil {
+		return nil
+	}
+	var (
+		res  components.Result
+		cmd  tea.Cmd
+		text string
+	)
+	switch {
+	case m.confirm != nil:
+		k, ok := msg.(tea.KeyPressMsg)
+		if !ok {
+			return nil
+		}
+		var c components.Confirm
+		c, res = m.confirm.Update(k)
+		m.confirm = &c
+	case m.prompt != nil:
+		var p components.Prompt
+		p, cmd, res = m.prompt.Update(msg)
+		m.prompt, text = &p, p.Value()
+	case m.editor != nil:
+		var e components.Editor
+		e, cmd, res = m.editor.Update(msg)
+		m.editor, text = &e, e.Value()
+	}
+	switch res {
+	case components.Accepted:
+		a.modal = nil
+		return m.accept(text)
+	case components.Cancelled:
+		a.modal = nil
+		return nil
+	}
+	return cmd
+}
+
+// --- rendering -------------------------------------------------------------
+
 // tooSmall reports whether the terminal is below the supported size.
-func (a App) tooSmall() bool {
+func (a *App) tooSmall() bool {
 	return a.width > 0 && (a.width < minWidth || a.height < minHeight)
 }
 
+// bannerText is the warning shown under the header, if any.
+func (a *App) bannerText() string {
+	switch {
+	case a.op == git.OpMerge:
+		return " MERGE IN PROGRESS: resolve conflicts outside branchy, stage and commit, or X to abort "
+	case a.op == git.OpRebase:
+		return " REBASE IN PROGRESS: resolve outside branchy and `git rebase --continue`, or X to abort "
+	case a.op != git.OpNone:
+		return fmt.Sprintf(" %s IN PROGRESS: finish it outside branchy, or X to abort ", strings.ToUpper(string(a.op)))
+	case a.repo.HasConflict:
+		return " Conflicts present: resolve them outside branchy "
+	}
+	return ""
+}
+
+// geometry computes pane sizes from the window size.
+func (a *App) geometry() (leftW, rightW, bodyH int) {
+	bodyH = a.height - 3 // header + footer (2)
+	if a.bannerText() != "" {
+		bodyH--
+	}
+	leftW = min(max(a.width*2/5, 28), a.width-20)
+	rightW = a.width - leftW
+	return
+}
+
+// layout sizes the lists and the viewport after any change.
+func (a *App) layout() {
+	if a.width == 0 || a.tooSmall() {
+		return
+	}
+	leftW, rightW, bodyH := a.geometry()
+	listH := bodyH - 3 // borders + title row
+	a.br.list.setHeight(listH)
+	a.st.list.setHeight(listH)
+	a.lg.list.setHeight(listH)
+	a.dt.resize(rightW-2, listH)
+	_ = leftW
+}
+
 // View implements tea.Model.
-func (a App) View() tea.View {
+func (a *App) View() tea.View {
 	var s string
-	if a.tooSmall() {
+	switch {
+	case a.tooSmall():
 		s = fmt.Sprintf("Terminal too small (%dx%d), need at least %dx%d.", a.width, a.height, minWidth, minHeight)
-	} else {
-		s = fmt.Sprintf("branchy: %s\n\nq to quit", sanitize(a.root))
+	case a.width == 0:
+		s = "branchy: " + sanitize(a.root)
+	default:
+		s = a.render()
 	}
 	v := tea.NewView(s)
 	v.AltScreen = true
 	return v
 }
 
-// sanitize replaces control characters so untrusted text (such as a path)
-// can't inject terminal escape sequences.
-func sanitize(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return '?'
+func (a *App) render() string {
+	leftW, rightW, bodyH := a.geometry()
+	parts := []string{a.header()}
+	if b := a.bannerText(); b != "" {
+		parts = append(parts, styleBanner.Render(padTo(fit(b, a.width), a.width)))
+	}
+
+	var body string
+	switch {
+	case a.modal != nil:
+		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.modalView(bodyH))
+	case a.help:
+		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center,
+			theme.Box.Render(helpText+"\n\n"+styleDim.Render("press any key to close")))
+	default:
+		left := pane(a.leftTitle(), a.leftBody(leftW-2), leftW, bodyH, !a.detailFocus)
+		right := pane(sanitize(a.dt.title), a.dt.vp.View(), rightW, bodyH, a.detailFocus)
+		body = lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+	}
+	parts = append(parts, body, a.statusLine(), a.hintLine())
+	return strings.Join(parts, "\n")
+}
+
+func (a *App) modalView(bodyH int) string {
+	m := a.modal
+	switch {
+	case m.confirm != nil:
+		return m.confirm.View(theme, a.width)
+	case m.prompt != nil:
+		return m.prompt.View(theme, a.width)
+	default:
+		return m.editor.View(theme, a.width, bodyH)
+	}
+}
+
+func (a *App) header() string {
+	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log "}
+	for i := range tabs {
+		if viewID(i) == a.view {
+			tabs[i] = styleTabOn.Render(tabs[i])
+		} else {
+			tabs[i] = styleTab.Render(tabs[i])
 		}
-		return r
-	}, s)
+	}
+	h := styleHeader.Render("branchy") + " " + strings.Join(tabs, "")
+	if a.repoLoaded {
+		h += " " + a.repoSummary()
+	}
+	return fit(h, a.width)
+}
+
+func (a *App) repoSummary() string {
+	r := a.repo
+	name := r.Branch
+	if r.Detached {
+		name = "(detached HEAD)"
+	}
+	s := styleBold.Render(sanitize(name))
+	if r.Upstream != "" {
+		s += styleDim.Render(" → "+sanitize(r.Upstream)) + trackText(r.Ahead, r.Behind)
+	}
+	return s
+}
+
+func (a *App) statusLine() string {
+	var s string
+	switch {
+	case a.busy != "":
+		s = a.spin.View() + " " + styleBold.Render(sanitize(a.busy)) + "…"
+	case a.err != "":
+		s = styleErr.Render(a.err)
+	case a.info != "":
+		s = styleInfo.Render(sanitize(a.info))
+	}
+	return fit(s, a.width)
+}
+
+func (a *App) hintLine() string {
+	var s string
+	switch a.view {
+	case viewBranches:
+		s = "enter switch  n new  R ren  d del  m merge  b rebase"
+	case viewStatus:
+		s = "space stage  a all  x discard  c commit  A amend"
+	default:
+		s = "enter patch/stat"
+	}
+	return styleDim.Render(fit(s+"  / filter  f p P  ? help  q quit", a.width))
+}
+
+func (a *App) leftTitle() string {
+	l := a.list()
+	var name string
+	switch a.view {
+	case viewStatus:
+		name = "Changes"
+	case viewLog:
+		name = "Commits"
+	default:
+		name = "Branches"
+	}
+	switch {
+	case l.filtering:
+		return styleBold.Render("/ " + sanitize(l.filter) + "▏")
+	case l.filter != "":
+		return styleBold.Render(name) + styleDim.Render(" (filter: "+sanitize(l.filter)+")")
+	}
+	return styleBold.Render(name) + styleDim.Render(fmt.Sprintf(" (%d)", len(l.ids)))
+}
+
+func (a *App) leftBody(w int) string {
+	switch a.view {
+	case viewStatus:
+		return a.st.render(w)
+	case viewLog:
+		return a.lg.render(w)
+	}
+	return a.br.render(w)
+}
+
+// pane draws a bordered pane with a title row, exactly w x h cells.
+func pane(title, content string, w, h int, focused bool) string {
+	inner := w - 2
+	style := stylePane
+	if focused {
+		style = stylePaneOn
+	}
+	body := fit(title, inner) + "\n" + content
+	return style.Width(w).Height(h).Render(body)
+}
+
+// errLine condenses an error into one safe, printable line.
+func errLine(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out: " + sanitize(err.Error())
+	}
+	var parts []string
+	for _, l := range strings.Split(err.Error(), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			parts = append(parts, l)
+		}
+		if len(parts) == 3 {
+			break
+		}
+	}
+	return sanitize(strings.Join(parts, " "))
+}
+
+// trackText renders " ↑1 ↓2".
+func trackText(ahead, behind int) string {
+	var s string
+	if ahead > 0 {
+		s += styleGreen.Render(fmt.Sprintf(" ↑%d", ahead))
+	}
+	if behind > 0 {
+		s += styleYellow.Render(fmt.Sprintf(" ↓%d", behind))
+	}
+	return s
 }
