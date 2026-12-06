@@ -60,6 +60,8 @@ type App struct {
 	lg    logView
 	dt    detail
 	dtGen int // generation of the latest detail load
+	// dtCancel stops the superseded detail load's git process.
+	dtCancel context.CancelFunc
 
 	repo       git.Status // latest status, for the header and banner
 	repoLoaded bool
@@ -337,6 +339,10 @@ func (a *App) onLog(m logMsg) tea.Cmd {
 func (a *App) syncDetail(force bool) tea.Cmd {
 	key, title, load := a.detailRequest()
 	if load == nil {
+		if a.dtCancel != nil {
+			a.dtCancel()
+			a.dtCancel = nil
+		}
 		a.dt.clear()
 		a.dt.title = ""
 		return nil
@@ -347,7 +353,12 @@ func (a *App) syncDetail(force bool) tea.Cmd {
 	}
 	a.dt.loading(key)
 	a.dtGen++
-	gen, ctx := a.dtGen, a.ctx
+	if a.dtCancel != nil {
+		a.dtCancel()
+	}
+	ctx, dtCancel := context.WithCancel(a.ctx)
+	a.dtCancel = dtCancel
+	gen := a.dtGen
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {

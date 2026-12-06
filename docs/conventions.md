@@ -3,9 +3,10 @@
 ## Talking to git
 - Always via `internal/git`'s runner. Pass `context.Context` so long ops can be cancelled.
 - Machine-readable output only: `status --porcelain=v2 -z --branch`, and `for-each-ref`/`log` with `--format`. Every format field is terminated by NUL (`%00` for `for-each-ref`, `%x00` for `log`), which cannot occur in refs, subjects or author names; records are recovered by counting fields (`splitFields`), so untrusted text can't shift fields.
-- Commit messages go through stdin (`git commit -F -`), never interpolated into args.
-- Branch names from user input are validated (`ValidateBranchName`: no leading `-`, no whitespace/control chars, `check-ref-format --branch`, output must equal input) and passed as separate args after `--`. Revisions go after `--end-of-options`; commit hashes are matched against a hex regexp.
+- Commit messages go through stdin (`git commit --cleanup=whitespace -F -`, so `#` lines survive), never interpolated into args.
+- Branch names from user input are validated (`ValidateBranchName`: no leading `-`, no whitespace/control chars, `check-ref-format --branch`, output must equal input). Names of branches that already exist (switch, rename source, delete) skip the Unicode-whitespace check, since git allows it and passed as separate args after `--`. Revisions go after `--end-of-options`; commit hashes are matched against a hex regexp.
 - Paths are passed after `--`, and the runner sets `GIT_LITERAL_PATHSPECS=1` so names like `*.txt` or `:(top)x` are literal. Diffs run with `--no-ext-diff --no-textconv`.
+- Push refuses to re-create a branch whose configured upstream was deleted on the remote.
 - Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
 
 ## Errors

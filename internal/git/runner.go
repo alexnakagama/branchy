@@ -68,9 +68,11 @@ func (r Runner) run(ctx context.Context, stdin []byte, okCodes []int, args []str
 	if len(args) == 0 {
 		return Result{}, errors.New("git: no arguments")
 	}
-	full := append([]string{"-C", r.Dir}, args...)
+	// fsmonitor is a command the repo's own config could name; never run it.
+	full := append([]string{"-C", r.Dir, "-c", "core.fsmonitor=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = cleanEnv(os.Environ())
+	isolate(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
@@ -135,6 +137,7 @@ func cleanEnv(env []string) []string {
 		"LC_ALL": true, "GIT_TERMINAL_PROMPT": true, "GIT_PAGER": true,
 		"GIT_EDITOR": true, "GIT_OPTIONAL_LOCKS": true, "GIT_LITERAL_PATHSPECS": true,
 		"GIT_EXTERNAL_DIFF": true,
+		"GIT_ASKPASS":       true, "SSH_ASKPASS": true, "SSH_ASKPASS_REQUIRE": true,
 	}
 	out := make([]string, 0, len(env)+4)
 	for _, kv := range env {
@@ -144,7 +147,7 @@ func cleanEnv(env []string) []string {
 		}
 	}
 	return append(out, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_EDITOR=true",
-		"GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1")
+		"GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "SSH_ASKPASS_REQUIRE=never")
 }
 
 // RepoRoot resolves the work-tree root containing dir. It returns ErrNotARepo

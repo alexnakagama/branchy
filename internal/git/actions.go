@@ -12,6 +12,17 @@ import (
 // git would refuse, anything that could be read as an option, and special
 // forms such as "@{-1}" that `check-ref-format --branch` would expand.
 func (r Runner) ValidateBranchName(ctx context.Context, name string) error {
+	return r.validateName(ctx, name, true)
+}
+
+// validateExisting checks the name of a branch that already exists. Git allows
+// exotic whitespace (NBSP, U+2003) in names, so only the checks that matter
+// for safety apply; the name is always passed after `--`.
+func (r Runner) validateExisting(ctx context.Context, name string) error {
+	return r.validateName(ctx, name, false)
+}
+
+func (r Runner) validateName(ctx context.Context, name string, strict bool) error {
 	if name == "" {
 		return errors.New("branch name is empty")
 	}
@@ -22,7 +33,7 @@ func (r Runner) ValidateBranchName(ctx context.Context, name string) error {
 		return fmt.Errorf("invalid branch name %q", name)
 	}
 	for _, c := range name {
-		if unicode.IsControl(c) || unicode.IsSpace(c) {
+		if unicode.IsControl(c) || (strict && unicode.IsSpace(c)) || c == ' ' || c == '\t' {
 			return fmt.Errorf("invalid branch name %q: whitespace or control character", name)
 		}
 	}
@@ -38,7 +49,7 @@ func (r Runner) ValidateBranchName(ctx context.Context, name string) error {
 
 // Switch checks out an existing local branch.
 func (r Runner) Switch(ctx context.Context, name string) error {
-	if err := r.ValidateBranchName(ctx, name); err != nil {
+	if err := r.validateExisting(ctx, name); err != nil {
 		return err
 	}
 	_, err := r.Run(ctx, nil, "switch", "--", name)
@@ -69,7 +80,7 @@ func (r Runner) CreateBranch(ctx context.Context, name string) error {
 
 // RenameBranch renames a local branch. It never overwrites an existing one.
 func (r Runner) RenameBranch(ctx context.Context, oldName, newName string) error {
-	if err := r.ValidateBranchName(ctx, oldName); err != nil {
+	if err := r.validateExisting(ctx, oldName); err != nil {
 		return err
 	}
 	if err := r.ValidateBranchName(ctx, newName); err != nil {
@@ -82,7 +93,7 @@ func (r Runner) RenameBranch(ctx context.Context, oldName, newName string) error
 // DeleteBranch deletes a local branch. Without force, git refuses branches
 // that are not fully merged.
 func (r Runner) DeleteBranch(ctx context.Context, name string, force bool) error {
-	if err := r.ValidateBranchName(ctx, name); err != nil {
+	if err := r.validateExisting(ctx, name); err != nil {
 		return err
 	}
 	args := []string{"branch", "--delete"}
@@ -182,7 +193,7 @@ func (r Runner) Commit(ctx context.Context, message string, amend bool) error {
 	if strings.TrimSpace(message) == "" {
 		return errors.New("commit message is empty")
 	}
-	args := []string{"commit", "--quiet", "--file", "-"}
+	args := []string{"commit", "--quiet", "--cleanup=whitespace", "--file", "-"}
 	if amend {
 		args = append(args, "--amend")
 	}
@@ -216,6 +227,14 @@ func (r Runner) Push(ctx context.Context, force bool) error {
 	res, err := r.Run(ctx, nil, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
 	hasUpstream := err == nil && strings.TrimSpace(res.Stdout) != ""
 	if !hasUpstream {
+		// An upstream that is configured but whose remote branch is gone must
+		// not be silently re-created by push.
+		if name, detached, bErr := r.CurrentBranch(ctx); bErr == nil && !detached && name != "" {
+			cfg, cErr := r.RunAllow(ctx, nil, []int{1}, "config", "--get", "branch."+name+".merge")
+			if cErr == nil && strings.TrimSpace(cfg.Stdout) != "" {
+				return errors.New("push: the upstream branch no longer exists on the remote; set a new upstream first")
+			}
+		}
 		remotes, err := r.Remotes(ctx)
 		if err != nil {
 			return err
