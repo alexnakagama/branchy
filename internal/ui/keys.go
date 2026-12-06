@@ -4,19 +4,21 @@ import "charm.land/bubbles/v2/key"
 
 // Key bindings. Update docs/keys.md when these change.
 var (
-	kQuit    = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
-	kView1   = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
-	kView2   = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
-	kView3   = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
-	kView4   = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
-	kTab     = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
-	kHelp    = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
-	kRefresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
-	kFetch   = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
-	kPull    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
-	kPush    = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
-	kForce   = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
-	kAbort   = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase"))
+	kQuit     = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
+	kView1    = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
+	kView2    = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
+	kView3    = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
+	kView4    = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
+	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
+	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
+	kRefresh  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
+	kFetch    = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
+	kPull     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
+	kPush     = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
+	kForce    = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
+	kAbort    = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase"))
+	kContinue = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase"))
+	kSkip     = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase"))
 
 	kUp     = key.NewBinding(key.WithKeys("k", "up"))
 	kDown   = key.NewBinding(key.WithKeys("j", "down"))
@@ -36,6 +38,8 @@ const helpText = `Global
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (with lease, confirm)
+  C          continue a merge or rebase once conflicts are staged
+  S          skip the commit a rebase stopped on (confirm)
   X          abort an in-progress merge or rebase (confirm)
 
 Lists
@@ -46,7 +50,8 @@ Branches
   enter      switch (remote branch: create tracking branch)
   n          new branch from HEAD      R  rename
   d D        delete / force delete (confirm)
-  m          merge into HEAD (confirm) b  rebase HEAD onto it (confirm)
+  m          merge into HEAD           b  rebase HEAD onto it
+             (both preview what happens and confirm first)
 
 Status
   space      stage / unstage           a  stage all

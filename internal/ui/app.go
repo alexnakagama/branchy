@@ -181,6 +181,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		}
 		// state may have changed even on failure (conflicts)
 		return a.refresh()
+	case integrateMsg:
+		return a.onIntegrate(msg)
 	case amendMsg:
 		a.busy = ""
 		if msg.err != nil {
@@ -246,6 +248,10 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			})
 	case key.Matches(msg, kAbort):
 		return a.abortOp()
+	case key.Matches(msg, kContinue):
+		return a.continueOp()
+	case key.Matches(msg, kSkip):
+		return a.skipOp()
 	}
 
 	if a.detailFocus {
@@ -602,19 +608,7 @@ func (a *App) tooSmall() bool {
 }
 
 // bannerText is the warning shown under the header, if any.
-func (a *App) bannerText() string {
-	switch {
-	case a.op == git.OpMerge:
-		return " MERGE IN PROGRESS: resolve conflicts outside branchy, stage and commit, or X to abort "
-	case a.op == git.OpRebase:
-		return " REBASE IN PROGRESS: resolve outside branchy and `git rebase --continue`, or X to abort "
-	case a.op != git.OpNone:
-		return fmt.Sprintf(" %s IN PROGRESS: finish it outside branchy, or X to abort ", strings.ToUpper(string(a.op)))
-	case a.repo.HasConflict:
-		return " Conflicts present: resolve them outside branchy "
-	}
-	return ""
-}
+func (a *App) bannerText() string { return bannerFor(a.repo, a.op) }
 
 // geometry computes pane sizes from the window size.
 func (a *App) geometry() (leftW, rightW, bodyH int) {
@@ -754,7 +748,7 @@ func (a *App) hintLine() string {
 	default:
 		s = "enter patch/stat"
 	}
-	return styleDim.Render(fit(s+"  / filter  f p P  ? help  q quit", a.width))
+	return styleDim.Render(fit(opHints(a.op)+s+"  / filter  f p P  ? help  q quit", a.width))
 }
 
 func (a *App) leftTitle() string {
@@ -814,7 +808,8 @@ func errLine(err error) string {
 		return "timed out: " + sanitize(err.Error())
 	}
 	var parts []string
-	for _, l := range strings.Split(err.Error(), "\n") {
+	// git's progress output ("Rebasing (1/1)\r") rewrites a line with \r.
+	for _, l := range strings.FieldsFunc(err.Error(), func(r rune) bool { return r == '\n' || r == '\r' }) {
 		if l = strings.TrimSpace(l); l != "" {
 			parts = append(parts, l)
 		}

@@ -169,21 +169,9 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kDelete), key.Matches(msg, kForceDel):
 		return a.deleteBranch(b, key.Matches(msg, kForceDel))
 	case key.Matches(msg, kMerge):
-		if b.Current {
-			a.err = "can't merge a branch into itself"
-			return nil
-		}
-		return a.confirm(fmt.Sprintf("Merge %s into %s?", sanitize(b.Name), a.headName()), false, func() tea.Cmd {
-			return a.mutate("merge", localTimeout, func(ctx context.Context) error { return a.git.Merge(ctx, b) })
-		})
+		return a.startIntegrate(kindMerge, b)
 	case key.Matches(msg, kRebase):
-		if b.Current {
-			a.err = "can't rebase a branch onto itself"
-			return nil
-		}
-		return a.confirm(fmt.Sprintf("Rebase %s onto %s?\nThis rewrites the commits of %s.", a.headName(), sanitize(b.Name), a.headName()), true, func() tea.Cmd {
-			return a.mutate("rebase", localTimeout, func(ctx context.Context) error { return a.git.Rebase(ctx, b) })
-		})
+		return a.startIntegrate(kindRebase, b)
 	}
 	return a.navigate(msg)
 }

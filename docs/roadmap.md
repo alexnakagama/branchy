@@ -81,8 +81,26 @@ Build in this order; each step ends green on the verify command, and parsers get
 
 Out of scope for M8: splitting hunks, line-level selection, hunks for untracked files, editing a patch.
 
+## M9: Merge and rebase flow (implemented, see [ADR 0006](decisions/0006-merge-rebase-flow.md))
+Build in this order; each step ends green on the verify command, and parsers get fixture tests first. The detailed plan is [plans/merge-rebase.md](plans/merge-rebase.md).
+
+1. **Git layer, preview: `internal/git/integrate.go`.**
+   - `Integration{Head, Target, Incoming, Outgoing, Replayed, Pushed}` from `rev-parse` (both full hashes), `rev-list --left-right --count <head>...<target>` (parsed by `parseLeftRight`), `rev-list --count --no-merges --cherry-pick --left-only` (what a rebase replays) and, when HEAD has an upstream, `rev-list --count <head> ^<target> ^<upstream>`.
+   - Tests: `parseLeftRight` fixtures; temp-repo cases for fast-forward, diverged, up to date, a remote-tracking target, pushed commits against a bare remote, and no upstream.
+2. **Git layer, guarded mutations.**
+   - `Merge(ctx, b, want)` / `Rebase(ctx, b, want)` refuse a ref outside `refs/heads/` and `refs/remotes/`, re-resolve HEAD and the ref, and refuse if either moved since `want` (ADR 0006 rule 1).
+   - `Continue(ctx, op)` runs `merge --continue` / `rebase --continue`; `Skip(ctx)` runs `rebase --skip`. Both re-check `InProgress` first.
+   - Tests: fast-forward, merge commit, conflict then continue, stale preview, bad ref, rebase conflict then continue or skip, and the refusals.
+3. **UI, preflight and preview confirm** (`internal/ui/integrate.go`).
+   - `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd re-reads status and the operation in progress, repeats it on fresh state and computes the preview (`integrateMsg`).
+   - Update shows the refusal, "already up to date", or a confirm built by `previewText`. The rebase confirm is destructive only when it rewrites commits.
+4. **UI, `C` continue and `S` skip.** Global keys next to `X`. `continueRefusal`/`skipRefusal` on the loaded state; `S` asks first (default Cancel). The banner names `C`/`S`/`X` and says whether conflicts remain.
+5. **Tests and docs.** UI flow tests for the preview, the refusals, conflict then continue and conflict then skip. Update `keys.md`, `architecture.md` and `conventions.md`, mark this section implemented, then run the code reviewer and fix its findings.
+
+Out of scope for M9: continuing a cherry-pick, revert or `am`; a conflict-resolution UI; interactive rebase; rebasing the selected branch onto HEAD; merge strategy options; "stash and merge".
+
 ## Out of scope for the MVP
-Conflict resolution UI, interactive rebase, worktree management, submodules. (Stash moved to M7, hunk-level staging to M8.)
+Conflict resolution UI, interactive rebase, worktree management, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 
 ## Environment assumptions
 - Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.

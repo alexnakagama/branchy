@@ -1,0 +1,289 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/alexnakagama/branchy/internal/git"
+)
+
+// Merge and rebase from the Branches view (ADR 0006). `m` merges the selected
+// branch into HEAD, `b` rebases HEAD onto it. Both run a preflight on the
+// loaded state, then re-check fresh state and compute a preview in a Cmd; the
+// confirm shows that preview and the mutation refuses if it went stale.
+
+const (
+	kindMerge  = "merge"
+	kindRebase = "rebase"
+)
+
+// opPhrase names an operation with its article, for messages.
+func opPhrase(op git.Operation) string {
+	if op == git.OpAm {
+		return "an am session"
+	}
+	return "a " + string(op)
+}
+
+// integrateRefusal says why a merge or rebase can't start in this state, or
+// returns "" when it can. The checks run in the order the user should fix them.
+func integrateRefusal(kind string, st git.Status, op git.Operation) string {
+	switch {
+	case op == git.OpMerge || op == git.OpRebase:
+		return opPhrase(op) + " is already in progress: C to continue, X to abort"
+	case op != git.OpNone:
+		return opPhrase(op) + " is already in progress: finish it outside branchy, or X to abort"
+	case st.Detached:
+		return "HEAD is detached: switch to a branch first"
+	case st.Initial:
+		return kind + " needs at least one commit"
+	case st.HasTrackedChanges():
+		return "commit or stash your changes first (s in Status); untracked files are fine"
+	}
+	return ""
+}
+
+// plural formats "1 commit" / "3 commits".
+func plural(n int, word string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, word)
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// isAre agrees a verb with a count.
+func isAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+// previewText is the confirm text for merging target into head (kind merge)
+// or rebasing head onto target (kind rebase), and whether the confirm is
+// destructive. Names are sanitized here. in.Incoming must be > 0.
+func previewText(kind, head, target string, in git.Integration) (text string, destructive bool) {
+	head, target = sanitize(head), sanitize(target)
+	incoming := plural(in.Incoming, "commit") + " incoming"
+	if kind == kindMerge {
+		text = fmt.Sprintf("Merge %s into %s?\n", target, head)
+		if in.Outgoing == 0 {
+			// merge.ff=false in user config can still force a merge commit.
+			return text + incoming + "; can fast-forward (no merge commit).", false
+		}
+		return text + fmt.Sprintf("%s; %s has %s of its own, so a merge commit is created.",
+			incoming, head, plural(in.Outgoing, "commit")), false
+	}
+	text = fmt.Sprintf("Rebase %s onto %s?\n", head, target)
+	if in.Outgoing == 0 {
+		return text + incoming + "; fast-forward, nothing is rewritten.", false
+	}
+	newOnes := fmt.Sprintf("%d new ones", in.Incoming)
+	if in.Incoming == 1 {
+		newOnes = "1 new one"
+	}
+	if in.Replayed > 0 {
+		text += fmt.Sprintf("Replays %s of %s on top of %s.", plural(in.Replayed, "commit"), head, newOnes)
+	} else {
+		text += fmt.Sprintf("Moves %s to %s (%s), replaying none of its commits.", head, target, newOnes)
+	}
+	if dropped := in.Outgoing - in.Replayed; dropped > 0 {
+		text += fmt.Sprintf("\n%s (merges, or changes %s already has) %s dropped.",
+			plural(dropped, "commit"), target, isAre(dropped))
+	}
+	if in.Pushed > 0 {
+		text += fmt.Sprintf("\n%s of %s %s already pushed: you will need a force push (F).",
+			plural(in.Pushed, "commit"), head, isAre(in.Pushed))
+	}
+	return text, true
+}
+
+// startIntegrate runs the preflight for `m`/`b` on b, then starts the Cmd that
+// re-checks fresh state and computes the preview (answered by integrateMsg).
+func (a *App) startIntegrate(kind string, b git.Branch) tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	if b.Current {
+		if kind == kindMerge {
+			a.err = "can't merge a branch into itself"
+		} else {
+			a.err = "can't rebase a branch onto itself"
+		}
+		return nil
+	}
+	if a.repoLoaded {
+		st := a.repo
+		st.Detached = st.Detached || a.br.detached
+		if r := integrateRefusal(kind, st, a.op); r != "" {
+			a.err = r
+			return nil
+		}
+	}
+	a.busy, a.err, a.info = "checking "+kind, "", ""
+	g, ctx := a.git, a.ctx
+	check := func() (msg tea.Msg) {
+		m := integrateMsg{kind: kind, branch: b}
+		defer func() {
+			if r := recover(); r != nil {
+				m.err = fmt.Errorf("internal error: %v", r)
+				msg = m
+			}
+		}()
+		c, cancel := context.WithTimeout(ctx, readTimeout)
+		defer cancel()
+		st, err := g.Status(c)
+		if err != nil {
+			m.err = err
+			return m
+		}
+		op, err := g.InProgress(c)
+		if err != nil {
+			m.err = err
+			return m
+		}
+		if m.refusal = integrateRefusal(kind, st, op); m.refusal != "" {
+			return m
+		}
+		m.head = st.Branch
+		m.in, m.err = g.Integration(c, b.Ref)
+		return m
+	}
+	return tea.Batch(a.spin.Tick, check)
+}
+
+// onIntegrate shows the preview confirm, or why there is nothing to confirm.
+func (a *App) onIntegrate(m integrateMsg) tea.Cmd {
+	a.busy = ""
+	switch {
+	case m.err != nil:
+		a.err = errLine(m.err)
+		return a.refresh()
+	case m.refusal != "":
+		// The fresh state differs from what is on screen; show it.
+		a.err = m.refusal
+		return a.refresh()
+	case m.in.UpToDate():
+		a.info = "already up to date with " + m.branch.Name
+		return nil
+	}
+	b, in, kind := m.branch, m.in, m.kind
+	text, destructive := previewText(kind, m.head, b.Name, in)
+	return a.confirm(text, destructive, func() tea.Cmd {
+		return a.mutate(kind+" "+sanitize(b.Name), localTimeout, func(ctx context.Context) error {
+			if kind == kindMerge {
+				return a.git.Merge(ctx, b, in)
+			}
+			return a.git.Rebase(ctx, b, in)
+		})
+	})
+}
+
+// continueRefusal says why `C` can't continue the operation in progress, or
+// returns "" when it can.
+func continueRefusal(st git.Status, op git.Operation) string {
+	switch {
+	case op == git.OpNone:
+		return "nothing to continue"
+	case op != git.OpMerge && op != git.OpRebase:
+		return fmt.Sprintf("finish the %s outside branchy, or X to abort", op)
+	case st.HasConflict:
+		n := 0
+		for _, f := range st.Files {
+			if f.Conflict {
+				n++
+			}
+		}
+		if n == 1 {
+			return "1 conflicted file left: resolve it and stage it with space in Status"
+		}
+		return fmt.Sprintf("%d conflicted files left: resolve them and stage with space in Status", n)
+	case op == git.OpRebase:
+		for _, f := range st.Files {
+			if f.Unstaged() {
+				return "stage or discard unstaged changes first"
+			}
+		}
+	}
+	return ""
+}
+
+// skipRefusal says why `S` can't skip, or returns "" when it can.
+func skipRefusal(op git.Operation) string {
+	if op != git.OpRebase {
+		return "skip only applies to a rebase in progress"
+	}
+	return ""
+}
+
+// continueOp handles `C`: finish the merge or rebase in progress. It needs no
+// confirm: it only commits what the user resolved and staged.
+func (a *App) continueOp() tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	op := a.op
+	if op == git.OpNone {
+		a.info = "nothing to continue"
+		return nil
+	}
+	if r := continueRefusal(a.repo, op); r != "" {
+		a.err = r
+		return nil
+	}
+	return a.mutate("continue "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Continue(ctx, op) })
+}
+
+// skipOp handles `S`: drop the commit the rebase stopped on, after a confirm.
+func (a *App) skipOp() tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	if r := skipRefusal(a.op); r != "" {
+		a.err = r
+		return nil
+	}
+	return a.confirm("Skip the commit being replayed?\nIts changes, including any conflict resolution, are dropped from the rebased branch.", true,
+		func() tea.Cmd {
+			return a.mutate("skip", localTimeout, a.git.Skip)
+		})
+}
+
+// opHints are the footer hints for an operation in progress.
+func opHints(op git.Operation) string {
+	switch op {
+	case git.OpMerge:
+		return "C continue  X abort  "
+	case git.OpRebase:
+		return "C continue  S skip  X abort  "
+	case git.OpNone:
+		return ""
+	}
+	return "X abort  "
+}
+
+// bannerFor is the warning shown under the header for this state, if any.
+func bannerFor(st git.Status, op git.Operation) string {
+	name := strings.ToUpper(string(op))
+	switch op {
+	case git.OpMerge:
+		if st.HasConflict {
+			return " MERGE IN PROGRESS: resolve conflicts, stage them (space in Status), C to continue, X to abort "
+		}
+		return " MERGE READY: C to commit the merge, or X to abort "
+	case git.OpRebase:
+		if st.HasConflict {
+			return " REBASE IN PROGRESS: resolve conflicts, stage them (space in Status), C continue, S skip, X abort "
+		}
+		return " REBASE READY: C to continue, S to skip this commit, X to abort "
+	case git.OpNone:
+		if st.HasConflict {
+			return " Conflicts present: resolve them outside branchy "
+		}
+		return ""
+	}
+	return fmt.Sprintf(" %s IN PROGRESS: finish it outside branchy, or X to abort ", name)
+}

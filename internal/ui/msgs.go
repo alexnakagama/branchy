@@ -62,3 +62,14 @@ type amendMsg struct {
 	message string
 	err     error
 }
+
+// integrateMsg carries the preview for a merge (`m`) or rebase (`b`), or why
+// it can't start: refusal is a preflight message from fresh state.
+type integrateMsg struct {
+	kind    string // kindMerge or kindRebase
+	branch  git.Branch
+	head    string // the checked-out branch when the preview was taken
+	in      git.Integration
+	refusal string
+	err     error
+}

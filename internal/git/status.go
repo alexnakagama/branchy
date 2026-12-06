@@ -44,6 +44,17 @@ type Status struct {
 	HasConflict bool
 }
 
+// HasTrackedChanges reports whether any tracked file is staged, modified or
+// conflicted. Untracked files don't count.
+func (s Status) HasTrackedChanges() bool {
+	for _, f := range s.Files {
+		if f.Conflict || f.Staged() || f.Unstaged() {
+			return true
+		}
+	}
+	return false
+}
+
 // Status returns the work-tree status, listing untracked files individually.
 func (r Runner) Status(ctx context.Context) (Status, error) {
 	res, err := r.Run(ctx, nil, "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--no-renames")

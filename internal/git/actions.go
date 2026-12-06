@@ -104,17 +104,137 @@ func (r Runner) DeleteBranch(ctx context.Context, name string, force bool) error
 	return err
 }
 
+// ErrPreviewStale is returned by Merge and Rebase when HEAD or the target
+// branch no longer points where the preview said.
+var ErrPreviewStale = errors.New("changed since the preview; refresh")
+
+// ErrTrackedChanges is returned by Merge and Rebase when tracked files have
+// staged or unstaged changes (ADR 0006 rule 2).
+var ErrTrackedChanges = errors.New("commit or stash your changes first; untracked files are fine")
+
 // Merge merges a local or remote-tracking branch into HEAD without opening
-// an editor. On conflicts git leaves the merge in progress and returns an error.
-func (r Runner) Merge(ctx context.Context, b Branch) error {
-	_, err := r.Run(ctx, nil, "merge", "--no-edit", b.Ref)
+// an editor. want is the preview the user confirmed; the merge is refused if
+// HEAD or the branch moved since. On conflicts git leaves the merge in
+// progress and returns an error.
+func (r Runner) Merge(ctx context.Context, b Branch, want Integration) error {
+	rev, err := r.prepareIntegration(ctx, b, want)
+	if err != nil {
+		return err
+	}
+	_, err = r.Run(ctx, nil, "merge", "--no-edit", "--no-autostash", "--end-of-options", rev)
 	return err
 }
 
-// Rebase rebases HEAD onto a branch.
-func (r Runner) Rebase(ctx context.Context, b Branch) error {
-	_, err := r.Run(ctx, nil, "rebase", b.Ref)
+// Rebase rebases HEAD onto a local or remote-tracking branch. want is the
+// preview the user confirmed; the rebase is refused if HEAD or the branch
+// moved since. On conflicts git leaves the rebase in progress and returns an
+// error.
+func (r Runner) Rebase(ctx context.Context, b Branch, want Integration) error {
+	rev, err := r.prepareIntegration(ctx, b, want)
+	if err != nil {
+		return err
+	}
+	_, err = r.Run(ctx, nil, "rebase", "--no-autostash", "--end-of-options", rev)
 	return err
+}
+
+// prepareIntegration runs the checks shared by Merge and Rebase and returns
+// the revision to pass to git: the branch's display name when it names
+// exactly b.Ref (so a merge commit reads "Merge branch 'feature'"), else the
+// full ref.
+func (r Runner) prepareIntegration(ctx context.Context, b Branch, want Integration) (string, error) {
+	if err := checkIntegrationRef(b.Ref); err != nil {
+		return "", err
+	}
+	if !hashRe.MatchString(want.Head) || !hashRe.MatchString(want.Target) {
+		return "", errors.New("no valid preview to check against")
+	}
+	rev := b.Ref
+	if b.Name != "" && !strings.HasPrefix(b.Name, "-") {
+		res, err := r.RunAllow(ctx, nil, []int{1}, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", b.Name)
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(res.Stdout) == b.Ref {
+			rev = b.Name
+		}
+	}
+	head, target, err := r.resolveIntegration(ctx, b.Ref)
+	if err != nil {
+		return "", err
+	}
+	if head != want.Head || target != want.Target {
+		name := b.Name
+		if name == "" {
+			name = b.Ref
+		}
+		return "", fmt.Errorf("HEAD or %s %w", name, ErrPreviewStale)
+	}
+	// Same rules and order as the UI preflight (ADR 0006 rule 2).
+	op, err := r.InProgress(ctx)
+	if err != nil {
+		return "", err
+	}
+	if op != OpNone {
+		return "", fmt.Errorf("a %s is already in progress", op)
+	}
+	st, err := r.Status(ctx)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case st.Detached:
+		return "", errors.New("HEAD is detached: switch to a branch first")
+	case st.Initial:
+		return "", errors.New("needs at least one commit")
+	case st.HasTrackedChanges():
+		return "", ErrTrackedChanges
+	}
+	return rev, nil
+}
+
+// Continue finishes an in-progress merge or rebase after its conflicts were
+// resolved and staged. op is the operation the caller saw; it is refused if
+// another one is in progress now. git's prepared message is used as is
+// (GIT_EDITOR=true), so no editor opens.
+func (r Runner) Continue(ctx context.Context, op Operation) error {
+	if op != OpMerge && op != OpRebase {
+		if op == OpNone {
+			return errors.New("nothing to continue")
+		}
+		return fmt.Errorf("continue the %s outside branchy", op)
+	}
+	if err := r.expectInProgress(ctx, op); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, string(op), "--continue")
+	return err
+}
+
+// Skip drops the commit an in-progress rebase stopped on and goes on with the
+// rest. The caller must confirm first: the commit's changes, including any
+// conflict resolution, are dropped from the rebased branch.
+func (r Runner) Skip(ctx context.Context) error {
+	if err := r.expectInProgress(ctx, OpRebase); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, "rebase", "--skip")
+	return err
+}
+
+// expectInProgress refuses unless op is the operation in progress.
+func (r Runner) expectInProgress(ctx context.Context, op Operation) error {
+	cur, err := r.InProgress(ctx)
+	if err != nil {
+		return err
+	}
+	switch cur {
+	case op:
+		return nil
+	case OpNone:
+		return fmt.Errorf("no %s in progress; refresh", op)
+	}
+	return fmt.Errorf("a %s is in progress, not a %s; refresh", cur, op)
 }
 
 // Abort aborts an in-progress operation.

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -36,5 +37,13 @@ func TestTooSmall(t *testing.T) {
 func TestSanitize(t *testing.T) {
 	if got := sanitize("/a\x1b[31m\nb"); strings.ContainsAny(got, "\x1b\n") {
 		t.Errorf("control chars left: %q", got)
+	}
+}
+
+func TestErrLineSplitsProgressCarriageReturns(t *testing.T) {
+	err := errors.New("git rebase: Rebasing (1/1)\rerror: could not apply abc... msg\nhint: resolve\nhint: more")
+	got := errLine(err)
+	if want := "git rebase: Rebasing (1/1) error: could not apply abc... msg hint: resolve"; got != want {
+		t.Errorf("errLine = %q, want %q", got, want)
 	}
 }

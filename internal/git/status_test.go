@@ -146,7 +146,8 @@ func TestInProgressAndConflict(t *testing.T) {
 	if op, err := r.InProgress(ctx); err != nil || op != OpNone {
 		t.Fatalf("clean: %q %v", op, err)
 	}
-	err := r.Merge(ctx, Branch{Ref: "refs/heads/other"})
+	other := Branch{Name: "other", Ref: "refs/heads/other"}
+	err := r.Merge(ctx, other, preview(t, r, other))
 	if err == nil {
 		t.Fatal("merge should conflict")
 	}
@@ -167,7 +168,7 @@ func TestInProgressAndConflict(t *testing.T) {
 		t.Errorf("after abort: %q", op)
 	}
 
-	if err := r.Rebase(ctx, Branch{Ref: "refs/heads/other"}); err == nil {
+	if err := r.Rebase(ctx, other, preview(t, r, other)); err == nil {
 		t.Fatal("rebase should conflict")
 	}
 	if op, _ := r.InProgress(ctx); op != OpRebase {

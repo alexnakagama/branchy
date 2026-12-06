@@ -23,8 +23,14 @@
 - Messages: one line, no control characters, at most 200 characters (`ValidateStashMessage`); passed as the value of `-m`.
 - Don't use `git stash show` (its untracked support needs git 2.32); build the view from `git diff <hash>^1 <hash>` and `ls-tree` of `<hash>^3`.
 
+## Merge and rebase
+- Merge and rebase run against a preview (`git.Integration`, full hashes of HEAD and the target): `Merge`/`Rebase` re-resolve both right before running and refuse if either moved (`ErrPreviewStale`). Count with `rev-list` on those hashes, never on names, so the confirm and the counts describe the same commits.
+- Staged or unstaged changes to tracked files refuse the operation (`ErrTrackedChanges`, and `integrateRefusal` in the UI); untracked files are left to git. Pass `--no-autostash` so user config can't stash behind the user's back.
+- Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
+- `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. Continuing cherry-pick, revert and `am` is out of scope.
+
 ## Errors
-- Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar; it never panics or exits on a git error.
+- Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
 
 ## UI
 - Key bindings live in `internal/ui/keys.go` as `key.Binding`s with help text, so `?` help stays accurate.

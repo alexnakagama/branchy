@@ -11,6 +11,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `r` | Refresh |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote, if there is exactly one. |
 | `F` | Force push with `--force-with-lease` (confirm) |
+| `C` | Continue the merge or rebase in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
+| `S` | Skip the commit a rebase stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
 | `X` | Abort an in-progress merge or rebase (confirm) |
 | `q`, `ctrl+c` | Quit |
 
@@ -24,8 +26,12 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `n` | New branch from HEAD and switch to it (prompt) |
 | `R` | Rename (prompt) |
 | `d` | Delete (confirm; `D` force, also confirm) |
-| `m` | Merge selected into HEAD (confirm) |
-| `b` | Rebase HEAD onto selected (confirm) |
+| `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
+| `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
+
+Before `m`/`b` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
+
+While a merge or rebase is in progress the banner says what is left: "resolve conflicts, stage them" (stage a resolved file with `space` in Status, which asks first) or "READY: C to …". The footer shows `C`/`S`/`X`.
 
 ## Status
 | Key | Action |

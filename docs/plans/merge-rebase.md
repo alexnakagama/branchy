@@ -1,5 +1,7 @@
 # Plan: Merge and rebase from the Branches view (M9)
 
+> **Status:** all six steps done and reviewed. Review follow-ups: `Merge`/`Rebase` also enforce the in-progress, detached and unborn rules in the git layer (same order as the UI); the rebase preview counts `Replayed` (no merges, no cherry-picked twins) and says what is dropped; the stale error falls back to the ref when the name is empty. The suggestion to always pass the full ref was checked and rejected: git keeps `refs/heads/` in the merge message.
+
 ## Goal
 Make the existing `m` (merge) and `b` (rebase) in the Branches view safe and complete. Before anything runs, the app refuses states that would end badly. The confirm says what will actually happen. A conflicted merge or rebase can be finished (`C` continue, `S` skip) without leaving branchy. Merge and rebase also get the git-layer and UI tests they lack today.
 
@@ -86,7 +88,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 ## Steps
 
 ### 1. Record the decision and the milestone
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done.
 - **Files:** `docs/decisions/0006-merge-rebase-flow.md` (new), `docs/roadmap.md` (modify)
 - **Change:**
   - Write ADR 0006, in the format of 0004/0005, with these rules:
@@ -100,7 +102,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 - **Depends on:** none
 
 ### 2. Git layer: `Integration` preview
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done. The no-upstream exit code is 1 (also for a gone upstream and a detached HEAD), as expected. Also a `rev-list --count` parser (`parseCount`, strict digits) and `Integration.UpToDate()`.
 - **Files:** `internal/git/integrate.go` (new), `internal/git/integrate_test.go` (new)
 - **Change:**
   - Add the `Integration` struct, `Runner.Integration(ctx, ref)` and `parseLeftRight(out string) (left, right int, err error)`, as described in Approach.
@@ -118,7 +120,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 - **Depends on:** none (can run in parallel with step 3)
 
 ### 3. Git layer: guarded merge and rebase, plus continue and skip
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done. Deviations: `Merge`/`Rebase` also refuse tracked changes right before running (`ErrTrackedChanges`, via new `Status.HasTrackedChanges`), closing the window while the confirm is open, and pass `--no-autostash --end-of-options`. The merge passes the short name when `rev-parse --symbolic-full-name` maps it to exactly `b.Ref` (the old code produced "Merge branch 'refs/heads/x'"). The old `status_test.go` callers were updated.
 - **Files:** `internal/git/actions.go` (modify), `internal/git/actions_test.go` (modify), `internal/ui/branches.go` (modify the call sites only)
 - **Change:**
   - **Signatures:** `Merge(ctx, b Branch, want Integration)` and `Rebase(ctx, b Branch, want Integration)`.
@@ -149,7 +151,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 - **Depends on:** 2 (for the `Integration` type)
 
 ### 4. UI: preflight and the preview confirm for `m` / `b`
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done. `integrateMsg` also carries `head` (the branch name from the fresh status) for the confirm text. A refusal from fresh state also triggers a refresh, so the screen matches.
 - **Files:** `internal/ui/integrate.go` (new), `internal/ui/msgs.go` (modify), `internal/ui/branches.go` (modify), `internal/ui/app.go` (route `integrateMsg`), `internal/ui/integrate_test.go` (new)
 - **Change:**
   - **Pure functions:**
@@ -181,7 +183,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 - **Depends on:** 2, 3
 
 ### 5. UI: `C` continue, `S` skip, and the banner
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done. Banner wording was shortened slightly so the keys fit in 100 columns. The singular conflict message reads "resolve it and stage it".
 - **Files:** `internal/ui/keys.go`, `internal/ui/app.go`, `internal/ui/integrate.go`, `internal/ui/integrate_test.go`
 - **Change:**
   - **Bindings:** add `kContinue` (`C`, "continue merge/rebase") and `kSkip` (`S`, "skip commit in rebase") next to `kAbort`. Handle them in `handleKey` next to `kAbort` (`app.go:247`).
@@ -205,7 +207,7 @@ The preflight and the confirm text are pure functions of `(kind, git.Status, git
 - **Depends on:** 3 (can run in parallel with step 4)
 
 ### 6. Flow tests, docs, review
-- [ ] **Status:** not started
+- [x] **Status:** ✅ Done. Flow tests live in `internal/ui/integrate_flow_test.go` (isolated from global git config). Also fixed `errLine` to split on `\r` (git's progress output showed as `Rebasing (1/1)?error: …`).
 - **Files:** `internal/ui/flow_test.go`, `docs/keys.md`, `docs/architecture.md`, `docs/conventions.md`, `docs/roadmap.md`, `docs/decisions/0006-merge-rebase-flow.md`
 - **Change:**
   - **Flow tests** against a temp repo:
