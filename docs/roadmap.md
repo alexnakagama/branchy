@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M6 are implemented. M7 (stash) is specified below and not yet implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M7 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -28,13 +28,14 @@ Commit list, `git show` detail.
 ## M6: Remote ops and merge/rebase
 Fetch/pull/push with spinner, one mutating op at a time, merge/rebase with confirm.
 
-## M7: Stash (planned, see [ADR 0004](decisions/0004-stash-view.md))
+## M7: Stash (implemented, see [ADR 0004](decisions/0004-stash-view.md))
 Build in this order; each step ends green on the verify command, and parsers get fixture tests first.
 
 1. **Git layer, `internal/git/stash.go`.**
    - `Stash{Hash, Short, Branch, Message, Date}` from `stash list --format=%H%x00%h%x00%at%x00%gs%x00`, parsed with `splitFields` by `parseStashes`. The subject forms are `On <branch>: <msg>` and `WIP on <branch>: <sha> <subject>`, including `(no branch)`.
    - `ListStashes`, `StashPush(ctx, message)` (`-u`, message via `-m`), `StashApply`, `StashPop` (both `--index`), `StashDrop`, `StashShow(ctx, hash)`.
-   - Hash validated with `hashRe`, passed after `--end-of-options`; the index is resolved from the hash right before use (ADR 0004 rule 1).
+   - Hash validated with `hashRe` and matched exactly against the full stash hashes; apply/pop run on the commit hash itself and drop resolves the index right before use (ADR 0004 rule 1). `stash` subcommands get no `--end-of-options` (support in git 2.30 is unverified); a validated hex string can't be an option.
+   - `StashPush` runs with `GIT_LITERAL_PATHSPECS` off: with it on, `stash -u` keeps the untracked files in the work tree.
    - Message: single line, no control characters, at most 200 chars; it is the value of `-m`, so a leading `-` is safe.
    - "Nothing to stash" is detected by comparing `refs/stash` before and after the push, not by matching git's English output.
    - Unborn repo: error "stash needs at least one commit".

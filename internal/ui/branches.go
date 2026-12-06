@@ -197,15 +197,25 @@ func (a *App) switchTo(b git.Branch) tea.Cmd {
 		return nil
 	}
 	if !b.IsRemote() {
-		return a.mutate("switch to "+sanitize(b.Name), localTimeout, func(ctx context.Context) error { return a.git.Switch(ctx, b.Name) })
+		return a.switchMutate("switch to "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.Switch(ctx, b.Name) })
 	}
 	for _, l := range a.br.branches {
 		if !l.IsRemote() && l.Name == b.Short {
 			name := l.Name
-			return a.mutate("switch to "+sanitize(name), localTimeout, func(ctx context.Context) error { return a.git.Switch(ctx, name) })
+			return a.switchMutate("switch to "+sanitize(name), sanitize(name), func(ctx context.Context) error { return a.git.Switch(ctx, name) })
 		}
 	}
-	return a.mutate("track "+sanitize(b.Name), localTimeout, func(ctx context.Context) error { return a.git.SwitchTrack(ctx, b) })
+	return a.switchMutate("track "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.SwitchTrack(ctx, b) })
+}
+
+// switchMutate runs a branch switch and remembers it, so a failure on a dirty
+// tree can offer to stash and retry (see opDoneMsg).
+func (a *App) switchMutate(label, target string, fn func(context.Context) error) tea.Cmd {
+	cmd := a.mutate(label, localTimeout, fn)
+	if cmd != nil {
+		a.offer = &stashOffer{target: target, retry: fn}
+	}
+	return cmd
 }
 
 func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {

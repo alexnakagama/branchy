@@ -32,6 +32,7 @@ const (
 	viewBranches viewID = iota
 	viewStatus
 	viewLog
+	viewStash
 )
 
 // modal is the active dialog, if any. Exactly one of the widgets is set.
@@ -58,6 +59,7 @@ type App struct {
 	br    branchesView
 	st    statusView
 	lg    logView
+	sh    stashView
 	dt    detail
 	dtGen int // generation of the latest detail load
 	// dtCancel stops the superseded detail load's git process.
@@ -66,6 +68,13 @@ type App struct {
 	repo       git.Status // latest status, for the header and banner
 	repoLoaded bool
 	op         git.Operation
+
+	// offer is the branch switch that is running, kept so a failure on a dirty
+	// tree can offer "stash and switch".
+	offer *stashOffer
+	// pendingOffer is a failed switch waiting for the fresh status that
+	// decides whether to offer "stash and switch".
+	pendingOffer *stashOffer
 
 	modal *modal
 	busy  string // name of the running mutating operation, "" when idle
@@ -127,6 +136,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onStatus(msg)
 	case logMsg:
 		return a.onLog(msg)
+	case stashMsg:
+		return a.onStash(msg)
 	case detailMsg:
 		if msg.key != a.dt.key || msg.gen != a.dtGen {
 			return nil // stale answer for an earlier selection or load
@@ -139,12 +150,19 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case opDoneMsg:
 		a.busy = ""
+		offer := a.offer
+		a.offer = nil
+		a.pendingOffer = nil
 		if msg.err != nil {
 			a.err = errLine(msg.err)
+			if offer != nil && !errors.Is(msg.err, context.Canceled) && !errors.Is(msg.err, context.DeadlineExceeded) {
+				a.pendingOffer = offer // decided on the status loaded after the failure
+			}
 		} else {
 			a.info = msg.name + ": done"
 		}
-		return a.refresh() // state may have changed even on failure (conflicts)
+		// state may have changed even on failure (conflicts)
+		return a.refresh()
 	case amendMsg:
 		a.busy = ""
 		if msg.err != nil {
@@ -182,6 +200,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.setView(viewStatus)
 	case key.Matches(msg, kView3):
 		return a.setView(viewLog)
+	case key.Matches(msg, kView4):
+		return a.setView(viewStash)
 	case key.Matches(msg, kTab):
 		a.detailFocus = !a.detailFocus
 		return nil
@@ -215,6 +235,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.branchesKey(msg)
 	case viewStatus:
 		return a.statusKey(msg)
+	case viewStash:
+		return a.stashKey(msg)
 	default:
 		return a.logKey(msg)
 	}
@@ -227,6 +249,8 @@ func (a *App) list() *listModel {
 		return &a.st.list
 	case viewLog:
 		return &a.lg.list
+	case viewStash:
+		return &a.sh.list
 	}
 	return &a.br.list
 }
@@ -285,6 +309,13 @@ func (a *App) refresh() tea.Cmd {
 			}
 			return m
 		},
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := stashMsg{seq: seq}
+			m.stashes, m.err = g.ListStashes(c)
+			return m
+		},
 	)
 }
 
@@ -308,11 +339,22 @@ func (a *App) onStatus(m statusMsg) tea.Cmd {
 		return nil
 	}
 	if m.err != nil {
+		a.pendingOffer = nil
 		a.err = errLine(m.err)
 		return nil
 	}
 	a.repo, a.repoLoaded, a.op = m.status, true, m.op
 	a.st.set(m.status)
+	var ask tea.Cmd
+	if o := a.pendingOffer; o != nil {
+		a.pendingOffer = nil
+		if a.modal == nil && a.busy == "" && a.dirty() {
+			ask = a.offerStashAndSwitch(o)
+		}
+	}
+	if ask != nil {
+		return ask
+	}
 	if a.view == viewStatus {
 		return a.syncDetail(true)
 	}
@@ -329,6 +371,21 @@ func (a *App) onLog(m logMsg) tea.Cmd {
 	}
 	a.lg.set(m.commits)
 	if a.view == viewLog {
+		return a.syncDetail(true)
+	}
+	return nil
+}
+
+func (a *App) onStash(m stashMsg) tea.Cmd {
+	if m.seq != a.seq {
+		return nil
+	}
+	if m.err != nil {
+		a.err = errLine(m.err)
+		return nil
+	}
+	a.sh.set(m.stashes)
+	if a.view == viewStash {
 		return a.syncDetail(true)
 	}
 	return nil
@@ -383,6 +440,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.statusDetail()
 	case viewLog:
 		return a.logDetail()
+	case viewStash:
+		return a.stashDetail()
 	}
 	return a.branchDetail()
 }
@@ -548,6 +607,7 @@ func (a *App) layout() {
 	a.br.list.setHeight(listH)
 	a.st.list.setHeight(listH)
 	a.lg.list.setHeight(listH)
+	a.sh.list.setHeight(listH)
 	a.dt.resize(rightW-2, listH)
 	_ = leftW
 }
@@ -604,7 +664,11 @@ func (a *App) modalView(bodyH int) string {
 }
 
 func (a *App) header() string {
-	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log "}
+	stash := " 4 Stash "
+	if n := len(a.sh.stashes); n > 0 {
+		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
+	}
+	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash}
 	for i := range tabs {
 		if viewID(i) == a.view {
 			tabs[i] = styleTabOn.Render(tabs[i])
@@ -651,7 +715,9 @@ func (a *App) hintLine() string {
 	case viewBranches:
 		s = "enter switch  n new  R ren  d del  m merge  b rebase"
 	case viewStatus:
-		s = "space stage  a all  x discard  c commit  A amend"
+		s = "space stage  a all  x discard  c commit  A amend  s stash"
+	case viewStash:
+		s = "enter apply  o pop  d drop  s stash"
 	default:
 		s = "enter patch/stat"
 	}
@@ -666,6 +732,8 @@ func (a *App) leftTitle() string {
 		name = "Changes"
 	case viewLog:
 		name = "Commits"
+	case viewStash:
+		name = "Stashes"
 	default:
 		name = "Branches"
 	}
@@ -684,6 +752,8 @@ func (a *App) leftBody(w int) string {
 		return a.st.render(w)
 	case viewLog:
 		return a.lg.render(w)
+	case viewStash:
+		return a.sh.render(w)
 	}
 	return a.br.render(w)
 }

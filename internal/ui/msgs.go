@@ -29,6 +29,13 @@ type logMsg struct {
 	err     error
 }
 
+// stashMsg carries the stash list.
+type stashMsg struct {
+	seq     int
+	stashes []git.Stash
+	err     error
+}
+
 // detailMsg carries the text for the right pane. key and gen identify the
 // request so a slow answer for a stale selection or an older load is dropped.
 type detailMsg struct {

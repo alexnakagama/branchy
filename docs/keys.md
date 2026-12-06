@@ -5,7 +5,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 ## Global
 | Key | Action |
 |---|---|
-| `1` `2` `3` | Branches / Status / Log view |
+| `1` `2` `3` `4` | Branches / Status / Log / Stash view |
 | `tab` | Move focus between list and detail pane |
 | `?` | Toggle help |
 | `r` | Refresh |
@@ -35,20 +35,20 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `x` | Discard changes to selected file (confirm) |
 | `c` | Commit (message modal) |
 | `A` | Amend last commit (message modal prefilled) |
+| `s` | Stash all changes incl. untracked, optional message (prompt) |
 
 ## Log
 `enter` toggles patch vs stat in the detail pane. (copying the hash is not implemented.)
 
-## Stash (planned, M7: not implemented yet)
+## Stash
 | Key | Action |
 |---|---|
-| `4` | Stash view (global) |
-| `s` | Stash all changes incl. untracked, optional message (Status and Stash views) |
+| `s` | Stash all changes incl. untracked, optional message (also in Status) |
 | `enter` | Apply selected stash (keeps it) |
 | `o` | Pop selected stash (applies, then drops only if it applied cleanly) |
 | `d` | Drop selected stash (confirm, default Cancel) |
 
-When a checkout fails on a dirty tree, a confirm offers "Stash changes and switch?".
+When a checkout from the Branches view fails and the loaded status is dirty, a confirm offers "Stash changes and switch?". The stash is kept and never popped automatically.
 
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.

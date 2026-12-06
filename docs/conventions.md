@@ -9,9 +9,11 @@
 - Push refuses to re-create a branch whose configured upstream was deleted on the remote.
 - Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
 
-## Stash (planned, M7)
+## Stash
 - Never pass `stash@{N}` from the UI. Carry the stash's commit hash and let `internal/git` resolve it to the current index right before the command; refuse if it is gone.
 - Detect "nothing to stash" by comparing `refs/stash` before and after, not by matching git's output text.
+- `StashPush` is the only command run with `GIT_LITERAL_PATHSPECS` off (`Runner.plainPathspecs`): it takes no user pathspec, and with literal pathspecs `stash -u` leaves untracked files in the work tree.
+- Messages: one line, no control characters, at most 200 characters (`ValidateStashMessage`); passed as the value of `-m`.
 - Don't use `git stash show` (its untracked support needs git 2.32); build the view from `git diff <hash>^1 <hash>` and `ls-tree` of `<hash>^3`.
 
 ## Errors

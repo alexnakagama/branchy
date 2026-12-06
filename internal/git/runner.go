@@ -23,6 +23,11 @@ var ErrBareRepo = errors.New("bare repositories are not supported")
 type Runner struct {
 	// Dir is passed to git as `-C <Dir>`.
 	Dir string
+
+	// plainPathspecs turns GIT_LITERAL_PATHSPECS off. Only for commands that
+	// take no user pathspec but use pathspec magic internally (`stash -u`
+	// leaves untracked files behind with literal pathspecs on).
+	plainPathspecs bool
 }
 
 // ErrOutputTooLarge is returned when a command prints more than maxOutput bytes.
@@ -72,6 +77,9 @@ func (r Runner) run(ctx context.Context, stdin []byte, okCodes []int, args []str
 	full := append([]string{"-C", r.Dir, "-c", "core.fsmonitor=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = cleanEnv(os.Environ())
+	if r.plainPathspecs {
+		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=0")
+	}
 	isolate(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	if stdin != nil {

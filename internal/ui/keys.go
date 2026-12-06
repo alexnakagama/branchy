@@ -8,6 +8,7 @@ var (
 	kView1   = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
 	kView2   = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
 	kView3   = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
+	kView4   = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
 	kTab     = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
 	kHelp    = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
 	kRefresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
@@ -30,7 +31,7 @@ var (
 
 // helpText is what the `?` overlay shows.
 const helpText = `Global
-  1 2 3      Branches / Status / Log
+  1 2 3 4    Branches / Status / Log / Stash
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
@@ -51,9 +52,14 @@ Status
   space      stage / unstage           a  stage all
   x          discard changes (confirm)
   c          commit                    A  amend last commit
+  s          stash all changes (optional message)
 
 Log
-  enter      toggle patch / stat`
+  enter      toggle patch / stat
+
+Stash
+  enter      apply (keeps the stash)   o  pop (drops only if clean)
+  d          drop (confirm)            s  stash all changes`
 
 // View-specific bindings.
 var (
@@ -69,4 +75,7 @@ var (
 	kDiscard  = key.NewBinding(key.WithKeys("x"))
 	kCommit   = key.NewBinding(key.WithKeys("c"))
 	kAmend    = key.NewBinding(key.WithKeys("A"))
+
+	kStash = key.NewBinding(key.WithKeys("s"))
+	kPop   = key.NewBinding(key.WithKeys("o"))
 )

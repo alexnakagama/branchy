@@ -135,6 +135,8 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, kStageAll):
 		return a.mutate("stage all", localTimeout, a.git.StageAll)
+	case key.Matches(msg, kStash):
+		return a.startStash()
 	case key.Matches(msg, kCommit):
 		return a.startCommit()
 	case key.Matches(msg, kAmend):
