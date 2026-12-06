@@ -39,6 +39,17 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 ## Log
 `enter` toggles patch vs stat in the detail pane. (copying the hash is not implemented.)
 
+## Stash (planned, M7: not implemented yet)
+| Key | Action |
+|---|---|
+| `4` | Stash view (global) |
+| `s` | Stash all changes incl. untracked, optional message (Status and Stash views) |
+| `enter` | Apply selected stash (keeps it) |
+| `o` | Pop selected stash (applies, then drops only if it applied cleanly) |
+| `d` | Drop selected stash (confirm, default Cancel) |
+
+When a checkout fails on a dirty tree, a confirm offers "Stash changes and switch?".
+
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.
 

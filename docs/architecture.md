@@ -34,3 +34,6 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 3 | Log | commits on HEAD | `git show --stat` + patch |
 
 Merge/rebase conflicts are detected from status and shown as a banner; resolving them happens outside the app in the MVP.
+
+## Planned: stash (M7)
+Not implemented yet; see the M7 section of [roadmap.md](roadmap.md) and [ADR 0004](decisions/0004-stash-view.md). Expected shape: `internal/git/stash.go` (list/push/apply/pop/drop/show, stashes addressed by hash), `internal/ui/stash.go` (view 4: stash list, diff of the selected stash), a `stashMsg` produced by `refresh()`, and all mutations through `a.mutate`.

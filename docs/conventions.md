@@ -9,6 +9,11 @@
 - Push refuses to re-create a branch whose configured upstream was deleted on the remote.
 - Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
 
+## Stash (planned, M7)
+- Never pass `stash@{N}` from the UI. Carry the stash's commit hash and let `internal/git` resolve it to the current index right before the command; refuse if it is gone.
+- Detect "nothing to stash" by comparing `refs/stash` before and after, not by matching git's output text.
+- Don't use `git stash show` (its untracked support needs git 2.32); build the view from `git diff <hash>^1 <hash>` and `ls-tree` of `<hash>^3`.
+
 ## Errors
 - Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar; it never panics or exits on a git error.
 
