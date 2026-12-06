@@ -1,0 +1,66 @@
+# Tasks: Branch cleanup (M10)
+Status: not started
+
+Run the verify command after every task: `gofmt -l . && go vet ./... && go test ./...`.
+
+- [ ] 1. Write ADR 0007 and the roadmap section.
+  - Write `docs/decisions/0007-branch-cleanup.md`, recording the Decisions from PLAN.md as numbered rules: base, the two detection tiers, the stale-hash guard, never-candidates, pre-tick policy.
+  - Add a section "M10: Branch cleanup" to `docs/roadmap.md`, linking the ADR and this plan.
+  - Done when: both files exist and the roadmap links the ADR.
+- [ ] 2. Add base and merged detection in `internal/git/cleanup.go`.
+  - `DefaultBase(ctx) (ref string, err error)`, following the PLAN fallback order.
+  - `MergedInto(ctx, base) (map[string]bool, error)`, parsed by `parseRefList` with `splitFields(out, 1, "refs")`.
+  - Tests in `internal/git/cleanup_test.go`:
+    - `parseRefList` fixtures: empty, unicode, slash names.
+    - Temp-repo tests: origin/HEAD set, only main, only master, no remote, merged versus unmerged.
+  - Done when: `go test ./internal/git -run 'RefList|DefaultBase|MergedInto'` passes.
+- [ ] 3. Add squash and rebase-merge detection in `internal/git/cleanup.go`.
+  - Parsers: `parseCherry` (lines `+ <sha>` / `- <sha>`) and `parsePatchIDs` (lines `<patchid> <commit>`), each with fixture tests.
+  - `CleanupCandidates(ctx, base string, branches []Branch) ([]Candidate, error)`.
+    - `Candidate{Name, Hash (full), Reason}`, where `Reason` is `ReasonMerged`, `ReasonSquashed` or `ReasonGone`.
+    - Apply the never-candidate rules.
+    - Apply the 2000-commit cap.
+  - Temp-repo tests, covering each `Reason`:
+    - a true merge
+    - a single-commit squash
+    - a multi-commit squash
+    - a rebase-merge, where every commit is cherry-picked
+    - gone but unmerged
+    - unmerged, which is excluded
+    - the current branch and the base's local twin, which are excluded
+    - `diff.noprefix=true` set
+  - Done when: `go test ./internal/git -run 'Cherry|PatchIDs|CleanupCandidates'` passes. After: 2.
+- [ ] 4. Add `DeleteBranches(ctx, []Candidate) error` in `internal/git/cleanup.go`.
+  - For each candidate, check `validateExisting`, re-resolve `refs/heads/<name>`, skip it with an error if the hash changed or it is now checked out, then run `branch -D -- <name>`.
+  - Collect the failures with `errors.Join`.
+  - Tests: all deleted; a branch moved after the scan is kept and named in the error; the others are still deleted.
+  - Done when: `go test ./internal/git -run DeleteBranches` passes. After: 3.
+- [ ] 5. Add the `merged` tag in the branch list.
+  - In `refresh` (`internal/ui/app.go`), the branches Cmd also calls `DefaultBase` and `MergedInto`. `branchesMsg` (`internal/ui/msgs.go`) gains `base string` and `merged map[string]bool`, stored by `branchesView.set`.
+  - `render` and `plainTrack` (`internal/ui/branches.go`) show `merged` in dim style for local, non-current branches that aren't the base twin.
+  - The branch detail names the base.
+  - Done when: a UI flow test in `internal/ui/cleanup_test.go` shows `merged` next to a merged branch and not next to an unmerged one. After: 2.
+- [ ] 6. Add the `components.Checklist` widget in `internal/ui/components/checklist.go`.
+  - Items carry a label, a checked flag and a danger flag. The constructor `NewChecklist`, and `Update`/`View` match `Confirm`.
+  - Keys: `j`/`k` move, `space` toggles, `a` toggles all, `enter` accepts (only if at least one item is ticked), `esc` cancels. `Selected() []int` returns the ticked items.
+  - Tests in `components_test.go`: toggle, toggle all, accepting with nothing ticked is refused, cancel.
+  - Done when: `go test ./internal/ui/components` passes.
+- [ ] 7. Wire up the `c` cleanup flow in `internal/ui/cleanup.go`.
+  - Add `kCleanup` in `internal/ui/keys.go` and a case in `branchesKey`.
+  - A Cmd runs `CleanupCandidates` and returns `cleanupMsg{seq, base, cands, err}`. When there are no candidates, set `a.info` to "nothing to clean up". Otherwise open the checklist.
+  - The `modal` struct gets `checklist *components.Checklist`, handled in `modalUpdate`/`modalView`.
+  - Accepting opens `a.confirm("Delete N branches?\n<names>", true, …)`, which calls `a.mutate("clean up", localTimeout, DeleteBranches)`.
+  - All names pass through `sanitize`.
+  - Done when: `go build ./...` succeeds and pressing `c` in `go run ./cmd/branchy -C <repo>` lists the candidates. After: 4, 5, 6.
+- [ ] 8. Add UI flow tests in `internal/ui/cleanup_test.go`. Use `startApp`, `press`, `mustContain` and `gitIn` from `harness_test.go`. Cover:
+  - `c` lists merged and squash-merged branches pre-ticked, and gone-unmerged ones unticked.
+  - The confirm defaults to Cancel.
+  - Confirming deletes the branches and refreshes the list.
+  - A second mutation is refused while busy.
+  - Nothing to clean shows the info line.
+  - Done when: `go test ./internal/ui -run Cleanup` passes. After: 7.
+- [ ] 9. Update the docs and review.
+  - Update `docs/keys.md` (Branches table: `c`, the `merged` tag), `docs/architecture.md` (`cleanup.go` and the `Checklist` widget), `docs/conventions.md` (the stale-hash guard for batch deletes).
+  - Mark M10 implemented in `docs/roadmap.md`.
+  - Run the code-reviewer agent and fix its findings.
+  - Done when: the verify command is green and the reviewer reports no open findings. After: 8.
