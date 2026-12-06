@@ -170,35 +170,44 @@ func (r Runner) prepareIntegration(ctx context.Context, b Branch, want Integrati
 		}
 		return "", fmt.Errorf("HEAD or %s %w", name, ErrPreviewStale)
 	}
-	// Same rules and order as the UI preflight (ADR 0006 rule 2).
-	op, err := r.InProgress(ctx)
-	if err != nil {
+	if err := r.preflight(ctx); err != nil {
 		return "", err
-	}
-	if op != OpNone {
-		return "", fmt.Errorf("a %s is already in progress", op)
-	}
-	st, err := r.Status(ctx)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case st.Detached:
-		return "", errors.New("HEAD is detached: switch to a branch first")
-	case st.Initial:
-		return "", errors.New("needs at least one commit")
-	case st.HasTrackedChanges():
-		return "", ErrTrackedChanges
 	}
 	return rev, nil
 }
 
-// Continue finishes an in-progress merge or rebase after its conflicts were
+// preflight refuses when HEAD can't take a merge, rebase or cherry-pick: an
+// operation in progress, a detached or unborn HEAD, or tracked changes. Same
+// rules and order as the UI preflight (ADR 0006 rule 2).
+func (r Runner) preflight(ctx context.Context) error {
+	op, err := r.InProgress(ctx)
+	if err != nil {
+		return err
+	}
+	if op != OpNone {
+		return fmt.Errorf("a %s is already in progress", op)
+	}
+	st, err := r.Status(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case st.Detached:
+		return errors.New("HEAD is detached: switch to a branch first")
+	case st.Initial:
+		return errors.New("needs at least one commit")
+	case st.HasTrackedChanges():
+		return ErrTrackedChanges
+	}
+	return nil
+}
+
+// Continue finishes an in-progress merge, rebase or cherry-pick after its conflicts were
 // resolved and staged. op is the operation the caller saw; it is refused if
 // another one is in progress now. git's prepared message is used as is
 // (GIT_EDITOR=true), so no editor opens.
 func (r Runner) Continue(ctx context.Context, op Operation) error {
-	if op != OpMerge && op != OpRebase {
+	if op != OpMerge && op != OpRebase && op != OpCherryPick {
 		if op == OpNone {
 			return errors.New("nothing to continue")
 		}
@@ -211,14 +220,21 @@ func (r Runner) Continue(ctx context.Context, op Operation) error {
 	return err
 }
 
-// Skip drops the commit an in-progress rebase stopped on and goes on with the
-// rest. The caller must confirm first: the commit's changes, including any
-// conflict resolution, are dropped from the rebased branch.
-func (r Runner) Skip(ctx context.Context) error {
-	if err := r.expectInProgress(ctx, OpRebase); err != nil {
+// Skip drops the commit an in-progress rebase or cherry-pick stopped on and
+// goes on with the rest. The caller must confirm first: the commit's changes,
+// including any conflict resolution, are dropped. op is the operation the
+// caller saw; it is refused if another one is in progress now.
+func (r Runner) Skip(ctx context.Context, op Operation) error {
+	if op == OpNone {
+		return errors.New("nothing to skip")
+	}
+	if op != OpRebase && op != OpCherryPick {
+		return fmt.Errorf("skip does not apply to a %s", op)
+	}
+	if err := r.expectInProgress(ctx, op); err != nil {
 		return err
 	}
-	_, err := r.Run(ctx, nil, "rebase", "--skip")
+	_, err := r.Run(ctx, nil, string(op), "--skip")
 	return err
 }
 

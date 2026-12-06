@@ -11,9 +11,9 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `r` | Refresh |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote, if there is exactly one. |
 | `F` | Force push with `--force-with-lease` (confirm) |
-| `C` | Continue the merge or rebase in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
-| `S` | Skip the commit a rebase stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
-| `X` | Abort an in-progress merge or rebase (confirm) |
+| `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
+| `S` | Skip the commit a rebase or cherry-pick stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
+| `X` | Abort an in-progress merge, rebase or cherry-pick (confirm); for a cherry-pick it undoes every commit picked in that run |
 | `q`, `ctrl+c` | Quit |
 
 ## Navigation (all lists)
@@ -28,15 +28,16 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `d` | Delete (confirm; `D` force, also confirm) |
 | `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
 | `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
+| `K` | Cherry-pick: list the selected branch's commits that HEAD lacks (oldest first, merges and already-applied changes left out), tick some (`space`, `a` for all), then confirm. Nothing is pre-ticked. Conflicts use `C`/`S`/`X`. |
 | `c` | Clean up: scan for merged, squash/rebase-merged and gone branches, pick them in a checklist, then confirm (default Cancel). Merged and squash-merged ones are pre-ticked; gone branches that are not merged are unticked and red. |
 
 Branches already merged into the default branch carry a dim `merged` tag. The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
 
 Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not red (or clears them; red rows are ticked one by one), `enter` accepts (needs at least one tick), `esc` cancels. If a branch moved after the scan, or is checked out now, it is kept and named in the error.
 
-Before `m`/`b` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
+Before `m`/`b`/`K` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
 
-While a merge or rebase is in progress the banner says what is left: "resolve conflicts, stage them" (stage a resolved file with `space` in Status, which asks first) or "READY: C to …". The footer shows `C`/`S`/`X`.
+While a merge, rebase or cherry-pick is in progress the banner says what is left: "resolve conflicts, stage them" (stage a resolved file with `space` in Status, which asks first) or "READY: C to …". The footer shows `C`/`S`/`X`.
 
 ## Status
 | Key | Action |

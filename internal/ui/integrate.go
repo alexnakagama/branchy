@@ -32,8 +32,10 @@ func opPhrase(op git.Operation) string {
 // returns "" when it can. The checks run in the order the user should fix them.
 func integrateRefusal(kind string, st git.Status, op git.Operation) string {
 	switch {
-	case op == git.OpMerge || op == git.OpRebase:
+	case op == git.OpMerge:
 		return opPhrase(op) + " is already in progress: C to continue, X to abort"
+	case op == git.OpRebase || op == git.OpCherryPick:
+		return opPhrase(op) + " is already in progress: C to continue, S to skip, X to abort"
 	case op != git.OpNone:
 		return opPhrase(op) + " is already in progress: finish it outside branchy, or X to abort"
 	case st.Detached:
@@ -167,7 +169,7 @@ func (a *App) onIntegrate(m integrateMsg) tea.Cmd {
 		a.err = m.refusal
 		return a.refresh()
 	case m.in.UpToDate():
-		a.info = "already up to date with " + m.branch.Name
+		a.info = "already up to date with " + sanitize(m.branch.Name)
 		return nil
 	}
 	b, in, kind := m.branch, m.in, m.kind
@@ -188,7 +190,7 @@ func continueRefusal(st git.Status, op git.Operation) string {
 	switch {
 	case op == git.OpNone:
 		return "nothing to continue"
-	case op != git.OpMerge && op != git.OpRebase:
+	case op != git.OpMerge && op != git.OpRebase && op != git.OpCherryPick:
 		return fmt.Sprintf("finish the %s outside branchy, or X to abort", op)
 	case st.HasConflict:
 		n := 0
@@ -213,13 +215,13 @@ func continueRefusal(st git.Status, op git.Operation) string {
 
 // skipRefusal says why `S` can't skip, or returns "" when it can.
 func skipRefusal(op git.Operation) string {
-	if op != git.OpRebase {
-		return "skip only applies to a rebase in progress"
+	if op != git.OpRebase && op != git.OpCherryPick {
+		return "skip only applies to a rebase or cherry-pick in progress"
 	}
 	return ""
 }
 
-// continueOp handles `C`: finish the merge or rebase in progress. It needs no
+// continueOp handles `C`: finish the merge, rebase or cherry-pick in progress. It needs no
 // confirm: it only commits what the user resolved and staged.
 func (a *App) continueOp() tea.Cmd {
 	if a.guardBusy() {
@@ -237,19 +239,24 @@ func (a *App) continueOp() tea.Cmd {
 	return a.mutate("continue "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Continue(ctx, op) })
 }
 
-// skipOp handles `S`: drop the commit the rebase stopped on, after a confirm.
+// skipOp handles `S`: drop the commit the rebase or cherry-pick stopped on,
+// after a confirm.
 func (a *App) skipOp() tea.Cmd {
 	if a.guardBusy() {
 		return nil
 	}
-	if r := skipRefusal(a.op); r != "" {
+	op := a.op
+	if r := skipRefusal(op); r != "" {
 		a.err = r
 		return nil
 	}
-	return a.confirm("Skip the commit being replayed?\nIts changes, including any conflict resolution, are dropped from the rebased branch.", true,
-		func() tea.Cmd {
-			return a.mutate("skip", localTimeout, a.git.Skip)
-		})
+	text := "Skip the commit being replayed?\nIts changes, including any conflict resolution, are dropped from the rebased branch."
+	if op == git.OpCherryPick {
+		text = "Skip the commit being picked?\nIts changes, including any conflict resolution, are dropped; the commits picked before it stay."
+	}
+	return a.confirm(text, true, func() tea.Cmd {
+		return a.mutate("skip", localTimeout, func(ctx context.Context) error { return a.git.Skip(ctx, op) })
+	})
 }
 
 // opHints are the footer hints for an operation in progress.
@@ -257,7 +264,7 @@ func opHints(op git.Operation) string {
 	switch op {
 	case git.OpMerge:
 		return "C continue  X abort  "
-	case git.OpRebase:
+	case git.OpRebase, git.OpCherryPick:
 		return "C continue  S skip  X abort  "
 	case git.OpNone:
 		return ""
@@ -279,6 +286,11 @@ func bannerFor(st git.Status, op git.Operation) string {
 			return " REBASE IN PROGRESS: resolve conflicts, stage them (space in Status), C continue, S skip, X abort "
 		}
 		return " REBASE READY: C to continue, S to skip this commit, X to abort "
+	case git.OpCherryPick:
+		if st.HasConflict {
+			return " CHERRY-PICK IN PROGRESS: resolve, stage (space in Status), C continue, S skip, X undo all picks "
+		}
+		return " CHERRY-PICK READY: C to continue, S to skip this commit, X to undo all picks "
 	case git.OpNone:
 		if st.HasConflict {
 			return " Conflicts present: resolve them outside branchy "

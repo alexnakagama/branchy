@@ -154,7 +154,7 @@ const (
 
 // InProgress reports a multi-step command that is waiting to be finished.
 func (r Runner) InProgress(ctx context.Context) (Operation, error) {
-	names := []string{"rebase-merge", "rebase-apply/applying", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"}
+	names := []string{"rebase-merge", "rebase-apply/applying", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer/todo"}
 	args := []string{"rev-parse"}
 	for _, n := range names {
 		args = append(args, "--git-path", n)
@@ -188,6 +188,17 @@ func (r Runner) InProgress(ctx context.Context) (Operation, error) {
 		return OpCherryPick, nil
 	case exists(5):
 		return OpRevert, nil
+	case exists(6):
+		// A multi-commit pick or revert whose stopped commit was committed by
+		// hand: CHERRY_PICK_HEAD is gone but the sequencer still waits.
+		p := paths[6]
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(r.Dir, p)
+		}
+		if b, err := os.ReadFile(p); err == nil && strings.HasPrefix(string(b), "revert") {
+			return OpRevert, nil
+		}
+		return OpCherryPick, nil
 	}
 	return OpNone, nil
 }

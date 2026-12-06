@@ -16,9 +16,9 @@ var (
 	kPull     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
 	kPush     = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
 	kForce    = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
-	kAbort    = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase"))
-	kContinue = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase"))
-	kSkip     = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase"))
+	kAbort    = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase/cherry-pick"))
+	kContinue = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase/cherry-pick"))
+	kSkip     = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase/cherry-pick"))
 
 	kUp     = key.NewBinding(key.WithKeys("k", "up"))
 	kDown   = key.NewBinding(key.WithKeys("j", "down"))
@@ -38,9 +38,9 @@ const helpText = `Global
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (with lease, confirm)
-  C          continue a merge or rebase once conflicts are staged
-  S          skip the commit a rebase stopped on (confirm)
-  X          abort an in-progress merge or rebase (confirm)
+  C          continue a merge, rebase or cherry-pick once conflicts are staged
+  S          skip the commit a rebase or cherry-pick stopped on (confirm)
+  X          abort an in-progress merge, rebase or cherry-pick (confirm)
 
 Lists
   j k        move             g G  top / bottom   ctrl+d ctrl+u  page
@@ -52,6 +52,8 @@ Branches
   d D        delete / force delete (confirm)
   m          merge into HEAD           b  rebase HEAD onto it
              (both preview what happens and confirm first)
+  K          cherry-pick: pick commits of the branch that HEAD lacks
+             (tick them in a list, then confirm; X undoes the whole pick)
   c          clean up: delete merged, squash-merged and gone branches
              (pick them in a list, then confirm; merged ones are pre-ticked)
 
@@ -81,6 +83,7 @@ var (
 	kMerge    = key.NewBinding(key.WithKeys("m"))
 	kRebase   = key.NewBinding(key.WithKeys("b"))
 	kCleanup  = key.NewBinding(key.WithKeys("c"))
+	kPick     = key.NewBinding(key.WithKeys("K"))
 
 	kSpace    = key.NewBinding(key.WithKeys("space", " "))
 	kStageAll = key.NewBinding(key.WithKeys("a"))

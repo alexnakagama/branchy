@@ -79,6 +79,16 @@ type integrateMsg struct {
 	err     error
 }
 
+// pickMsg carries the cherry-pick candidates of a branch (`K`), or why the
+// pick can't start: refusal is a preflight message from fresh state.
+type pickMsg struct {
+	branch  git.Branch
+	head    string // the checked-out branch when the scan was taken
+	scan    git.CherryScan
+	refusal string
+	err     error
+}
+
 // cleanupMsg carries the result of the branch cleanup scan (`c`).
 type cleanupMsg struct {
 	base  string

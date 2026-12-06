@@ -26,7 +26,7 @@ func TestIntegrateRefusal(t *testing.T) {
 		{"untracked only", git.Status{Branch: "main", Files: []git.FileChange{untracked}}, git.OpNone, ""},
 		{"merge in progress", clean, git.OpMerge, "a merge is already in progress: C to continue, X to abort"},
 		{"rebase in progress", clean, git.OpRebase, "a rebase is already in progress: C to continue"},
-		{"cherry-pick in progress", clean, git.OpCherryPick, "a cherry-pick is already in progress: finish it outside branchy"},
+		{"cherry-pick in progress", clean, git.OpCherryPick, "a cherry-pick is already in progress: C to continue, S to skip, X to abort"},
 		{"am in progress", clean, git.OpAm, "an am session is already in progress"},
 		{"detached", git.Status{Detached: true}, git.OpNone, "HEAD is detached: switch to a branch first"},
 		{"unborn", git.Status{Branch: "main", Initial: true}, git.OpNone, "merge needs at least one commit"},
@@ -112,7 +112,9 @@ func TestContinueAndSkipRefusal(t *testing.T) {
 		want string
 	}{
 		{"nothing", git.Status{}, git.OpNone, "nothing to continue"},
-		{"cherry-pick", git.Status{}, git.OpCherryPick, "finish the cherry-pick outside branchy, or X to abort"},
+		{"cherry-pick ready", git.Status{}, git.OpCherryPick, ""},
+		{"cherry-pick conflict", git.Status{HasConflict: true, Files: []git.FileChange{conflicted}}, git.OpCherryPick,
+			"1 conflicted file left: resolve it and stage it with space in Status"},
 		{"revert", git.Status{}, git.OpRevert, "finish the revert outside branchy, or X to abort"},
 		{"am", git.Status{}, git.OpAm, "finish the am outside branchy, or X to abort"},
 		{"merge conflicts", git.Status{HasConflict: true, Files: []git.FileChange{conflicted, conflicted, modified}}, git.OpMerge,
@@ -130,13 +132,15 @@ func TestContinueAndSkipRefusal(t *testing.T) {
 		}
 	}
 
-	for _, op := range []git.Operation{git.OpNone, git.OpMerge, git.OpCherryPick, git.OpRevert, git.OpAm} {
+	for _, op := range []git.Operation{git.OpNone, git.OpMerge, git.OpRevert, git.OpAm} {
 		if skipRefusal(op) == "" {
 			t.Errorf("skip during %q: want a refusal", op)
 		}
 	}
-	if r := skipRefusal(git.OpRebase); r != "" {
-		t.Errorf("skip during a rebase: %q", r)
+	for _, op := range []git.Operation{git.OpRebase, git.OpCherryPick} {
+		if r := skipRefusal(op); r != "" {
+			t.Errorf("skip during a %s: %q", op, r)
+		}
 	}
 }
 
@@ -152,7 +156,9 @@ func TestBannerAndHints(t *testing.T) {
 		{"merge ready", git.Status{}, git.OpMerge, []string{"MERGE READY", "C to commit the merge", "X to abort"}},
 		{"rebase conflicts", conflict, git.OpRebase, []string{"REBASE IN PROGRESS", "C continue", "S skip", "X abort"}},
 		{"rebase ready", git.Status{}, git.OpRebase, []string{"REBASE READY", "C to continue", "S to skip"}},
-		{"cherry-pick", git.Status{}, git.OpCherryPick, []string{"CHERRY-PICK IN PROGRESS: finish it outside branchy, or X to abort"}},
+		{"cherry-pick conflicts", conflict, git.OpCherryPick, []string{"CHERRY-PICK IN PROGRESS", "C continue", "S skip", "X undo all picks"}},
+		{"cherry-pick ready", git.Status{}, git.OpCherryPick, []string{"CHERRY-PICK READY", "C to continue", "S to skip", "X to undo all picks"}},
+		{"revert", git.Status{}, git.OpRevert, []string{"REVERT IN PROGRESS: finish it outside branchy, or X to abort"}},
 		{"stray conflict", conflict, git.OpNone, []string{"Conflicts present"}},
 	}
 	for _, c := range cases {
@@ -170,6 +176,9 @@ func TestBannerAndHints(t *testing.T) {
 		t.Error("the merge banner must not offer skip")
 	}
 
+	if !strings.Contains(opHints(git.OpCherryPick), "S skip") {
+		t.Error("the cherry-pick footer must offer skip")
+	}
 	if opHints(git.OpNone) != "" || !strings.Contains(opHints(git.OpRebase), "S skip") ||
 		strings.Contains(opHints(git.OpMerge), "S skip") || !strings.Contains(opHints(git.OpMerge), "C continue") {
 		t.Error("footer hints do not match the operation")

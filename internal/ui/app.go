@@ -188,6 +188,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onIntegrate(msg)
 	case cleanupMsg:
 		return a.onCleanup(msg)
+	case pickMsg:
+		return a.onPick(msg)
 	case amendMsg:
 		a.busy = ""
 		if msg.err != nil {

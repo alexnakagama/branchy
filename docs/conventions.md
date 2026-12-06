@@ -27,7 +27,12 @@
 - Merge and rebase run against a preview (`git.Integration`, full hashes of HEAD and the target): `Merge`/`Rebase` re-resolve both right before running and refuse if either moved (`ErrPreviewStale`). Count with `rev-list` on those hashes, never on names, so the confirm and the counts describe the same commits.
 - Staged or unstaged changes to tracked files refuse the operation (`ErrTrackedChanges`, and `integrateRefusal` in the UI); untracked files are left to git. Pass `--no-autostash` so user config can't stash behind the user's back.
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
-- `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. Continuing cherry-pick, revert and `am` is out of scope.
+- `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
+
+## Cherry-pick
+- `CherryPick` takes full commit hashes only (40 or 64 hex digits, no duplicates, at most 1000), checks each still names a commit, and passes them after `--end-of-options`. It re-resolves HEAD and refuses with `ErrPreviewStale` if it is not the HEAD the scan used (`CherryScan.Head`), then runs the same `preflight` as merge and rebase.
+- Candidates are listed by git's own filter (`--cherry-pick --right-only --no-merges`), oldest first, capped at 200 (the newest are kept; the title says "newest 200 of N"). Subjects are sanitized and clipped before they reach a checklist or confirm.
+- Plain `git cherry-pick`: no `-x`, `--allow-empty` or `--keep-redundant-commits`. A pick that stops halfway leaves the earlier commits; `X` undoes all of them and the banner says so.
 
 ## Branch cleanup
 - A bulk delete carries the full hash each branch had when it was analysed (`git.Candidate.Hash`); `DeleteBranches` re-resolves `refs/heads/<name>` right before each `branch -D` and keeps a branch that moved or is checked out now. The scan reads every hash in one `for-each-ref`, so a branch is analysed at exactly one hash. Failures don't stop the batch; they come back joined, one line each ("x kept: ...").

@@ -1,3 +1,5 @@
+Status: done 2026-12-06
+
 # Cherry-pick (M11)
 **Goal:** in the Branches view, `K` lists the selected branch's commits that are not in HEAD. You tick some, confirm, and they are cherry-picked onto HEAD. Conflicts go through the existing `C`/`S`/`X` flow.   **ADR:** `docs/decisions/0008-cherry-pick.md` (task 1)
 

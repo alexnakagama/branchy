@@ -400,7 +400,7 @@ func TestMergeConflictThenContinue(t *testing.T) {
 	if err := r.Continue(ctx, OpRebase); err == nil {
 		t.Error("continue of the wrong operation: want error")
 	}
-	if err := r.Skip(ctx); err == nil {
+	if err := r.Skip(ctx, OpRebase); err == nil {
 		t.Error("skip during a merge: want error")
 	}
 
@@ -487,7 +487,7 @@ func TestMergeRebaseRefusals(t *testing.T) {
 			t.Errorf("continue %q with nothing in progress: want error", op)
 		}
 	}
-	if err := r.Skip(ctx); err == nil {
+	if err := r.Skip(ctx, OpRebase); err == nil {
 		t.Error("skip with nothing in progress: want error")
 	}
 }
@@ -544,7 +544,7 @@ func TestRebaseCleanConflictContinueSkip(t *testing.T) {
 	if err := r.Rebase(ctx, feature, preview(t, r, feature)); err == nil {
 		t.Fatal("conflicting rebase: want error")
 	}
-	if err := r.Skip(ctx); err != nil {
+	if err := r.Skip(ctx, OpRebase); err != nil {
 		t.Fatal(err)
 	}
 	if inProgress(t, r) != OpNone || revParse(t, r, "HEAD") != revParse(t, r, "feature") {
