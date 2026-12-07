@@ -1,0 +1,86 @@
+<p align="center">
+  <img src="assets/branchy-logo.jpg" alt="branchy logo" width="360">
+</p>
+
+<p align="center">
+  A branch-centric git TUI. Branches are the home screen; everything else is one key away.
+</p>
+
+## Features
+
+- **Branches first:** local and remote branches with ahead/behind, last commit and a `merged` tag. Switch, create, rename, delete and set upstreams.
+- **Staging and commits:** stage files or single hunks, discard, commit and amend.
+- **Merge, rebase and cherry-pick:** preview what will happen before confirming, then continue, skip or abort from inside the app.
+- **History editing:** interactive rebase (reorder, squash, fixup, reword, drop) and fixing staged changes into an earlier commit.
+- **Conflicts:** take ours or theirs, or open the file in your editor.
+- **Cleanup:** find merged, squash-merged and gone branches and delete them together.
+- **Compare:** see what a branch changes against its base, like a pull request.
+- **Recovery:** browse the reflog, restore deleted branches and reset safely.
+- **Stashes, worktrees and remotes:** manage stashes and worktrees, fetch, pull and push.
+
+Destructive actions, such as deleting a branch, discarding changes or force pushing, ask for confirmation first.
+
+## Requirements
+
+- git 2.30 or newer (so far tested only on 2.56)
+- Go 1.27 to build
+- A [Nerd Font](https://www.nerdfonts.com) for the icons, or set `BRANCHY_ICONS=unicode`
+
+## Install
+
+```sh
+go install github.com/alexnakagama/branchy/cmd/branchy@latest
+```
+
+Or build from source:
+
+```sh
+git clone https://github.com/alexnakagama/branchy.git
+cd branchy
+go build ./cmd/branchy
+```
+
+## Usage
+
+```sh
+branchy                          # in the current repository
+branchy -C path/to/repo          # in another one
+BRANCHY_ICONS=unicode branchy    # without a Nerd Font
+```
+
+branchy needs a repository with a work tree (bare repositories are not supported) and a terminal of at least 60x15.
+
+Remote operations never prompt for a password or passphrase, so set up an SSH agent or a git credential helper first.
+
+## Keys
+
+Press `?` inside the app for help. The most common keys:
+
+| Key | Action |
+|---|---|
+| `1`–`6` | Branches / Status / Log / Stash / Reflog / Worktrees |
+| `j` `k` | Move |
+| `/` | Filter the list |
+| `tab` | Switch between list and detail pane |
+| `enter` | Checkout the selected branch |
+| `n` | New branch (Branches view) |
+| `space` | Stage or unstage (Status view) |
+| `c` | Commit (Status view), clean up (Branches view) |
+| `f` `p` `P` | Fetch / pull (fast-forward only) / push |
+| `q` | Quit |
+
+The full key map is in [docs/keys.md](docs/keys.md).
+
+## Development
+
+```sh
+go run ./cmd/branchy -C <repo-dir>
+gofmt -l . && go vet ./... && go test ./...
+```
+
+Built with [Bubble Tea](https://charm.land), Bubbles and Lip Gloss. branchy runs the `git` CLI directly.
+
+- [Architecture](docs/architecture.md)
+- [Conventions](docs/conventions.md)
+- [Roadmap](docs/roadmap.md)
+- [Decision records](docs/decisions/)
