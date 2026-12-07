@@ -33,6 +33,7 @@ const (
 	viewStatus
 	viewLog
 	viewStash
+	viewReflog
 )
 
 // modal is the active dialog, if any. Exactly one of the widgets is set.
@@ -59,12 +60,16 @@ type App struct {
 	detailFocus   bool
 	seq           int // generation of the latest refresh; older results are dropped
 
-	br    branchesView
-	st    statusView
-	lg    logView
-	sh    stashView
-	dt    detail
-	dtGen int // generation of the latest detail load
+	br branchesView
+	st statusView
+	lg logView
+	sh stashView
+	rl reflogView
+	// deleted are the branches deleted in this session, newest first. They
+	// live in memory only: branchy writes nothing to .git.
+	deleted []deletedBranch
+	dt      detail
+	dtGen   int // generation of the latest detail load
 	// dtCancel stops the superseded detail load's git process.
 	dtCancel context.CancelFunc
 
@@ -153,6 +158,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onLog(msg)
 	case stashMsg:
 		return a.onStash(msg)
+	case reflogMsg:
+		return a.onReflog(msg)
 	case detailMsg:
 		if msg.key != a.dt.key || msg.gen != a.dtGen {
 			return nil // stale answer for an earlier selection or load
@@ -171,6 +178,7 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		if a.dtCancel != nil {
 			a.dtCancel()
 		}
+		a.recordDeleted(msg.deleted)
 		offer := a.offer
 		a.offer = nil
 		a.pendingOffer = nil
@@ -229,6 +237,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.setView(viewLog)
 	case key.Matches(msg, kView4):
 		return a.setView(viewStash)
+	case key.Matches(msg, kView5):
+		return a.setView(viewReflog)
 	case key.Matches(msg, kTab):
 		if a.detailFocus {
 			a.detailFocus = false
@@ -277,6 +287,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.statusKey(msg)
 	case viewStash:
 		return a.stashKey(msg)
+	case viewReflog:
+		return a.reflogKey(msg)
 	default:
 		return a.logKey(msg)
 	}
@@ -291,6 +303,8 @@ func (a *App) list() *listModel {
 		return &a.lg.list
 	case viewStash:
 		return &a.sh.list
+	case viewReflog:
+		return &a.rl.list
 	}
 	return &a.br.list
 }
@@ -362,6 +376,13 @@ func (a *App) refresh() tea.Cmd {
 			defer cancel()
 			m := stashMsg{seq: seq}
 			m.stashes, m.err = g.ListStashes(c)
+			return m
+		},
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := reflogMsg{seq: seq}
+			m.entries, m.err = g.ListReflog(c)
 			return m
 		},
 	)
@@ -439,6 +460,21 @@ func (a *App) onStash(m stashMsg) tea.Cmd {
 	return nil
 }
 
+func (a *App) onReflog(m reflogMsg) tea.Cmd {
+	if m.seq != a.seq {
+		return nil
+	}
+	if m.err != nil {
+		a.err = errLine(m.err)
+		return nil
+	}
+	a.rl.set(m.entries, a.deleted)
+	if a.view == viewReflog {
+		return a.syncDetail(true)
+	}
+	return nil
+}
+
 // syncDetail starts loading the right pane for the current selection. Unless
 // force is set it does nothing when that content is already showing.
 func (a *App) syncDetail(force bool) tea.Cmd {
@@ -493,6 +529,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.logDetail()
 	case viewStash:
 		return a.stashDetail()
+	case viewReflog:
+		return a.reflogDetail()
 	}
 	return a.branchDetail()
 }
@@ -502,6 +540,12 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 // mutate runs a mutating git operation off the UI goroutine. Only one runs at
 // a time; a second request is refused rather than queued.
 func (a *App) mutate(name string, timeout time.Duration, fn func(context.Context) error) tea.Cmd {
+	return a.mutateDeleting(name, timeout, func(ctx context.Context) ([]git.Candidate, error) { return nil, fn(ctx) })
+}
+
+// mutateDeleting is mutate for an operation that deletes branches: fn returns
+// the ones it deleted, which are recorded for the Reflog view.
+func (a *App) mutateDeleting(name string, timeout time.Duration, fn func(context.Context) ([]git.Candidate, error)) tea.Cmd {
 	if a.busy != "" {
 		a.err = "busy: " + a.busy + " is still running"
 		return nil
@@ -516,7 +560,8 @@ func (a *App) mutate(name string, timeout time.Duration, fn func(context.Context
 		}()
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		return opDoneMsg{name: name, err: fn(c)}
+		deleted, err := fn(c)
+		return opDoneMsg{name: name, err: err, deleted: deleted}
 	}
 	return tea.Batch(a.spin.Tick, run)
 }
@@ -658,6 +703,7 @@ func (a *App) layout() {
 	a.st.list.setHeight(listH)
 	a.lg.list.setHeight(listH)
 	a.sh.list.setHeight(listH)
+	a.rl.list.setHeight(listH)
 	a.dt.resize(rightW-2, listH)
 	_ = leftW
 }
@@ -720,7 +766,7 @@ func (a *App) header() string {
 	if n := len(a.sh.stashes); n > 0 {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
 	}
-	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash}
+	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog "}
 	for i := range tabs {
 		if viewID(i) == a.view {
 			tabs[i] = styleTabOn.Render(tabs[i])
@@ -773,6 +819,8 @@ func (a *App) hintLine() string {
 		}
 	case viewStash:
 		s = "enter apply  o pop  d drop  s stash"
+	case viewReflog:
+		s = "enter patch/stat  n branch here  R reset here"
 	default:
 		s = "enter patch/stat"
 	}
@@ -789,6 +837,8 @@ func (a *App) leftTitle() string {
 		name = "Commits"
 	case viewStash:
 		name = "Stashes"
+	case viewReflog:
+		name = "Reflog"
 	default:
 		name = "Branches"
 	}
@@ -809,6 +859,8 @@ func (a *App) leftBody(w int) string {
 		return a.lg.render(w)
 	case viewStash:
 		return a.sh.render(w)
+	case viewReflog:
+		return a.rl.render(w)
 	}
 	return a.br.render(w)
 }

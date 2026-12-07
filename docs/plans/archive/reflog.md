@@ -1,3 +1,5 @@
+Status: done 2026-12-07
+
 # Reflog view and recovery (M12)
 **Goal:** a fifth view (key `5`) that lists HEAD's reflog and branches deleted this session, so lost work can be rescued as a branch or the current branch reset back to it.   **ADR:** `docs/decisions/0009-reflog-recovery.md` (written in task 1)
 

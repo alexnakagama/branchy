@@ -442,9 +442,11 @@ func (r Runner) patchIDs(ctx context.Context, patch string) ([]patchID, error) {
 // compares with HEAD and the upstream, not with the base; the guard is that
 // each branch must still point at the hash it was analysed at and must not be
 // checked out. A branch that fails is kept and named in the returned error;
-// the others are still deleted.
-func (r Runner) DeleteBranches(ctx context.Context, cands []Candidate) error {
+// the others are still deleted. The candidates actually deleted are returned
+// even when the error is not nil.
+func (r Runner) DeleteBranches(ctx context.Context, cands []Candidate) ([]Candidate, error) {
 	var errs []error
+	var deleted []Candidate
 	for _, c := range cands {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
@@ -453,9 +455,11 @@ func (r Runner) DeleteBranches(ctx context.Context, cands []Candidate) error {
 		if err := r.deleteCandidate(ctx, c); err != nil {
 			// One line each, so a few failures all fit in the UI's error line.
 			errs = append(errs, fmt.Errorf("%s kept: %s", c.Name, strings.TrimPrefix(lastLineOf(err), "git branch: ")))
+			continue
 		}
+		deleted = append(deleted, c)
 	}
-	return errors.Join(errs...)
+	return deleted, errors.Join(errs...)
 }
 
 // lastLineOf is the last non-empty line of err's text: the message git ends with.

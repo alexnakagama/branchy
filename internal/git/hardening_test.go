@@ -34,7 +34,7 @@ func TestExistingBranchWithExoticSpace(t *testing.T) {
 		t.Fatalf("switch: %v", err)
 	}
 	g(t, r, "switch", "main")
-	if err := r.DeleteBranch(ctx, name, true); err != nil {
+	if _, err := r.DeleteBranch(ctx, name, true); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if err := r.Switch(ctx, "a b"); err == nil {

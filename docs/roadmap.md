@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M11 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M12 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -118,6 +118,13 @@ The detailed plan is [plans/archive/cherry-pick.md](plans/archive/cherry-pick.md
 `K` on a branch lists its commits that HEAD lacks, you tick some, confirm, and they are cherry-picked onto HEAD oldest first. Conflicts use `C`/`S`/`X`.
 
 Out of scope for M11: `-x`, `-m` for merge commits, picking from the log view, revert, continuing an `am` session.
+
+## M12: Reflog view and recovery (implemented, see [ADR 0009](decisions/0009-reflog-recovery.md))
+The detailed plan is [plans/archive/reflog.md](plans/archive/reflog.md).
+
+View `5` lists HEAD's reflog and the branches deleted this session. `n` creates a branch at an entry without switching; `R` resets the current branch to it with `reset --keep`, after a confirm.
+
+Out of scope for M12: a branch's own reflog, persisting the deleted list, `reset --hard`, expiring the reflog.
 
 ## Out of scope for the MVP
 Conflict resolution UI, interactive rebase, worktree management, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)

@@ -59,13 +59,14 @@ func TestBranchActions(t *testing.T) {
 	g(t, r, "switch", "-q", "feature/y")
 	commit(t, r, "b.txt", "2", "unmerged work")
 	g(t, r, "switch", "-q", "main")
-	if err := r.DeleteBranch(ctx, "feature/y", false); err == nil {
-		t.Error("unmerged delete without force: want error")
+	tip := strings.TrimSpace(g(t, r, "rev-parse", "refs/heads/feature/y"))
+	if h, err := r.DeleteBranch(ctx, "feature/y", false); err == nil || h != "" {
+		t.Errorf("unmerged delete without force: want error and no hash, got %q, %v", h, err)
 	}
-	if err := r.DeleteBranch(ctx, "feature/y", true); err != nil {
-		t.Errorf("forced delete: %v", err)
+	if h, err := r.DeleteBranch(ctx, "feature/y", true); err != nil || h != tip {
+		t.Errorf("forced delete = %q, %v; want %q", h, err, tip)
 	}
-	if err := r.DeleteBranch(ctx, "main", true); err == nil {
+	if _, err := r.DeleteBranch(ctx, "main", true); err == nil {
 		t.Error("deleting the current branch must fail")
 	}
 }

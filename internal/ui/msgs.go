@@ -41,6 +41,13 @@ type stashMsg struct {
 	err     error
 }
 
+// reflogMsg carries HEAD's reflog.
+type reflogMsg struct {
+	seq     int
+	entries []git.ReflogEntry
+	err     error
+}
+
 // detailMsg carries the text for the right pane. key and gen identify the
 // request so a slow answer for a stale selection or an older load is dropped.
 type detailMsg struct {
@@ -60,6 +67,9 @@ type detailMsg struct {
 type opDoneMsg struct {
 	name string
 	err  error
+	// deleted are the branches the operation really deleted, even when err is
+	// set; they are remembered for the Reflog view.
+	deleted []git.Candidate
 }
 
 // amendMsg carries the message of the commit being amended.

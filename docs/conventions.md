@@ -29,6 +29,12 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
 
+## Reflog
+- Read with `reflog show --date=unix --format=<%H %h %gd %gs, NUL-separated>`. The time comes from the `HEAD@{<unix>}` selector; the displayed selector is rebuilt from the position and never passed back to git. Entries are addressed by their full commit hash.
+- The action is the part of `%gs` before the first `: `; a subject without one has no action. Subjects come from commit messages and branch names: sanitize them.
+- `CreateBranchAt` and `ResetKeep` take full hashes only, verify they still name a commit, and pass them after `--end-of-options`. Never match on git's error text for `reset --keep` refusals; show it as is.
+- `ResetKeep` is the only reset in branchy and never uses `--hard`.
+
 ## Cherry-pick
 - `CherryPick` takes full commit hashes only (40 or 64 hex digits, no duplicates, at most 1000), checks each still names a commit, and passes them after `--end-of-options`. It re-resolves HEAD and refuses with `ErrPreviewStale` if it is not the HEAD the scan used (`CherryScan.Head`), then runs the same `preflight` as merge and rebase.
 - Candidates are listed by git's own filter (`--cherry-pick --right-only --no-merges`), oldest first, capped at 200 (the newest are kept; the title says "newest 200 of N"). Subjects are sanitized and clipped before they reach a checklist or confirm.

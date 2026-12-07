@@ -280,7 +280,13 @@ func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {
 		text = fmt.Sprintf("Force delete branch %s?\nCommits only reachable from it will be lost.", sanitize(b.Name))
 	}
 	return a.confirm(text, true, func() tea.Cmd {
-		return a.mutate("delete "+sanitize(b.Name), localTimeout, func(ctx context.Context) error { return a.git.DeleteBranch(ctx, b.Name, force) })
+		return a.mutateDeleting("delete "+sanitize(b.Name), localTimeout, func(ctx context.Context) ([]git.Candidate, error) {
+			hash, err := a.git.DeleteBranch(ctx, b.Name, force)
+			if err != nil {
+				return nil, err
+			}
+			return []git.Candidate{{Name: b.Name, Hash: hash}}, nil
+		})
 	})
 }
 

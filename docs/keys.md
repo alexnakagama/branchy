@@ -5,7 +5,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 ## Global
 | Key | Action |
 |---|---|
-| `1` `2` `3` `4` | Branches / Status / Log / Stash view |
+| `1` `2` `3` `4` `5` | Branches / Status / Log / Stash / Reflog view |
 | `tab` | Move focus between list and detail pane |
 | `?` | Toggle help |
 | `r` | Refresh |
@@ -75,6 +75,15 @@ Hunk mode ends by itself when the selection moves to another file or section (fo
 | `d` | Drop selected stash (confirm, default Cancel) |
 
 When a checkout from the Branches view fails and the loaded status is dirty, a confirm offers "Stash changes and switch?". The stash is kept and never popped automatically.
+
+## Reflog
+HEAD's reflog (newest 500), with the branches deleted in this session (`d`, `D` or the `c` cleanup) above it. The deleted list is kept in memory only and is lost on quit.
+
+| Key | Action |
+|---|---|
+| `enter` | Toggle patch vs stat in the detail pane |
+| `n` | New branch at the selected entry, without switching (prompt; a deleted branch's name is prefilled). git refuses a name that already exists, or a commit that `gc` has pruned. |
+| `R` | Reset the current branch to the selected reflog entry with `reset --keep` (confirm, default Cancel). Uncommitted changes are kept; git refuses if they overlap. Refused on a detached or unborn HEAD, during a merge, rebase or cherry-pick, on a deleted row (use `n`), and when the entry is already HEAD. If HEAD moves while the confirm is open: "changed since the preview; refresh". |
 
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.

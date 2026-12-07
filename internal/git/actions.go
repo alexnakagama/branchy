@@ -90,18 +90,26 @@ func (r Runner) RenameBranch(ctx context.Context, oldName, newName string) error
 	return err
 }
 
-// DeleteBranch deletes a local branch. Without force, git refuses branches
-// that are not fully merged.
-func (r Runner) DeleteBranch(ctx context.Context, name string, force bool) error {
+// DeleteBranch deletes a local branch and returns the full hash it pointed
+// at, so the deletion can be undone. Without force, git refuses branches that
+// are not fully merged.
+func (r Runner) DeleteBranch(ctx context.Context, name string, force bool) (string, error) {
 	if err := r.validateExisting(ctx, name); err != nil {
-		return err
+		return "", err
+	}
+	// Resolve the full ref, so a tag of the same name can't answer for it.
+	hash, err := r.resolveCommit(ctx, "refs/heads/"+name)
+	if err != nil {
+		return "", err
 	}
 	args := []string{"branch", "--delete"}
 	if force {
 		args = append(args, "--force")
 	}
-	_, err := r.Run(ctx, nil, append(args, "--", name)...)
-	return err
+	if _, err := r.Run(ctx, nil, append(args, "--", name)...); err != nil {
+		return "", err
+	}
+	return hash, nil
 }
 
 // ErrPreviewStale is returned by Merge and Rebase when HEAD or the target

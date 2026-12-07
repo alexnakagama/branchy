@@ -146,7 +146,7 @@ func (a *App) onCleanup(m cleanupMsg) tea.Cmd {
 		}
 		return a.confirm(cleanupConfirmText(picked), true, func() tea.Cmd {
 			g := a.git
-			return a.mutate("delete "+branchCount(len(picked)), localTimeout, func(ctx context.Context) error {
+			return a.mutateDeleting("delete "+branchCount(len(picked)), localTimeout, func(ctx context.Context) ([]git.Candidate, error) {
 				return g.DeleteBranches(ctx, picked)
 			})
 		})
