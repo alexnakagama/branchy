@@ -34,6 +34,7 @@ const (
 	viewLog
 	viewStash
 	viewReflog
+	viewCompare // opened with v on a branch; no number key
 )
 
 // modal is the active dialog, if any. Exactly one of the widgets is set.
@@ -65,6 +66,7 @@ type App struct {
 	lg logView
 	sh stashView
 	rl reflogView
+	cv compareView
 	// deleted are the branches deleted in this session, newest first. They
 	// live in memory only: branchy writes nothing to .git.
 	deleted []deletedBranch
@@ -160,6 +162,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onStash(msg)
 	case reflogMsg:
 		return a.onReflog(msg)
+	case compareMsg:
+		return a.onCompare(msg)
 	case detailMsg:
 		if msg.key != a.dt.key || msg.gen != a.dtGen {
 			return nil // stale answer for an earlier selection or load
@@ -289,6 +293,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.stashKey(msg)
 	case viewReflog:
 		return a.reflogKey(msg)
+	case viewCompare:
+		return a.compareKey(msg)
 	default:
 		return a.logKey(msg)
 	}
@@ -305,6 +311,8 @@ func (a *App) list() *listModel {
 		return &a.sh.list
 	case viewReflog:
 		return &a.rl.list
+	case viewCompare:
+		return &a.cv.list
 	}
 	return &a.br.list
 }
@@ -319,6 +327,9 @@ func (a *App) navigate(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (a *App) setView(v viewID) tea.Cmd {
+	if a.view == viewCompare && v != viewCompare {
+		a.leaveCompare()
+	}
 	a.view = v
 	a.detailFocus = false
 	return a.syncDetail(true)
@@ -331,7 +342,12 @@ func (a *App) setView(v viewID) tea.Cmd {
 func (a *App) refresh() tea.Cmd {
 	a.seq++
 	seq, g, ctx := a.seq, a.git, a.ctx
+	var compare tea.Cmd
+	if a.view == viewCompare {
+		compare = a.loadCompare(false)
+	}
 	return tea.Batch(
+		compare,
 		func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
@@ -397,6 +413,7 @@ func (a *App) onBranches(m branchesMsg) tea.Cmd {
 		return nil
 	}
 	a.br.set(m)
+	a.cv.defBase = m.base
 	if a.view == viewBranches {
 		return a.syncDetail(true)
 	}
@@ -531,6 +548,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.stashDetail()
 	case viewReflog:
 		return a.reflogDetail()
+	case viewCompare:
+		return a.compareDetail()
 	}
 	return a.branchDetail()
 }
@@ -704,6 +723,7 @@ func (a *App) layout() {
 	a.lg.list.setHeight(listH)
 	a.sh.list.setHeight(listH)
 	a.rl.list.setHeight(listH)
+	a.cv.list.setHeight(listH - len(a.cv.header()))
 	a.dt.resize(rightW-2, listH)
 	_ = leftW
 }
@@ -768,7 +788,7 @@ func (a *App) header() string {
 	}
 	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog "}
 	for i := range tabs {
-		if viewID(i) == a.view {
+		if viewID(i) == a.view || (a.view == viewCompare && i == int(viewBranches)) {
 			tabs[i] = styleTabOn.Render(tabs[i])
 		} else {
 			tabs[i] = styleTab.Render(tabs[i])
@@ -821,6 +841,8 @@ func (a *App) hintLine() string {
 		s = "enter apply  o pop  d drop  s stash"
 	case viewReflog:
 		s = "enter patch/stat  n branch here  R reset here"
+	case viewCompare:
+		s = "j/k file  t base/HEAD  esc back"
 	default:
 		s = "enter patch/stat"
 	}
@@ -839,6 +861,8 @@ func (a *App) leftTitle() string {
 		name = "Stashes"
 	case viewReflog:
 		name = "Reflog"
+	case viewCompare:
+		name = "Changed files"
 	default:
 		name = "Branches"
 	}
@@ -861,6 +885,8 @@ func (a *App) leftBody(w int) string {
 		return a.sh.render(w)
 	case viewReflog:
 		return a.rl.render(w)
+	case viewCompare:
+		return a.cv.render(w)
 	}
 	return a.br.render(w)
 }

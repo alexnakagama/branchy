@@ -29,6 +29,11 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
 
+## Compare
+- A read-only view that shows several results from one comparison (a list, then a diff per item) resolves its refs to full hashes once and passes only those hashes to every later git call. `CompareDiff` re-checks them with `isFullHash` and passes them after `--end-of-options`, the path after `--` (pathspecs are literal).
+- The list comes from two `-z` calls (`--name-status`, `--numstat`) joined by path; a count mismatch or a path missing from one of them is an error, never a guess. Diff output is pinned with `-M --src-prefix=a/ --dst-prefix=b/ --no-ext-diff --no-textconv --no-relative` so user config can't change it.
+- "No common history" is `ErrNoCommonHistory`, not an empty or two-dot diff.
+
 ## Reflog
 - Read with `reflog show --date=unix --format=<%H %h %gd %gs, NUL-separated>`. The time comes from the `HEAD@{<unix>}` selector; the displayed selector is rebuilt from the position and never passed back to git. Entries are addressed by their full commit hash.
 - The action is the part of `%gs` before the first `: `; a subject without one has no action. Subjects come from commit messages and branch names: sanitize them.

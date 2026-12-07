@@ -9,6 +9,7 @@
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch) and `ResetKeep` (`reset --keep`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation).
+  - `compare.go`: `Compare` (hashes pinned once, `merge-base`, `rev-list --left-right --count`, `diff --name-status -z` and `--numstat -z` joined by path; at most 5000 files) and `CompareDiff` (one file between the pinned hashes). Parsers: `parseNameStatus`, `parseNumstat`, `joinChanges`.
   - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`.
   - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream).
   - `cherrypick.go`: `CherryCandidates` (`log --cherry-pick --right-only --no-merges --reverse`, capped at 200, returns the HEAD hash it scanned against) and `CherryPick` (full-hash check, `ErrPreviewStale` guard, shared `preflight`, `cherry-pick --end-of-options <hashes>`).
@@ -21,6 +22,7 @@
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`App.deleted`) and the `n`/`R` actions.
+  - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `list.go` is the shared filterable list, `detail.go` the right-hand viewport.
   - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
   - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
@@ -28,7 +30,7 @@
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
-          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg -> root Update
+          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog)
           -> on error: first lines of stderr shown in the status bar
 ```
@@ -45,11 +47,15 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 3 | Log | commits on HEAD | `git show --stat` + patch |
 | 4 | Stash | stashes, newest first | diff of the stash + its untracked files |
 | 5 | Reflog | branches deleted this session, then HEAD's reflog (newest 500) | `git show --stat` + patch |
+| `v` on a branch | Compare | files the branch changes against its base, with a summary header | diff of the selected file |
 
 Merge/rebase conflicts are detected from status and shown as a banner. Files are resolved in an editor and staged with `space`; the merge, rebase or cherry-pick is then finished with `C` (or a rebase or cherry-pick commit skipped with `S`) inside the app.
 
 ## Merge and rebase (M9)
 See [ADR 0006](decisions/0006-merge-rebase-flow.md). `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd (`busy = "checking merge"`) re-reads `Status` and `InProgress`, repeats the refusal on fresh state and computes `git.Integration`. Update gets `integrateMsg` and shows the refusal, "already up to date", or a confirm built by `previewText`. On yes, `a.mutate` runs `Merge`/`Rebase` with the preview; the git layer refuses a ref outside `refs/heads/`/`refs/remotes/`, tracked changes, and a HEAD or target that moved since the preview. `C`/`S` check `continueRefusal`/`skipRefusal` on loaded state and run `Continue`/`Skip`, which re-check the operation in progress. The refusal, preview and banner texts are pure functions with table tests.
+
+## Branch compare (M13)
+See [ADR 0010](decisions/0010-branch-compare.md). `v` opens `viewCompare` and `loadCompare` runs `git.Compare` in a Cmd. Its `compareMsg` carries `seq`, base and target and is dropped if any of them no longer match `App.cv`, or if the view was left (`leaveCompare` bumps `seq`). `refresh()` reloads the comparison only while the view is open and keeps the old result on screen until the new one arrives; `t` and a fresh `v` clear it first. The detail pane runs `CompareDiff` with the pinned hashes of the loaded `Comparison`, so a moving ref can't make the list and a diff disagree.
 
 ## Reflog (M12)
 See [ADR 0009](decisions/0009-reflog-recovery.md). Every refresh also reads HEAD's reflog (`reflogMsg`). `App.deleted` (newest first, at most 50) is filled from `opDoneMsg.deleted`: `DeleteBranch` and `DeleteBranches` return the full hash of what they really deleted (the latter even when it fails partway), and the `d`/`D` and `c` flows run through `a.mutateDeleting`. The list lives in memory only; nothing is written to `.git`. The view puts those rows above the reflog entries. `n` opens a prompt (prefilled with the old name for a deleted row) and runs `CreateBranchAt`. `R` refuses on loaded state (busy, deleted row, operation in progress, detached, unborn, already there), then opens a destructive confirm that captures the branch and the newest reflog hash as HEAD; `ResetKeep` refuses if HEAD is no longer that commit or another branch is checked out.

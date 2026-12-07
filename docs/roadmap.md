@@ -126,6 +126,13 @@ View `5` lists HEAD's reflog and the branches deleted this session. `n` creates 
 
 Out of scope for M12: a branch's own reflog, persisting the deleted list, `reset --hard`, expiring the reflog.
 
+## M13: Branch compare (implemented, see [ADR 0010](decisions/0010-branch-compare.md))
+The detailed plan is [plans/archive/branch-compare.md](plans/archive/branch-compare.md).
+
+`v` on a branch lists the files it changes against the base (merge-base semantics) with each file's diff. `t` toggles the base between the default base and `HEAD`. Read-only.
+
+Out of scope for M13: comparing two arbitrary branches, staging from the compare view, word diff, compare from Log.
+
 ## Out of scope for the MVP
 Conflict resolution UI, interactive rebase, worktree management, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

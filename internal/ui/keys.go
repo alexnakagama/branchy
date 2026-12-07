@@ -58,6 +58,8 @@ Branches
   c          clean up: delete merged, squash-merged and gone branches
              (pick them in a list, then confirm; merged ones are pre-ticked)
 
+  v          compare: files the branch changes against the base, with diffs
+
 Status
   space      stage / unstage           a  stage all
   x          discard changes (confirm)
@@ -75,6 +77,11 @@ Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
   d          drop (confirm)            s  stash all changes
 
+Compare (v on a branch; read-only)
+  j k        pick a file, its diff shows on the right
+  t          compare with HEAD instead of the default base, and back
+  esc        back to Branches        r  recompute
+
 Reflog
   enter      toggle patch / stat
   n          new branch at the entry (no switch; a deleted branch keeps its name)
@@ -91,6 +98,9 @@ var (
 	kCleanup  = key.NewBinding(key.WithKeys("c"))
 	kPick     = key.NewBinding(key.WithKeys("K"))
 	kReset    = key.NewBinding(key.WithKeys("R"))
+	kCompare  = key.NewBinding(key.WithKeys("v"))
+
+	kToggleBase = key.NewBinding(key.WithKeys("t"))
 
 	kSpace    = key.NewBinding(key.WithKeys("space", " "))
 	kStageAll = key.NewBinding(key.WithKeys("a"))

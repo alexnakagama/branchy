@@ -1,3 +1,5 @@
+Status: done 2026-12-07
+
 # Branch compare (M13)
 **Goal:** From the Branches view, `v` opens a read-only view that lists the files the selected branch changes against a base (merge-base semantics, like a PR) and shows each file's diff on the right.   **ADR:** `docs/decisions/0010-branch-compare.md` (written in task 1)
 
