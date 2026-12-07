@@ -167,10 +167,7 @@ func (a *App) reflogDetail() (string, string, detailLoader) {
 	if r.deleted != nil {
 		title = "deleted " + sanitize(r.deleted.Name) + " " + title
 	}
-	return key, title, func(ctx context.Context) (detailResult, error) {
-		out, err := g.Show(ctx, hash, patch)
-		return detailResult{text: out, diff: true}, err
-	}
+	return key, title, loadCommit(g, hash, patch)
 }
 
 func (a *App) reflogKey(msg tea.KeyPressMsg) tea.Cmd {

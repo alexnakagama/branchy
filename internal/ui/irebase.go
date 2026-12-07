@@ -155,10 +155,7 @@ func (a *App) rebaseDetail() (string, string, detailLoader) {
 		return "", "", nil
 	}
 	g, hash := a.git, s.Commit.Hash
-	return "rebase:" + hash, sanitize(s.Commit.Short), func(ctx context.Context) (detailResult, error) {
-		out, err := g.Show(ctx, hash, true)
-		return detailResult{text: out, diff: true}, err
-	}
+	return "rebase:" + hash, sanitize(s.Commit.Short), loadCommit(g, hash, true)
 }
 
 // startRebase handles `i`: preflight on the loaded state, then a Cmd that

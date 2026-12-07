@@ -181,12 +181,13 @@ func TestStaleResultsAreDropped(t *testing.T) {
 		t.Error("stale branchesMsg replaced the list")
 	}
 	a.dt.key, a.dtGen = "current", 5
-	a.Update(detailMsg{key: "old", gen: 5, text: "stale key"})
-	a.Update(detailMsg{key: "current", gen: 4, text: "stale gen"})
+	a.Update(detailMsg{key: "old", gen: 5, res: detailResult{text: "stale key"}})
+	a.Update(detailMsg{key: "current", gen: 4, res: detailResult{text: "stale gen"}})
 	if v := a.dt.vp.View(); strings.Contains(v, "stale key") || strings.Contains(v, "stale gen") {
 		t.Error("stale detail shown")
 	}
-	a.Update(detailMsg{key: "current", gen: 5, text: "fresh"})
+	_, cmd := a.Update(detailMsg{key: "current", gen: 5, res: detailResult{text: "fresh"}})
+	drain(t, a, cmd)
 	if !strings.Contains(a.dt.vp.View(), "fresh") {
 		t.Error("current detail not shown")
 	}

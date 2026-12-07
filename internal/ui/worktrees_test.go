@@ -30,7 +30,8 @@ func startWorktreeApp(t *testing.T) (a *App, dir, wt string) {
 func TestWorktreeBranchTagAndDetail(t *testing.T) {
 	a, _, wt := startWorktreeApp(t)
 	selectBranch(t, a, "feature")
-	mustContain(t, a, "feature merged wt", "Worktree: ")
+	mustContain(t, a, "feature merged wt")
+	mustMatch(t, a, `worktree\s+\S`)
 	if !strings.Contains(screenOf(a.br.render(60)), "wt") {
 		t.Error("tag missing")
 	}

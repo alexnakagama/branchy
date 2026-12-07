@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -99,17 +98,21 @@ func (a *App) stashDetail() (string, string, detailLoader) {
 		if err != nil {
 			return detailResult{}, err
 		}
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "  %s\n", sanitize(s.Message))
-		if s.Branch != "" {
-			fmt.Fprintf(&sb, "  on %s, %s\n", sanitize(s.Branch), relTime(s.Date))
-		}
-		sb.WriteString("\n")
 		if out == "" {
 			out = "  (no changes)"
 		}
-		sb.WriteString(out)
-		return detailResult{text: sb.String(), diff: true}, nil
+		return detailResult{text: out, diff: true, head: stashHead(s)}, nil
+	}
+}
+
+// stashHead draws what a stash was made of.
+func stashHead(s git.Stash) func(width int) []string {
+	return func(width int) []string {
+		rows := []kvRow{kv("message", s.Message)}
+		if s.Branch != "" {
+			rows = append(rows, kvRow{key: "on", val: []piece{{s.Branch, styleGreen}, {"(" + relTime(s.Date) + ")", styleDim}}})
+		}
+		return append(kvBlock(rows, width), "")
 	}
 }
 

@@ -118,21 +118,31 @@ func (a *App) worktreeDetail() (string, string, detailLoader) {
 	g := a.git
 	key := fmt.Sprintf("worktree:%s@%s/%s%s", w.Path, w.Head, w.Branch, worktreeTags(w))
 	return key, sanitize(filepath.Base(w.Path)), func(ctx context.Context) (detailResult, error) {
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "%s\n%s%s\n", sanitize(w.Path), worktreeHead(w), worktreeTags(w))
+		res := detailResult{head: worktreeSummary(w)}
 		// An unborn branch has an all-zero HEAD and no commits to show.
 		if strings.Trim(w.Head, "0") == "" {
-			return detailResult{text: sb.String()}, nil
+			return res, nil
 		}
 		commits, err := g.ListCommits(ctx, w.Head, 50)
 		if err != nil {
 			return detailResult{}, err
 		}
-		sb.WriteString("\nRecent commits\n")
-		for _, c := range commits {
-			fmt.Fprintf(&sb, "%s  %-12s %s  %s\n", c.Short, relTime(c.Date), c.Author, c.Subject)
+		res.text = commitList("Recent commits", commits)
+		return res, nil
+	}
+}
+
+// worktreeSummary draws where a worktree is and what it has checked out.
+func worktreeSummary(w git.Worktree) func(width int) []string {
+	return func(width int) []string {
+		rows := []kvRow{
+			{key: "path", val: []piece{{text: w.Path}}, path: true},
+			{key: "head", val: []piece{{worktreeHead(w), styleRefHead}}},
 		}
-		return detailResult{text: sb.String()}, nil
+		if tags := strings.TrimSpace(worktreeTags(w)); tags != "" {
+			rows = append(rows, kvRow{key: "state", val: []piece{{tags, styleDim}}})
+		}
+		return append(kvBlock(rows, width), "")
 	}
 }
 

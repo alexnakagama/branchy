@@ -100,6 +100,44 @@ func plainTrack(b git.Branch) string {
 	return s
 }
 
+// branchHead draws the summary of a branch.
+func branchHead(b git.Branch, base string, merged bool) func(width int) []string {
+	return func(width int) []string {
+		rows := []kvRow{{key: "branch", val: []piece{{b.Name, styleRefHead}, {b.Hash, styleYellow}}}}
+		if b.Upstream != "" {
+			up := []piece{{b.Upstream, styleRed}}
+			if track := strings.TrimSpace(plainTrack(b)); track != "" {
+				up = append(up, piece{track, styleCyan})
+			}
+			rows = append(rows, kvRow{key: "upstream", val: up})
+		}
+		if !b.Date.IsZero() {
+			rows = append(rows, kvRow{key: "latest", val: []piece{{relTime(b.Date) + " ·", styleDim}, {text: b.Subject}}})
+		}
+		switch {
+		case base != "" && merged:
+			rows = append(rows, kv("merged into", base))
+		case base != "":
+			rows = append(rows, kv("base", base))
+		}
+		if b.Elsewhere() {
+			rows = append(rows, kvRow{key: "worktree", val: []piece{{text: b.Worktree}}, path: true})
+		}
+		return append(kvBlock(rows, width), "")
+	}
+}
+
+// commitList is a heading and one line per commit, for the branch and worktree
+// details.
+func commitList(heading string, commits []git.Commit) string {
+	var sb strings.Builder
+	sb.WriteString(heading + "\n")
+	for _, c := range commits {
+		fmt.Fprintf(&sb, "%s  %-12s %s  %s\n", c.Short, relTime(c.Date), c.Author, c.Subject)
+	}
+	return sb.String()
+}
+
 // branchDetail shows the selected branch's summary and its commits: those in
 // HEAD..branch, or the recent history when there are none.
 func (a *App) branchDetail() (string, string, detailLoader) {
@@ -115,27 +153,6 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 		key += "/" + b.Worktree
 	}
 	load := func(ctx context.Context) (detailResult, error) {
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "%s  %s\n", b.Name, b.Hash)
-		if b.Upstream != "" {
-			fmt.Fprintf(&sb, "upstream: %s%s\n", b.Upstream, plainTrack(b))
-		}
-		if !b.Date.IsZero() {
-			fmt.Fprintf(&sb, "%s: %s\n", relTime(b.Date), b.Subject)
-		}
-		if base != "" {
-			if merged {
-				fmt.Fprintf(&sb, "merged into %s\n", base)
-			} else {
-				fmt.Fprintf(&sb, "base: %s\n", base)
-			}
-		}
-		if b.Elsewhere() {
-			// The path is one line of the pane, whatever it contains.
-			fmt.Fprintf(&sb, "Worktree: %s\n", sanitize(b.Worktree))
-		}
-		sb.WriteString("\n")
-
 		var commits []git.Commit
 		heading := "Recent commits"
 		if !b.Current {
@@ -155,11 +172,7 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 				return detailResult{}, err
 			}
 		}
-		sb.WriteString(heading + "\n")
-		for _, c := range commits {
-			fmt.Fprintf(&sb, "%s  %-12s %s  %s\n", c.Short, relTime(c.Date), c.Author, c.Subject)
-		}
-		return detailResult{text: sb.String()}, nil
+		return detailResult{text: commitList(heading, commits), head: branchHead(b, base, merged)}, nil
 	}
 	return key, sanitize(b.Name), load
 }

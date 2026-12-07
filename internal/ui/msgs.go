@@ -71,20 +71,30 @@ type compareMsg struct {
 	err          error
 }
 
-// detailMsg carries the text for the right pane. key and gen identify the
-// request so a slow answer for a stale selection or an older load is dropped.
+// detailMsg carries what was loaded for the right pane. key and gen identify
+// the request so a slow answer for a stale selection or an older load is
+// dropped. res is already sanitized and capped; it is drawn by a render Cmd.
 type detailMsg struct {
 	key string
 	gen int // load generation; only the latest load for a key is shown
-	// text is already sanitized, capped and colored by the loader, so Update
-	// only has to hand it to the viewport.
-	text string
-	// lines is the same prepared text pre-split, set instead of text for a
-	// diff with a patch so Update only has to move the hunk gutter.
-	lines []string
-	patch *git.Patch
+	res detailResult
+	err error
+}
+
+// renderedMsg carries the right pane drawn for one width. It is dropped when
+// the load or the width has moved on.
+type renderedMsg struct {
+	key   string
+	gen   int
+	width int
+	rows  []string
+	// rowOf maps a line index of the loaded text to its row.
+	rowOf []int
 	err   error
 }
+
+// resizeSettledMsg ends the debounce of a resize; seq says which one.
+type resizeSettledMsg struct{ seq int }
 
 // opDoneMsg reports the end of a mutating git operation.
 type opDoneMsg struct {

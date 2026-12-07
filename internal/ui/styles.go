@@ -59,6 +59,22 @@ var (
 	colYellow = lipgloss.Color("220")
 	colCyan   = lipgloss.Color("81")
 
+	// Diff panes: a subtle background on added and removed lines, a stronger
+	// one on the words that changed, and the line numbers.
+	colAddBg     = lipgloss.Color("22")
+	colDelBg     = lipgloss.Color("52")
+	colAddWordBg = lipgloss.Color("28")
+	colDelWordBg = lipgloss.Color("124")
+	colWordFg    = lipgloss.Color("231")
+	colGutter    = lipgloss.Color("240")
+
+	styleAddLine = lipgloss.NewStyle().Foreground(colGreen).Background(colAddBg)
+	styleDelLine = lipgloss.NewStyle().Foreground(colRed).Background(colDelBg)
+	styleAddWord = lipgloss.NewStyle().Bold(true).Foreground(colWordFg).Background(colAddWordBg)
+	styleDelWord = lipgloss.NewStyle().Bold(true).Foreground(colWordFg).Background(colDelWordBg)
+	styleGutter  = lipgloss.NewStyle().Foreground(colGutter)
+	styleRefHead = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+
 	styleHeader  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	styleTab     = lipgloss.NewStyle().Foreground(colDim)
 	styleTabOn   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("0")).Background(colAccent)
@@ -99,21 +115,3 @@ var (
 		Danger:       lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(colRed),
 	}
 )
-
-// colorizeDiff colors a unified diff line by line.
-func colorizeDiff(s string) string {
-	lines := splitLines(s)
-	for i, l := range lines {
-		switch {
-		case hasPrefix(l, "+++ ", "--- ", "diff ", "index "):
-			lines[i] = styleBold.Render(l)
-		case hasPrefix(l, "@@"):
-			lines[i] = styleCyan.Render(l)
-		case hasPrefix(l, "+"):
-			lines[i] = styleGreen.Render(l)
-		case hasPrefix(l, "-"):
-			lines[i] = styleRed.Render(l)
-		}
-	}
-	return joinLines(lines)
-}

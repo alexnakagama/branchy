@@ -1,3 +1,5 @@
+Status: done 2026-12-07
+
 # Rich detail panes (M20, visual polish phase 3)
 **Goal:** Make the right-hand pane readable at a glance. Every diff gets a line-number gutter, tinted added and removed lines, highlights on the changed words, and one header bar per file. Commits and branches get a structured header. The Log graph column gets its own plan (M21).   **ADR:** none. This changes display only; the one git change adds a read-only query.
 
@@ -30,3 +32,11 @@
 - Re-rendering 5000 lines with LCS on every resize could be slow. Bench `renderDiff` on a 5000-line fixture and debounce resizes if one render takes more than ~30 ms.
 - Padding tints to the full width depends on `ansi.StringWidth` of sanitized text. Wide runes or leftover tabs could misalign rows, so expand tabs before measuring.
 - Callers or tests that read `Show`'s `fuller` text will break when the header moves to `CommitInfo`. Grep for `Show(` before changing it.
+
+## Deviations and results
+- Task 2: the differ is in `worddiff.go` (file size); the 60% limit counts non-space tokens.
+- Task 3: header parsing is in `diffhead.go`; the bar also notes mode changes, symlinks, submodules.
+- Task 6: fields are NUL-terminated (`docs/conventions.md`), not `%x1f`; `%N` kept so notes still show; `Show` always omits the header. `Show` and `StashShow` pin `a/` `b/`.
+- Task 10: `renderDiff`, 5000 lines at width 120: 10 ms for code, 47 ms worst case (~200 tokens a line). Added a 50 ms resize debounce.
+- Review: no critical, high or medium findings; the five low ones were fixed, plus U+061C in `isBidi`. Commit dates use `--date=raw` to keep the recorded zone. `detail.go` and `diffview.go` were split (`detail_load.go`, `diffrows.go`).
+- Filling the viewport with a diff at the cap takes about 11 ms in `Update`.

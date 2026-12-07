@@ -202,7 +202,7 @@ func (r Runner) StashShow(ctx context.Context, hash string) (string, error) {
 		return "", fmt.Errorf("stash show: invalid hash %q", hash)
 	}
 	res, err := r.Run(ctx, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M",
-		"--end-of-options", hash+"^1", hash, "--")
+		"--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", hash+"^1", hash, "--")
 	if err != nil {
 		return "", err
 	}

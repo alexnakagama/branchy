@@ -49,9 +49,9 @@ func TestMergedTag(t *testing.T) {
 	}
 	// The detail of a merged branch names the base.
 	// (feature is the first row, so it is selected)
-	mustContain(t, a, "merged into main")
+	mustMatch(t, a, `merged into\s+main`)
 	press(t, a, "j", "j") // wip
-	mustContain(t, a, "base: main")
+	mustMatch(t, a, `base\s+main`)
 }
 
 // commitFile writes a file in dir and commits it on the current branch.

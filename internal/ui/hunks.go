@@ -33,12 +33,12 @@ type hunkState struct {
 func hunkFileID(e entry) string { return string(rune('0'+e.sec)) + e.file.Path }
 
 // onPatch adopts the patch that arrived with the diff of the selected entry.
-func (a *App) onPatch(m detailMsg) {
+func (a *App) onPatch(key string, patch *git.Patch) {
 	e, ok := a.st.selected()
-	if m.patch == nil || !ok || a.view != viewStatus {
+	if patch == nil || !ok || a.view != viewStatus {
 		return
 	}
-	a.st.hunk.patch, a.st.hunk.key = m.patch, m.key
+	a.st.hunk.patch, a.st.hunk.key = patch, key
 	if id := hunkFileID(e); id != a.st.hunk.file {
 		// The selection moved to another file or section (the last hunk was
 		// staged, say). Don't let a repeated key press act on it unseen.
@@ -46,7 +46,7 @@ func (a *App) onPatch(m detailMsg) {
 		a.detailFocus = false
 	}
 	// After a mutation the next hunk takes the selected one's place.
-	a.st.hunk.sel = max(min(a.st.hunk.sel, len(m.patch.Hunks)-1), 0)
+	a.st.hunk.sel = max(min(a.st.hunk.sel, len(patch.Hunks)-1), 0)
 	a.paintHunks() // the viewport must hold the new content before scrolling
 	if a.hunkMode() {
 		a.scrollToHunk()

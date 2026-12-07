@@ -1,0 +1,238 @@
+package ui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+// The diff renderer: git's unified format drawn with line numbers, tinted
+// added and removed lines, highlights on changed words and one header bar per
+// file. Anything it does not recognise (a stat block, a combined diff) passes
+// through colored line by line.
+
+// gutter says which line-number columns a diff pane has room for.
+type gutter int
+
+const (
+	gutterNone gutter = iota
+	gutterNew         // the new file's numbers only
+	gutterBoth        // old and new
+)
+
+func gutterMode(width int) gutter {
+	switch {
+	case width >= 80:
+		return gutterBoth
+	case width >= 50:
+		return gutterNew
+	}
+	return gutterNone
+}
+
+// truncatedLine is the line capLines ends a cut diff with.
+const truncatedLine = "… output truncated"
+
+type diffRenderer struct {
+	src    []string
+	rows   []string
+	rowOf  []int
+	width  int // <= 0: unknown, nothing is padded or cut
+	mode   gutter
+	digits int // width of one line-number column
+
+	add, del, addWord, delWord, num painter
+}
+
+// painter is a style reduced to the escape sequences around its text. A diff
+// has thousands of rows, too many to run lipgloss on each.
+type painter struct{ open, close string }
+
+func newPainter(s lipgloss.Style) painter {
+	open, end, _ := strings.Cut(s.Render("\x00"), "\x00")
+	return painter{open, end}
+}
+
+func (p painter) paint(sb *strings.Builder, text string) {
+	if text == "" {
+		return
+	}
+	sb.WriteString(p.open)
+	sb.WriteString(text)
+	sb.WriteString(p.close)
+}
+
+// renderDiff draws text, which must already be sanitized (sanitizeBlock), for
+// a pane width cells wide. rowOf maps every line index of text to the row that
+// shows it: file header lines collapse into one row, so the two differ.
+func renderDiff(text string, width int) (rows []string, rowOf []int) {
+	src := splitLines(text)
+	r := &diffRenderer{
+		src:   src,
+		rows:  make([]string, 0, len(src)),
+		rowOf: make([]int, len(src)),
+		width: width, mode: gutterMode(width), digits: numberWidth(src),
+		add: newPainter(styleAddLine), del: newPainter(styleDelLine),
+		addWord: newPainter(styleAddWord), delWord: newPainter(styleDelWord),
+		num: newPainter(styleGutter),
+	}
+	for i := 0; i < len(src); {
+		switch {
+		case strings.HasPrefix(src[i], "diff --git "):
+			i = r.file(i)
+		case hasPrefix(src[i], "diff --cc ", "diff --combined "):
+			i = r.combined(i)
+		default:
+			r.emit(i, colorLine(src[i]))
+			i++
+		}
+	}
+	return r.rows, r.rowOf
+}
+
+// emit adds one row showing source line i.
+func (r *diffRenderer) emit(i int, row string) {
+	r.rowOf[i] = len(r.rows)
+	r.rows = append(r.rows, row)
+}
+
+// colorLine colors a line that is not part of a plain unified diff.
+func colorLine(l string) string {
+	switch {
+	case hasPrefix(l, "+++ ", "--- ", "diff ", "index "):
+		return styleBold.Render(l)
+	case strings.HasPrefix(l, "@@"):
+		return styleCyan.Render(l)
+	case strings.HasPrefix(l, "+"):
+		return styleGreen.Render(l)
+	case strings.HasPrefix(l, "-"):
+		return styleRed.Render(l)
+	}
+	return l
+}
+
+// combined passes a merge's combined diff through, up to the next plain diff.
+func (r *diffRenderer) combined(i int) int {
+	for {
+		r.emit(i, colorLine(r.src[i]))
+		i++
+		if i >= len(r.src) || strings.HasPrefix(r.src[i], "diff --git ") {
+			return i
+		}
+	}
+}
+
+// file draws the diff of one file, starting at its `diff --git` line: the
+// header bar, then the hunks. It returns the index of the first line after it.
+func (r *diffRenderer) file(i int) int {
+	bar := len(r.rows)
+	r.rows = append(r.rows, "")
+	h, i := r.fileHeader(i, bar)
+	for i < len(r.src) {
+		oldN, oldLen, newN, newLen, ok := parseHunkHeader(r.src[i])
+		if !ok {
+			break
+		}
+		r.emit(i, r.cut(styleCyan.Render(r.src[i])))
+		i = r.hunk(i+1, &h, oldN, oldLen, newN, newLen)
+	}
+	h.partial = i < len(r.src) && r.src[i] == truncatedLine
+	r.rows[bar] = r.headerBar(h)
+	return i
+}
+
+// body is what a hunk line says after its sign.
+func body(l string) string {
+	if l == "" {
+		return ""
+	}
+	return l[1:]
+}
+
+func sign(l string) byte {
+	if l == "" {
+		return ' ' // a blank context line
+	}
+	return l[0]
+}
+
+// hunk draws the lines of a hunk. As in git.ParsePatch the counts of the `@@`
+// line say where it ends, so content that looks like a header is content.
+func (r *diffRenderer) hunk(i int, h *fileHead, oldN, oldLeft, newN, newLeft int) int {
+	start, end := i, i
+lines:
+	for end < len(r.src) {
+		l := r.src[end]
+		if l == truncatedLine {
+			break
+		}
+		switch c := sign(l); {
+		case c == '\\':
+		case c == ' ' && oldLeft > 0 && newLeft > 0:
+			oldLeft--
+			newLeft--
+		case c == '-' && oldLeft > 0:
+			oldLeft--
+		case c == '+' && newLeft > 0:
+			newLeft--
+		default:
+			break lines
+		}
+		end++
+	}
+	marks := r.pairs(start, end)
+	for i = start; i < end; i++ {
+		l := r.src[i]
+		switch sign(l) {
+		case '+':
+			h.added++
+			r.emit(i, r.tinted(0, newN, l, marks[i-start], r.add, r.addWord))
+			newN++
+		case '-':
+			h.deleted++
+			r.emit(i, r.tinted(oldN, 0, l, marks[i-start], r.del, r.delWord))
+			oldN++
+		case '\\':
+			r.emit(i, r.cut(r.numbers(0, 0)+styleDim.Render(l)))
+		default:
+			text, _ := cutCells(l, r.textWidth())
+			r.emit(i, r.numbers(oldN, newN)+text)
+			oldN++
+			newN++
+		}
+	}
+	return end
+}
+
+// pairs finds the changed words of the hunk lines in [start,end): the i-th
+// line of a run of `-` lines is compared with the i-th line of the run of `+`
+// lines right after it. The result is indexed from start.
+func (r *diffRenderer) pairs(start, end int) [][]span {
+	marks := make([][]span, end-start)
+	run := func(i int, c byte) (idx []int, next int) {
+		for ; i < end; i++ {
+			switch sign(r.src[i]) {
+			case c:
+				idx = append(idx, i)
+			case '\\': // "No newline at end of file" does not end a run
+			default:
+				return idx, i
+			}
+		}
+		return idx, i
+	}
+	for i := start; i < end; {
+		if sign(r.src[i]) != '-' {
+			i++
+			continue
+		}
+		dels, next := run(i, '-')
+		adds, next := run(next, '+')
+		for k := range min(len(dels), len(adds)) {
+			d, a := dels[k], adds[k]
+			marks[d-start], marks[a-start] = wordDiff(body(r.src[d]), body(r.src[a]))
+		}
+		i = next
+	}
+	return marks
+}

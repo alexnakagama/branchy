@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,7 @@ func TestListCommitsAndShow(t *testing.T) {
 	}
 
 	out, err := r.Show(ctx, all[0].Hash, true)
-	if err != nil || !strings.Contains(out, "c.txt") || !strings.Contains(out, "third") {
+	if err != nil || !strings.Contains(out, "c.txt") || !strings.Contains(out, "@@") || strings.Contains(out, "Author") {
 		t.Errorf("show: %v\n%s", err, out)
 	}
 	stat, err := r.Show(ctx, all[0].Hash, false)
@@ -69,5 +70,92 @@ func TestListCommitsAndShow(t *testing.T) {
 	}
 	if msg, err := r.LastMessage(ctx); err != nil || msg != "third" {
 		t.Errorf("LastMessage = %q, %v", msg, err)
+	}
+}
+
+func TestParseCommitInfo(t *testing.T) {
+	record := func(parents, author, refs, message, notes string) string {
+		return strings.Join([]string{"aaaa1111", "aaaa", parents, author, "a@x.org", "1700000000 +0900",
+			"Com", "c@x.org", "1700000100 -0330", refs, message, notes}, "\x00") + "\x00\n"
+	}
+	for name, tc := range map[string]struct {
+		in      string
+		parents int
+		refs    []string
+		author  string
+		message string
+	}{
+		"root commit": {record("", "Ada", "", "first\n", ""), 0, nil, "Ada", "first"},
+		"merge":       {record("bbbb cccc", "Ada", "HEAD -> refs/heads/main, tag: refs/tags/v1", "m\n", ""), 2, []string{"HEAD -> refs/heads/main", "tag: refs/tags/v1"}, "Ada", "m"},
+		"empty refs":  {record("bbbb", "Ada", "", "s\n", ""), 1, nil, "Ada", "s"},
+		"multi-line body": {record("bbbb", "Ada", "", "subject\n\n- one\x1f\x1e\n- two\n\n", ""), 1, nil, "Ada",
+			"subject\n\n- one\x1f\x1e\n- two"},
+		"unicode author": {record("bbbb", "Zoë 山田\x1f", "", "s", ""), 1, nil, "Zoë 山田\x1f", "s"},
+	} {
+		c, err := parseCommitInfo(tc.in)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if len(c.Parents) != tc.parents || !slices.Equal(c.Refs, tc.refs) || c.Author != tc.author || c.Message != tc.message {
+			t.Errorf("%s: %+v", name, c)
+		}
+		if c.Hash != "aaaa1111" || c.Short != "aaaa" || c.AuthorEmail != "a@x.org" || c.Committer != "Com" ||
+			c.AuthorDate.Unix() != 1700000000 || c.CommitDate.Unix() != 1700000100 {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	good := record("", "Ada", "", "s", "")
+	for _, bad := range []string{"", "a\x00b\x00", good + good, strings.Replace(good, "1700000000 +0900", "soon", 1)} {
+		if _, err := parseCommitInfo(bad); err == nil {
+			t.Errorf("%q: want error", bad)
+		}
+	}
+}
+
+func TestCommitInfo(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	commit(t, r, "a.txt", "1", "first")
+	g(t, r, "tag", "v1")
+	g(t, r, "notes", "add", "-m", "a note")
+	// Neither setting may change what is parsed.
+	g(t, r, "config", "log.showSignature", "true")
+	g(t, r, "config", "log.decorate", "short")
+	head, err := r.ListCommits(ctx, "HEAD", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := r.CommitInfo(ctx, head[0].Hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Message != "first" || c.Notes != "a note" || len(c.Parents) != 0 || c.Author != "Test" ||
+		!slices.Contains(c.Refs, "HEAD -> refs/heads/main") || !slices.Contains(c.Refs, "tag: refs/tags/v1") {
+		t.Errorf("%+v", c)
+	}
+	for _, bad := range []string{"", "--help", "HEAD", "abc;rm"} {
+		if _, err := r.CommitInfo(ctx, bad); err == nil {
+			t.Errorf("CommitInfo(%q): want error", bad)
+		}
+	}
+}
+
+func TestParseRawDate(t *testing.T) {
+	for in, want := range map[string]string{
+		"1700000000 +0900": "2023-11-15 07:13 +0900",
+		"1700000000 -0330": "2023-11-14 18:43 -0330",
+		"1700000000 +0000": "2023-11-14 22:13 +0000",
+		"1700000000 +9999": "2023-11-14 22:13 +0000", // nonsense zones are UTC
+		"1700000000 junk":  "2023-11-14 22:13 +0000",
+		"1700000000":       "2023-11-14 22:13 +0000",
+	} {
+		got, err := parseRawDate(in)
+		if err != nil || got.Format("2006-01-02 15:04 -0700") != want {
+			t.Errorf("parseRawDate(%q) = %v, %v; want %s", in, got, err, want)
+		}
+	}
+	if _, err := parseRawDate(""); err == nil {
+		t.Error("empty: want error")
 	}
 }

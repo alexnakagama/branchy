@@ -1,32 +1,45 @@
 package ui
 
 import (
-	"context"
-	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/alexnakagama/branchy/internal/git"
 )
 
 // detail is the right-hand pane: a scrollable text viewport that is reloaded
 // whenever the selection on the left changes.
+//
+// Loading and drawing are separate steps. A load fetches and sanitizes the
+// content once; a render Cmd draws it for the pane's width, and runs again
+// without touching git when the width changes.
 type detail struct {
 	vp    viewport.Model
 	key   string // key of the request this pane is waiting for or showing
 	title string
 	shown string // key of the content currently in the viewport
 
-	// lines is the prepared diff, pre-split, when the pane shows a diff with
-	// hunks. Each line is drawn behind a one-cell gutter that marks the
-	// selected hunk. nil for every other content.
-	lines []string
+	// cache is the latest load, nil while there is none to draw.
+	cache *detailCache
+
+	// rows is what the viewport shows, kept only for a diff with hunks: each
+	// row is then drawn behind a one-cell gutter that marks the selected hunk.
+	// rowOf maps a line of the diff to its row.
+	rows  []string
+	rowOf []int
 	// painted is the hunk range last drawn, so an unchanged selection costs
 	// nothing.
 	painted hunkRange
+}
+
+// detailCache is a loaded result, kept so it can be drawn at another width.
+type detailCache struct {
+	key string
+	gen int
+	res detailResult
+	// drawn is set once the load has been put on screen.
+	drawn bool
 }
 
 // hunkRange is a half-open range of line indexes; start < 0 means none.
@@ -43,39 +56,63 @@ func (d *detail) resize(w, h int) {
 
 func (d *detail) clear() {
 	d.key, d.shown = "", ""
-	d.lines = nil
+	d.cache, d.rows, d.rowOf = nil, nil, nil
 	d.vp.SetContent("")
 }
 
 func (d *detail) loading(key string) {
-	d.key = key
+	d.key, d.cache = key, nil
 	if d.shown != key {
-		d.lines = nil
+		d.rows, d.rowOf = nil, nil
 		d.vp.SetContent(styleDim.Render("loading…"))
 	}
 }
 
-// prepareDetail makes loaded text safe and bounded for display. It is
-// CPU-heavy on big diffs, so it runs inside the loader Cmd, never in Update.
-// Line indexes are preserved (only "\r" and control characters inside a line
-// change), so a hunk's Start still points at its `@@` line.
-func prepareDetail(res detailResult) (text string, lines []string) {
-	text = sanitizeBlock(capLines(res.text, maxDetailLines))
-	if res.diff {
-		text = colorizeDiff(text)
-	}
-	if res.patch != nil && res.patch.Plain {
-		return "", splitLines(text)
-	}
-	return text, nil
+// prepareDetail makes loaded text safe and bounded for display. It runs once
+// per load, inside the loader Cmd. Line indexes are preserved (only "\r" and
+// control characters inside a line change), so a hunk's Start still points at
+// its `@@` line.
+func prepareDetail(res detailResult) detailResult {
+	res.text = sanitizeBlock(capLines(res.text, maxDetailLines))
+	return res
 }
 
-// show hands already-prepared content to the viewport: text, or the lines of a
-// diff with hunks (drawn by paint).
-func (d *detail) show(key, text string, lines []string) {
-	d.lines, d.painted = lines, hunkRange{-2, -2}
-	if lines == nil {
-		d.vp.SetContent(text)
+// drawDetail turns a prepared result into rows for a pane width cells wide.
+// It is CPU-heavy on big diffs, so it runs inside a Cmd, never in Update.
+func drawDetail(res detailResult, width int) (rows []string, rowOf []int) {
+	var head []string
+	if res.head != nil {
+		head = res.head(width)
+	}
+	if res.marked() && width > 0 {
+		width = max(width-1, 1) // the hunk mark
+	}
+	if res.diff {
+		rows, rowOf = renderDiff(res.text, width)
+	} else {
+		rows = splitLines(res.text)
+		rowOf = make([]int, len(rows))
+		for i := range rowOf {
+			rowOf[i] = i
+		}
+	}
+	if len(head) > 0 {
+		for i := range rowOf {
+			rowOf[i] += len(head)
+		}
+		rows = append(head, rows...)
+	}
+	return rows, rowOf
+}
+
+// show puts drawn rows in the viewport. With marked they are kept for paint,
+// which draws them behind the hunk gutter; Update always paints afterwards.
+func (d *detail) show(key string, rows []string, rowOf []int, marked bool) {
+	d.rows, d.rowOf, d.painted = nil, nil, hunkRange{-2, -2}
+	if marked {
+		d.rows, d.rowOf = rows, rowOf
+	} else {
+		d.vp.SetContent(joinLines(rows))
 	}
 	if d.shown != key {
 		d.vp.GotoTop()
@@ -83,21 +120,33 @@ func (d *detail) show(key, text string, lines []string) {
 	d.shown = key
 }
 
-// paint draws the hunk diff with the gutter on the lines of sel. It does
-// nothing when the pane holds no hunk diff or sel is already drawn.
+// row is the row showing line i of the diff, clamped to what is there.
+func (d *detail) row(i int) int {
+	if i < 0 || len(d.rowOf) == 0 {
+		return 0
+	}
+	return d.rowOf[min(i, len(d.rowOf)-1)]
+}
+
+// paint draws the hunk diff with the mark on the rows of sel, a range of diff
+// lines. It does nothing when the pane holds no hunk diff or sel is drawn.
 func (d *detail) paint(sel hunkRange) {
-	if d.lines == nil || sel == d.painted {
+	if d.rows == nil || sel == d.painted {
 		return
 	}
 	d.painted = sel
+	first, last := -1, -1
+	if sel.start >= 0 && sel.end > sel.start && sel.start < len(d.rowOf) {
+		first, last = d.row(sel.start), d.row(sel.end-1)
+	}
 	var sb strings.Builder
-	gutter := styleAccent.Render("▌")
-	for i, l := range d.lines {
+	mark := styleAccent.Render("▌")
+	for i, l := range d.rows {
 		if i > 0 {
 			sb.WriteByte('\n')
 		}
-		if i >= sel.start && i < sel.end {
-			sb.WriteString(gutter)
+		if i >= first && i <= last {
+			sb.WriteString(mark)
 		} else {
 			sb.WriteByte(' ')
 		}
@@ -106,8 +155,8 @@ func (d *detail) paint(sel hunkRange) {
 	d.vp.SetContent(sb.String())
 }
 
-// scrollTo puts line i at the top of the viewport.
-func (d *detail) scrollTo(i int) { d.vp.SetYOffset(max(i, 0)) }
+// scrollTo puts line i of the diff at the top of the viewport.
+func (d *detail) scrollTo(i int) { d.vp.SetYOffset(d.row(i)) }
 
 // handleKey scrolls the pane; it reports whether the key was used.
 func (d *detail) handleKey(msg tea.KeyPressMsg) bool { return scrollViewport(&d.vp, msg) }
@@ -131,107 +180,4 @@ func scrollViewport(vp *viewport.Model, msg tea.KeyPressMsg) bool {
 		return false
 	}
 	return true
-}
-
-// syncDetail starts loading the right pane for the current selection. Unless
-// force is set it does nothing when that content is already showing.
-func (a *App) syncDetail(force bool) tea.Cmd {
-	key, title, load := a.detailRequest()
-	if load == nil {
-		if a.dtCancel != nil {
-			a.dtCancel()
-			a.dtCancel = nil
-		}
-		a.st.hunk.patch = nil
-		a.dt.clear()
-		a.dt.title = ""
-		return nil
-	}
-	a.dt.title = title
-	if !force && key == a.dt.key {
-		return nil
-	}
-	a.dt.loading(key)
-	a.st.hunk.patch = nil
-	a.dtGen++
-	if a.dtCancel != nil {
-		a.dtCancel()
-	}
-	ctx, dtCancel := context.WithCancel(a.ctx)
-	a.dtCancel = dtCancel
-	gen := a.dtGen
-	return func() (msg tea.Msg) {
-		defer func() {
-			if r := recover(); r != nil {
-				msg = detailMsg{key: key, gen: gen, err: fmt.Errorf("internal error: %v", r)}
-			}
-		}()
-		c, cancel := context.WithTimeout(ctx, readTimeout)
-		defer cancel()
-		res, err := load(c)
-		if err != nil {
-			return detailMsg{key: key, gen: gen, err: err}
-		}
-		text, lines := prepareDetail(res)
-		return detailMsg{key: key, gen: gen, text: text, lines: lines, patch: res.patch}
-	}
-}
-
-// dropDetail forgets the diff on screen after the repository may have changed:
-// it is out of date until it reloads, and so is any load still in flight.
-func (a *App) dropDetail() {
-	a.st.hunk.patch = nil
-	a.dtGen++
-	if a.dtCancel != nil {
-		a.dtCancel()
-	}
-}
-
-// detailRequest describes what the right pane should show for the active
-// view: a key identifying the request, a title, and a function that fetches it.
-func (a *App) detailRequest() (key, title string, load detailLoader) {
-	switch a.view {
-	case viewStatus:
-		return a.statusDetail()
-	case viewLog:
-		return a.logDetail()
-	case viewStash:
-		return a.stashDetail()
-	case viewReflog:
-		return a.reflogDetail()
-	case viewWorktrees:
-		return a.worktreeDetail()
-	case viewCompare:
-		return a.compareDetail()
-	case viewRebase:
-		return a.rebaseDetail()
-	}
-	return a.branchDetail()
-}
-
-// detailResult is what a loader fetched for the right pane.
-type detailResult struct {
-	text string
-	// diff says the text is a unified diff that should be colored.
-	diff bool
-	// patch is set for a diff whose hunks can be acted on (Status view); the
-	// loader parses it so Update never does.
-	patch *git.Patch
-}
-
-// detailLoader fetches the content for the right pane.
-type detailLoader func(ctx context.Context) (detailResult, error)
-
-// onDetail shows a loaded right pane, unless the selection or load moved on.
-func (a *App) onDetail(msg detailMsg) tea.Cmd {
-	if msg.key != a.dt.key || msg.gen != a.dtGen {
-		return nil // stale answer for an earlier selection or load
-	}
-	if msg.err != nil {
-		a.dt.show(msg.key, "error: "+sanitize(errLine(msg.err)), nil)
-		return nil
-	}
-	a.dt.show(msg.key, msg.text, msg.lines)
-	a.onPatch(msg)
-	return nil
 }

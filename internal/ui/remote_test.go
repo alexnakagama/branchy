@@ -2,6 +2,7 @@ package ui
 
 import (
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -92,7 +93,7 @@ func TestUpstreamSetAndUnset(t *testing.T) {
 	}
 	replaceText(t, a, "origin/topic")
 	press(t, a, "enter")
-	mustContain(t, a, "upstream: origin/topic")
+	mustMatch(t, a, `upstream\s+origin/topic`)
 
 	press(t, a, "u")
 	replaceText(t, a, "")
@@ -100,7 +101,7 @@ func TestUpstreamSetAndUnset(t *testing.T) {
 	if b, _ := a.br.selected(); b.Name != "feature" || b.Upstream != "" || a.err != "" {
 		t.Errorf("after unset: %+v err=%q", b, a.err)
 	}
-	if strings.Contains(screen(a), "upstream: origin/topic") {
+	if regexp.MustCompile(`upstream\s+origin/topic`).MatchString(screen(a)) {
 		t.Error("detail pane still shows the upstream")
 	}
 	if out := gitIn(t, dir, "for-each-ref", "--format=%(upstream)", "refs/heads/feature"); strings.TrimSpace(out) != "" {

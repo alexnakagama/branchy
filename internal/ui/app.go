@@ -58,6 +58,8 @@ type App struct {
 	rb    rebaseView
 	dt    detail
 	dtGen int // generation of the latest detail load
+	// resizeSeq counts width changes, so only the last of a burst redraws.
+	resizeSeq int
 	// dtCancel stops the superseded detail load's git process.
 	dtCancel context.CancelFunc
 
@@ -112,7 +114,12 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
-		return nil
+		width := a.dt.vp.Width()
+		a.layout()
+		if a.dt.vp.Width() == width {
+			return nil
+		}
+		return a.redrawLater()
 	case tea.KeyPressMsg:
 		return a.handleKey(msg)
 	case spinner.TickMsg:
@@ -138,6 +145,10 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onWorktrees(msg)
 	case detailMsg:
 		return a.onDetail(msg)
+	case renderedMsg:
+		return a.onRendered(msg)
+	case resizeSettledMsg:
+		return a.onResizeSettled(msg)
 	case opDoneMsg:
 		return a.onOpDone(msg)
 	case integrateMsg:

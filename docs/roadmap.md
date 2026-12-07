@@ -173,6 +173,16 @@ Pane titles on the borders, one footer with readable key hints, a scrolling help
 
 Out of scope for M19: richer detail panes, theming, and a `--graph` gutter in Log (needs a parser change).
 
+## M20: Rich detail panes (implemented)
+The detailed plan is [plans/archive/rich-detail.md](plans/archive/rich-detail.md).
+
+Diffs with a line-number gutter, tinted lines, highlighted words and one header bar per file; structured headers for commits, branches, worktrees and stashes; resizing redraws without running git.
+
+Out of scope for M20: syntax highlighting, side-by-side diffs, wrapping long lines.
+
+## M21: Log graph (planned)
+A `--graph` column in Log. It needs a parser change and its own plan.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

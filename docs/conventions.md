@@ -16,7 +16,8 @@
 - `FileDiff` pins `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` so user config can't change the patch format. Don't add flags that change hunk shape.
 - A hunk ends where its `@@` counts say, never at a line that merely looks like a header.
 - Hunk actions apply only to plain modifications (`Patch.Plain`); refuse everything else with `Patch.Reason` before running git.
-- The UI keeps the patch only while it is the diff on screen (`statusView.hunk.patch` is nil while loading and after a mutation).
+- The UI keeps the patch only while it is the diff on screen (`statusView.hunk.patch` is nil while loading and after a mutation). It is adopted together with the rows that draw it.
+- Hunk indexes (`Hunk.Start`) are line indexes of the diff text; screen rows differ. Convert through `rowOf` (`detail.row`), never use one as the other.
 
 ## Stash
 - Never pass `stash@{N}` from the UI. Carry the stash's commit hash and let `internal/git` resolve it to the current index right before the command; refuse if it is gone.
@@ -88,7 +89,10 @@
 - A list with heading rows sets `listModel.skip`: headings are never selected and a filter hides them. Count items with `count()`, not `len(ids)`.
 - A pane with nothing to list shows `emptyState(icon, title, hint, w, h)`.
 - Footer hints are `[]hint{key, label}` with full words (`footer.go`). Put the keys that must stay on a narrow terminal in `pinned`.
-- Views don't cache git state they can re-read; a refresh replaces it.
+- Views don't cache git state they can re-read; a refresh replaces it. The one exception is the right pane's latest load, kept so a resize can redraw it without git (`detail.cache`).
+- A detail loader only fetches. Drawing happens in `drawDetail`, in a Cmd: set `detailResult.diff` for unified diffs and `detailResult.head` for a structured header (`kvBlock`). A `head` runs with the pane width and sanitizes what it prints (`kvBlock` and `messageRows` do). Free text such as a commit message goes in the header, never through `renderDiff`, which would color a `- bullet` as a removed line.
+- `renderDiff` takes sanitized text and returns exactly one row per line, except that a file's header lines share one bar row. It cuts rows to the width itself. Anything that decodes text after sanitizing (unquoting a path) must sanitize again.
+- Every command that produces a diff for display pins `--src-prefix=a/ --dst-prefix=b/`.
 
 ## Tests
 - Parsers: table-driven tests on fixture strings (empty repo, detached HEAD, no upstream, renames, paths with spaces/newlines).

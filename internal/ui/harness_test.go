@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func drain(t *testing.T, a *App, cmd tea.Cmd) {
 		case nil:
 		case tea.BatchMsg:
 			queue = append(queue, m...)
-		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg, detailMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg:
+		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg, detailMsg, renderedMsg, resizeSettledMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg:
 			_, next := a.Update(m)
 			queue = append(queue, next)
 		default:
@@ -132,6 +133,13 @@ func mustContain(t *testing.T, a *App, subs ...string) {
 		if !strings.Contains(s, sub) {
 			t.Errorf("screen missing %q:\n%s", sub, s)
 		}
+	}
+}
+
+func mustMatch(t *testing.T, a *App, pattern string) {
+	t.Helper()
+	if s := screen(a); !regexp.MustCompile(pattern).MatchString(s) {
+		t.Errorf("screen does not match %q:\n%s", pattern, s)
 	}
 }
 
