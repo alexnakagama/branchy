@@ -98,6 +98,13 @@ func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	offer := a.sh.offer
 	a.sh.offer = nil
 	a.sh.pendingOffer = nil
+	ask := a.br.askRemote
+	a.br.askRemote = false
+	var amb *git.AmbiguousRemoteError
+	if ask && errors.As(msg.err, &amb) && a.modal == nil {
+		a.help = false
+		return tea.Batch(a.refresh(), a.pickRemote(amb))
+	}
 	if msg.err != nil {
 		a.err = errLine(msg.err)
 		if offer != nil && !errors.Is(msg.err, context.Canceled) && !errors.Is(msg.err, context.DeadlineExceeded) {

@@ -20,7 +20,9 @@ type branchesMsg struct {
 	// already merged into it.
 	base   string
 	merged map[string]bool
-	err    error
+	// remotes are the configured remote names.
+	remotes []string
+	err     error
 }
 
 // statusMsg carries a fresh work-tree status.

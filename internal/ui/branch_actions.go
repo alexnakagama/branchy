@@ -81,9 +81,11 @@ func (a *App) switchMutate(label, target string, fn func(context.Context) error)
 
 func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {
 	switch {
-	case b.IsRemote():
-		a.err = "only local branches can be deleted"
+	case b.IsRemote() && force:
+		a.err = "force delete is local only; d deletes a remote branch"
 		return nil
+	case b.IsRemote():
+		return a.deleteRemoteBranch(b)
 	case b.Current:
 		a.err = "can't delete the checked-out branch"
 		return nil

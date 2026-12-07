@@ -103,11 +103,13 @@ func (r Runner) Remotes(ctx context.Context) ([]string, error) {
 // name empty) when HEAD points at a commit rather than a branch. An unborn
 // branch in an empty repository is returned by name.
 func (r Runner) CurrentBranch(ctx context.Context) (name string, detached bool, err error) {
-	res, err := r.RunAllow(ctx, nil, []int{1}, "symbolic-ref", "--quiet", "--short", "HEAD")
+	// Not --short: it answers "heads/main" when a tag is also called "main".
+	// Only the newline is trimmed, since a name may end in a Unicode space.
+	res, err := r.RunAllow(ctx, nil, []int{1}, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil {
 		return "", false, err
 	}
-	name = strings.TrimSpace(res.Stdout)
+	name = strings.TrimPrefix(strings.TrimSuffix(res.Stdout, "\n"), "refs/heads/")
 	return name, name == "", nil
 }
 

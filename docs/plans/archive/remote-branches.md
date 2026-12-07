@@ -1,4 +1,5 @@
 # Remote branch management (M16)
+Status: done 2026-12-07
 **Goal:** From the Branches view: set or unset a branch's upstream, push a branch with no upstream to a remote you pick when there are several, and delete a branch on its remote, guarded by a lease.   **ADR:** `docs/decisions/0013-remote-branches.md` (written in task 1)
 
 ## Decisions

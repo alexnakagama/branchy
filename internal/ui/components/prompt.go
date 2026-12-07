@@ -8,6 +8,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// PromptLimit is the most characters a Prompt holds.
+const PromptLimit = 255
+
 // Prompt is a one-line input modal. enter submits, esc cancels. Validate, if
 // set, runs on submit and keeps the modal open while it returns an error.
 type Prompt struct {
@@ -20,7 +23,7 @@ type Prompt struct {
 // NewPrompt builds a prompt with an initial value.
 func NewPrompt(title, initial string, validate func(string) error) (Prompt, tea.Cmd) {
 	in := textinput.New()
-	in.CharLimit = 255
+	in.CharLimit = PromptLimit
 	in.SetValue(initial)
 	cmd := in.Focus()
 	return Prompt{Title: title, Validate: validate, input: in}, cmd

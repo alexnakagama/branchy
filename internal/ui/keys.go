@@ -45,6 +45,7 @@ const helpText = `Global
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (with lease, confirm)
+             (asks for a remote if there are several and no upstream)
   C          continue a merge, rebase or cherry-pick once conflicts are staged
   S          skip the commit a rebase or cherry-pick stopped on (confirm)
   X          abort an in-progress merge, rebase or cherry-pick (confirm)
@@ -57,6 +58,8 @@ Branches
   enter      switch (remote branch: create tracking branch)
   n          new branch from HEAD      R  rename
   d D        delete / force delete (confirm)
+             (d on a remote branch deletes it ON THE REMOTE)
+  u          set the upstream (empty input unsets it)
   m          merge into HEAD           b  rebase HEAD onto it
              (both preview what happens and confirm first)
   K          cherry-pick: pick commits of the branch that HEAD lacks
@@ -115,6 +118,7 @@ var (
 	kReset    = key.NewBinding(key.WithKeys("R"))
 	kCompare  = key.NewBinding(key.WithKeys("v"))
 	kWorktree = key.NewBinding(key.WithKeys("w"))
+	kUpstream = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "set upstream"))
 	kPrune    = key.NewBinding(key.WithKeys("c"))
 
 	kToggleBase = key.NewBinding(key.WithKeys("t"))
@@ -184,7 +188,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kPull):
 		return a.mutate("pull", remoteTimeout, a.git.Pull)
 	case key.Matches(msg, kPush):
-		return a.mutate("push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, false) })
+		return a.push()
 	case key.Matches(msg, kForce):
 		return a.confirm("Force push the current branch to its remote?\n(--force-with-lease: refuses if the remote has commits you haven't fetched.)", true,
 			func() tea.Cmd {

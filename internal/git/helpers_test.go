@@ -48,13 +48,35 @@ func commit(t *testing.T, r Runner, name, content, msg string) {
 	g(t, r, "commit", "-q", "-m", msg)
 }
 
-// cloneOf makes a bare "remote" from r and adds it as origin.
+// addRemote makes an empty bare "remote" and adds it as origin.
 func addRemote(t *testing.T, r Runner) Runner {
+	t.Helper()
+	return addNamedRemote(t, r, "origin")
+}
+
+// addNamedRemote is addRemote under another name.
+func addNamedRemote(t *testing.T, r Runner, name string) Runner {
 	t.Helper()
 	bare := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", "--bare", "--initial-branch=main", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	g(t, r, "remote", "add", "origin", bare)
+	g(t, r, "remote", "add", name, bare)
 	return Runner{Dir: bare}
+}
+
+// findBranch returns the listed branch called name.
+func findBranch(t *testing.T, r Runner, name string) Branch {
+	t.Helper()
+	bs, err := r.ListBranches(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bs {
+		if b.Name == name {
+			return b
+		}
+	}
+	t.Fatalf("branch %s not listed: %+v", name, bs)
+	return Branch{}
 }

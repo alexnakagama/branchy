@@ -8,6 +8,8 @@
 - Paths are passed after `--`, and the runner sets `GIT_LITERAL_PATHSPECS=1` so names like `*.txt` or `:(top)x` are literal. Diffs run with `--no-ext-diff --no-textconv`.
 - Push refuses to re-create a branch whose configured upstream was deleted on the remote.
 - Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
+- A remote delete is always leased on the full hash of what was shown (`--force-with-lease=<ref>:<hash>`), behind a destructive confirm, and only for the branch the remote's fetch refspecs map to that tracking ref.
+- A remote name reaches `push` only if it is in `Remotes()`: git reads any other string as a path or URL.
 
 ## Hunks
 - Patches come only from git's own `diff` output, unchanged (ADR 0005). Never edit, re-number or recount a hunk; the only thing branchy chooses is which hunk of the file to send to `git apply`.

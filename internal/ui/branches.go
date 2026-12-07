@@ -23,11 +23,16 @@ type branchesView struct {
 	base   string
 	merged map[string]bool
 	twin   string
+	// remotes are the configured remote names, for the `u` prompt.
+	remotes []string
+	// askRemote is set while a `P` push runs, which may need a remote chosen.
+	askRemote bool
 }
 
 func (v *branchesView) set(m branchesMsg) {
 	v.branches, v.head, v.detached = m.branches, m.head, m.detached
 	v.base, v.merged, v.twin = m.base, m.merged, ""
+	v.remotes = m.remotes
 	for _, b := range m.branches {
 		if b.IsRemote() && b.Ref == m.base {
 			v.twin = b.Short
@@ -214,6 +219,8 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.openPrompt("Rename "+sanitize(old)+" to", old, validateName, func(name string) tea.Cmd {
 			return a.mutate("rename", localTimeout, func(ctx context.Context) error { return a.git.RenameBranch(ctx, old, name) })
 		})
+	case key.Matches(msg, kUpstream):
+		return a.editUpstream(b)
 	case key.Matches(msg, kDelete), key.Matches(msg, kForceDel):
 		return a.deleteBranch(b, key.Matches(msg, kForceDel))
 	case key.Matches(msg, kMerge):

@@ -9,7 +9,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `tab` | Move focus between list and detail pane |
 | `?` | Toggle help |
 | `r` | Refresh |
-| `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote, if there is exactly one. |
+| `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. |
 | `F` | Force push with `--force-with-lease` (confirm) |
 | `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
 | `S` | Skip the commit a rebase or cherry-pick stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
@@ -25,7 +25,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `enter` | Checkout selected branch. A remote branch with no local twin creates a tracking branch. |
 | `n` | New branch from HEAD and switch to it (prompt) |
 | `R` | Rename (prompt) |
-| `d` | Delete (confirm; `D` force, also confirm) |
+| `d` | Delete (confirm; `D` force, also confirm). On a remote branch `d` deletes it **on the remote** (confirm, default Cancel, names the remote and hash), leased on that hash: refused if it moved since the last fetch. `D` is refused there. |
+| `u` | Set the upstream of a local branch (prompt, prefilled with the current one or `<first remote>/<branch>`). Empty input unsets it. |
 | `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
 | `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
 | `K` | Cherry-pick: list the selected branch's commits that HEAD lacks (oldest first, merges and already-applied changes left out), tick some (`space`, `a` for all), then confirm. Nothing is pre-ticked. Conflicts use `C`/`S`/`X`. |

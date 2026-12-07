@@ -145,6 +145,13 @@ In the Status view, on a conflicted file: `O` take ours, `T` take theirs (both c
 
 Out of scope for M15: picking individual conflict hunks, `git mergetool`, symlink and submodule conflicts, continuing automatically.
 
+## M16: Remote branch management (implemented, see [ADR 0013](decisions/0013-remote-branches.md))
+The detailed plan is [plans/archive/remote-branches.md](plans/archive/remote-branches.md).
+
+In the Branches view: `u` sets or unsets the upstream, `P` asks which remote when there are several, and `d` on a remote branch deletes it on the remote, guarded by a lease.
+
+Out of scope for M16: adding or removing remotes, a Remotes view, deleting remote branches in bulk, renaming a branch on the remote.
+
 ## Out of scope for the MVP
 Interactive rebase, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

@@ -26,6 +26,9 @@ func (a *App) refresh() tea.Cmd {
 				m.head, m.detached, m.err = g.CurrentBranch(c)
 			}
 			if m.err == nil {
+				m.remotes, m.err = g.Remotes(c)
+			}
+			if m.err == nil {
 				// The tag is a hint: when it can't be worked out the list still shows.
 				if base, err := g.DefaultBase(c); err == nil {
 					if merged, err := g.MergedInto(c, base); err == nil {

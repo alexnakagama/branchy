@@ -1,6 +1,6 @@
 # Architecture
 
-> M0–M15 are implemented. The MVP scope in the roadmap is covered.
+> M0–M16 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
@@ -19,7 +19,7 @@
   - `cleanup.go`: `CleanupCandidates` (merged, squash/rebase-merged, gone) and `DeleteBranches` (re-checks each hash). `squash.go`: the squash/rebase-merge check via `git cherry` and `patch-id` (parsers `parseCherry`, `parsePatchIDs`).
   - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
   - `branch_actions.go`: switch/create/rename/delete branch (delete returns the hash it removed). Every user-supplied branch name goes through `ValidateBranchName`.
-  - `stage.go`: stage/unstage/discard and commit/amend. `remote.go`: fetch, pull `--ff-only`, push.
+  - `stage.go`: stage/unstage/discard and commit/amend. `remote.go`: fetch, pull `--ff-only`, `Push`/`PushTo` (`ErrAmbiguousRemote`), `SetUpstream`/`UnsetUpstream` and `DeleteRemoteBranch` (leased; refspecs checked by `checkTracking`).
 - `internal/ui`: Bubble Tea models.
   - `app.go`: the `App` root model, `New`, and `update`, which only routes each message to an `on…` handler. Shared machinery around it, one concern per file:
     - `keys.go`: key bindings and `handleKey` (global keys, then the active view's).
@@ -31,6 +31,7 @@
   - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
+  - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.
@@ -67,6 +68,9 @@ Merge/rebase conflicts are detected from status and shown as a banner. Files are
 
 ## Merge and rebase (M9)
 See [ADR 0006](decisions/0006-merge-rebase-flow.md). `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd (`busy = "checking merge"`) re-reads `Status` and `InProgress`, repeats the refusal on fresh state and computes `git.Integration`. Update gets `integrateMsg` and shows the refusal, "already up to date", or a confirm built by `previewText`. On yes, `a.mutate` runs `Merge`/`Rebase` with the preview; the git layer refuses a ref outside `refs/heads/`/`refs/remotes/`, tracked changes, and a HEAD or target that moved since the preview. `C`/`S` check `continueRefusal`/`skipRefusal` on loaded state and run `Continue`/`Skip`, which re-check the operation in progress. The refusal, preview and banner texts are pure functions with table tests.
+
+## Remote branches (M16)
+See [ADR 0013](decisions/0013-remote-branches.md). `d` on a remote branch confirms and runs `DeleteRemoteBranch`; `u` opens a prompt validated against the loaded branches and runs `SetUpstream`/`UnsetUpstream` (`branchesMsg` carries the remote names for the prefill). `P` sets `branchesView.askRemote`; if its `opDoneMsg` is an `*git.AmbiguousRemoteError`, `onOpDone` opens a prompt that runs `PushTo`. All of it goes through `a.mutate`.
 
 ## Conflict resolution (M15)
 See [ADR 0012](decisions/0012-conflict-resolution.md). `O`/`T` on a conflict row open a destructive confirm that runs `a.mutate`: it re-reads `InProgress` and then calls `Resolve`, which re-reads the file's stages. `e` is the one flow that leaves the TUI:
