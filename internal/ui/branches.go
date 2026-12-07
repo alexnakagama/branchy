@@ -102,6 +102,9 @@ func (v *branchesView) render(w int) string {
 		if merged {
 			track += " merged"
 		}
+		if b.Elsewhere() {
+			track += " wt"
+		}
 		plain := mark + name + track
 		var styled string
 		switch {
@@ -117,6 +120,9 @@ func (v *branchesView) render(w int) string {
 		}
 		if merged {
 			styled += styleDim.Render(" merged")
+		}
+		if b.Elsewhere() {
+			styled += styleDim.Render(" wt")
 		}
 		return plain, styled
 	})
@@ -147,6 +153,9 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	head := a.br.head
 	base, merged := baseName(a.br.base), a.br.isMerged(b)
 	key := fmt.Sprintf("branch:%s@%s/%s/%s/%t", b.Ref, b.Hash, head, base, merged)
+	if b.Elsewhere() {
+		key += "/" + b.Worktree
+	}
 	load := func(ctx context.Context) (detailResult, error) {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "%s  %s\n", b.Name, b.Hash)
@@ -162,6 +171,10 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 			} else {
 				fmt.Fprintf(&sb, "base: %s\n", base)
 			}
+		}
+		if b.Elsewhere() {
+			// The path is one line of the pane, whatever it contains.
+			fmt.Fprintf(&sb, "Worktree: %s\n", sanitize(b.Worktree))
 		}
 		sb.WriteString("\n")
 
@@ -225,6 +238,8 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startPick(b)
 	case key.Matches(msg, kCompare):
 		return a.startCompare(b)
+	case key.Matches(msg, kWorktree):
+		return a.startWorktree(b)
 	}
 	return a.navigate(msg)
 }
@@ -247,15 +262,44 @@ func (a *App) switchTo(b git.Branch) tea.Cmd {
 		return nil
 	}
 	if !b.IsRemote() {
+		if a.refuseElsewhere(b) {
+			return nil
+		}
 		return a.switchMutate("switch to "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.Switch(ctx, b.Name) })
 	}
-	for _, l := range a.br.branches {
-		if !l.IsRemote() && l.Name == b.Short {
-			name := l.Name
-			return a.switchMutate("switch to "+sanitize(name), sanitize(name), func(ctx context.Context) error { return a.git.Switch(ctx, name) })
+	if l, ok := a.br.localTwin(b); ok {
+		if l.Current {
+			a.info = "already on " + sanitize(l.Name)
+			return nil
 		}
+		if a.refuseElsewhere(l) {
+			return nil
+		}
+		name := l.Name
+		return a.switchMutate("switch to "+sanitize(name), sanitize(name), func(ctx context.Context) error { return a.git.Switch(ctx, name) })
 	}
 	return a.switchMutate("track "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.SwitchTrack(ctx, b) })
+}
+
+// localTwin returns the local branch named like the remote branch b.
+func (v *branchesView) localTwin(b git.Branch) (git.Branch, bool) {
+	for _, l := range v.branches {
+		if !l.IsRemote() && l.Name == b.Short {
+			return l, true
+		}
+	}
+	return git.Branch{}, false
+}
+
+// refuseElsewhere refuses (and says why) an action git can't do on a branch
+// that another worktree has checked out. It uses the loaded state; git checks
+// again when it runs.
+func (a *App) refuseElsewhere(b git.Branch) bool {
+	if !b.Elsewhere() {
+		return false
+	}
+	a.err = sanitize(b.Name + " is checked out in " + b.Worktree)
+	return true
 }
 
 // switchMutate runs a branch switch and remembers it, so a failure on a dirty
@@ -275,6 +319,8 @@ func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {
 		return nil
 	case b.Current:
 		a.err = "can't delete the checked-out branch"
+		return nil
+	case a.refuseElsewhere(b):
 		return nil
 	}
 	text := fmt.Sprintf("Delete branch %s?", sanitize(b.Name))

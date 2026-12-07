@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -538,5 +539,19 @@ func TestDeleteBranchesTagDoesNotAnswerForBranch(t *testing.T) {
 	}
 	if out := g(t, r, "for-each-ref", "refs/heads/dup"); out != "" {
 		t.Errorf("branch should be gone: %q", out)
+	}
+}
+
+func TestCleanupSkipsBranchesInOtherWorktrees(t *testing.T) {
+	r := cleanupRepo(t)
+	g(t, r, "branch", "free")
+	g(t, r, "branch", "held")
+	g(t, r, "worktree", "add", "-q", "--", filepath.Join(t.TempDir(), "wt"), "held")
+	got := names(scan(t, r, "refs/heads/main"))
+	if _, ok := got["held"]; ok {
+		t.Errorf("a branch checked out in another worktree is not a candidate: %v", got)
+	}
+	if _, ok := got["free"]; !ok {
+		t.Errorf("free should be a candidate: %v", got)
 	}
 }

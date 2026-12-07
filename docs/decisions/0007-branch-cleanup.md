@@ -11,7 +11,7 @@ Six rules shape the design:
    - (a) `git cherry <base> <tip>` prints only `-` lines (every commit has a patch-equivalent in the base) and the branch has no merge commits of its own, or
    - (b) the `patch-id --stable` of `diff <merge-base> <tip>` equals the patch-id of some commit in `<merge-base>..<base>`.
    Both read stdout only and write no objects (a listing call must not write to the object database). Every diff pins `--no-ext-diff --no-textconv --no-renames --binary -U3` and the `a/` `b/` prefixes (ADR 0005 rule 3), so user config can't change the ids.
-3. **Never candidates:** the checked-out branch, the base itself, the local twin of a remote base (`main` when the base is `origin/main`) and the long-lived names `main`, `master`, `develop`, `trunk`. Remote-tracking branches are never deleted. The `merged` tag follows the same exclusions.
+3. **Never candidates:** the checked-out branch, a branch checked out in another worktree, the base itself, the local twin of a remote base (`main` when the base is `origin/main`) and the long-lived names `main`, `master`, `develop`, `trunk`. Remote-tracking branches are never deleted. The `merged` tag follows the same exclusions, except that a branch in another worktree keeps it (next to its `wt` tag).
 4. **Pre-ticked:** merged and squash-merged branches. **Unticked:** branches at the base's own commit (`empty`: created, nothing committed yet). **Unticked and red:** gone branches (upstream deleted) that are not merged, since deleting them can lose commits; the confirm says how many of the selected branches are in that state.
 5. **Deleting is guarded by the hash from the scan.** Everything goes through `branch -D -- <name>`, because `-d` compares with HEAD and the upstream, not the base. Safety comes from a guard instead: right before each delete the branch is re-resolved and refused if it no longer equals the full hash the scan analysed, or is checked out now (ADR 0006 rule 1, ADR 0004 rule 1). The analysis itself runs on hashes from a single `for-each-ref`, not on names.
 6. **Partial failure continues.** One branch that can't be deleted (moved since the scan, checked out in another worktree) doesn't stop the others; the error names the ones that were kept, joined with `errors.Join`.
@@ -32,4 +32,4 @@ Squash and rebase merges leave the branch's commits unreachable from the base, s
 
 ## Implementation notes
 - The `merged` tag needs the base's local twin to be excluded; the UI finds it from the branch list (the remote-tracking branch whose ref is the base has `Short` = the twin's name), so no extra git call is made.
-- A branch checked out in another worktree is not detected up front; `branch -D` refuses it and it is reported as kept.
+- A branch checked out in another worktree is never a candidate ([ADR 0011](0011-worktrees.md)). One checked out after the scan is refused by `branch -D` and reported as kept.

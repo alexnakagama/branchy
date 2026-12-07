@@ -48,6 +48,14 @@ type reflogMsg struct {
 	err     error
 }
 
+// worktreesMsg carries the worktree list. err can come with a partial list
+// when only some entries could not be read.
+type worktreesMsg struct {
+	seq       int
+	worktrees []git.Worktree
+	err       error
+}
+
 // compareMsg carries a branch comparison (`v`). base and target say what it
 // was computed for, so an answer for a view that has moved on is dropped.
 type compareMsg struct {

@@ -227,10 +227,10 @@ func parsePatchIDs(out string) ([]patchID, error) {
 
 // CleanupCandidates scans the local branches in branches and returns those
 // that can be deleted, in the same order: merged into base, squash- or
-// rebase-merged into it, empty, or gone. The checked-out branch, base itself,
-// the local twin of a remote base and main/master/develop/trunk are never
-// candidates. Every branch is analysed
-// at the hash read here, which is what DeleteBranches later checks.
+// rebase-merged into it, empty, or gone. Never candidates: a branch checked
+// out here or in another worktree, base itself, the local twin of a remote
+// base and main/master/develop/trunk. Every branch is analysed at the hash
+// read here, which is what DeleteBranches later checks.
 func (r Runner) CleanupCandidates(ctx context.Context, base string, branches []Branch) ([]Candidate, error) {
 	if err := checkBase(base); err != nil {
 		return nil, err
@@ -250,6 +250,12 @@ func (r Runner) CleanupCandidates(ctx context.Context, base string, branches []B
 	}
 	if current != "" {
 		skip["refs/heads/"+current] = true
+	}
+	for _, b := range branches {
+		// git refuses to delete a branch another worktree has checked out.
+		if b.Elsewhere() {
+			skip[b.Ref] = true
+		}
 	}
 	if strings.HasPrefix(base, "refs/remotes/") {
 		for _, b := range branches {

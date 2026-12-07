@@ -1,5 +1,7 @@
 # Worktree support (M14)
-**Goal:** Branchy knows which branches are checked out in other worktrees and refuses actions on them up front. `w` creates a worktree for a branch, and view `6` lists worktrees and can remove or prune them.   **ADR:** `docs/decisions/0011-worktrees.md` (written in task 1)
+Status: done 2026-12-07
+
+**Goal:** Branchy knows which branches are checked out in other worktrees and refuses actions on them up front. `w` creates a worktree for a branch, and view `6` lists worktrees and can remove or prune them.   **ADR:** `docs/decisions/0011-worktrees.md`
 
 ## Decisions
 - `Branch.Worktree` comes from `%(worktreepath)` in the existing `for-each-ref` (`branchFormat`, `branchFields` 7→8). It costs no extra git call. A branch is "elsewhere" when `Worktree != ""` and it isn't `Current`.
@@ -27,3 +29,10 @@
 ## Risks
 - `refresh()` gets a fifth command carrying the same `seq`. A slow `worktree list` must not hold up the other views; it is cheap, but it gets a timeout like the others.
 - Removing a worktree deletes a directory outside the repo. The dirty check and the path match against the parsed list (exact string from `ListWorktrees`, never the user's input) are the guard.
+
+## Changed during implementation
+Added after testing and review; [ADR 0011](../../decisions/0011-worktrees.md) is the current spec.
+- `RemoveWorktree` takes the confirmed `Worktree` and `PruneWorktrees` the confirmed paths; both refuse if that changed.
+- Removal also refuses nested worktrees, a bisect, and hidden (`assume-unchanged`/`skip-worktree`) files.
+- The list is checked against git's `worktrees/` registry, which also supplies `locked`/`prunable` on git 2.30.
+- The header shrinks inactive tabs to numbers when it doesn't fit.

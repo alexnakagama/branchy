@@ -5,7 +5,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 ## Global
 | Key | Action |
 |---|---|
-| `1` `2` `3` `4` `5` | Branches / Status / Log / Stash / Reflog view |
+| `1` `2` `3` `4` `5` `6` | Branches / Status / Log / Stash / Reflog / Worktrees view |
 | `tab` | Move focus between list and detail pane |
 | `?` | Toggle help |
 | `r` | Refresh |
@@ -29,8 +29,11 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
 | `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
 | `K` | Cherry-pick: list the selected branch's commits that HEAD lacks (oldest first, merges and already-applied changes left out), tick some (`space`, `a` for all), then confirm. Nothing is pre-ticked. Conflicts use `C`/`S`/`X`. |
+| `w` | New worktree with the branch checked out (prompt, default `../<repo>-<branch>`; a relative path is from the repository root). A remote branch uses its local twin, or creates a tracking branch. Refused for a branch that is already checked out, and for a path that exists. |
 | `v` | Compare: open the read-only [Compare](#compare) view for the selected branch. |
 | `c` | Clean up: scan for merged, squash/rebase-merged and gone branches, pick them in a checklist, then confirm (default Cancel). Merged and squash-merged ones are pre-ticked; gone branches that are not merged are unticked and red. |
+
+A branch checked out in another worktree carries a dim `wt` tag and the detail pane shows the path. `enter` and `d`/`D` refuse it with "checked out in <path>", and cleanup never lists it. Merge, rebase, cherry-pick, compare and rename work as usual.
 
 Branches already merged into the default branch carry a dim `merged` tag. The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
 
@@ -85,6 +88,14 @@ HEAD's reflog (newest 500), with the branches deleted in this session (`d`, `D` 
 | `enter` | Toggle patch vs stat in the detail pane |
 | `n` | New branch at the selected entry, without switching (prompt; a deleted branch's name is prefilled). git refuses a name that already exists, or a commit that `gc` has pruned. |
 | `R` | Reset the current branch to the selected reflog entry with `reset --keep` (confirm, default Cancel). Uncommitted changes are kept; git refuses if they overlap. Refused on a detached or unborn HEAD, during a merge, rebase or cherry-pick, on a deleted row (use `n`), and when the entry is already HEAD. If HEAD moves while the confirm is open: "changed since the preview; refresh". |
+
+## Worktrees
+The main worktree first, then the linked ones, each with its directory name, branch (or `detached <hash>`) and the tags `main`, `current` (where branchy runs), `locked` and `prunable` (directory gone; shown dim). The detail pane has the full path and recent commits.
+
+| Key | Action |
+|---|---|
+| `d` | Remove the selected worktree (confirm, default Cancel). The branch is kept; ignored files in the directory are deleted. Refused for the main, current, locked or prunable one, one with modified or untracked files, one with a merge, rebase, bisect or similar in progress, one that contains another worktree, one with `assume-unchanged` or checked-out `skip-worktree` files, and one whose HEAD changed since the list was read (`r`). |
+| `c` | Prune the entries whose directory is gone (confirm, default Cancel) |
 
 ## Compare
 Opened with `v` on a branch; it has no number key and the Branches tab stays lit. The left pane lists the files the branch changes against its base, from the merge-base like a pull request (`M  path  +12 −3`, `R  old → new`, `bin` for binary files), under a header with the base, the merge-base, ahead/behind and the totals. The right pane shows the selected file's diff. The base is the default base (see Branches); with none, or on the base itself, it is `HEAD` and the header says so. Read-only: nothing here changes the repository.

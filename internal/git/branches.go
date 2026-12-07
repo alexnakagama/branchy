@@ -27,7 +27,13 @@ type Branch struct {
 	Date    time.Time
 	Subject string
 	Current bool
+	// Worktree is the path of the worktree that has the branch checked out,
+	// "" when none does. It is set for the current branch too.
+	Worktree string
 }
+
+// Elsewhere reports whether b is checked out in a worktree other than this one.
+func (b Branch) Elsewhere() bool { return b.Worktree != "" && !b.Current }
 
 // IsRemote reports whether b is a remote-tracking branch.
 func (b Branch) IsRemote() bool { return b.Remote != "" }
@@ -36,9 +42,9 @@ func (b Branch) IsRemote() bool { return b.Remote != "" }
 // or author, so untrusted text can't shift fields or split records. Records
 // are recovered by counting fields.
 const (
-	branchFields = 7
+	branchFields = 8
 	branchFormat = "%(refname)%00%(objectname:short)%00%(upstream:short)%00" +
-		"%(upstream:track)%00%(committerdate:unix)%00%(HEAD)%00%(subject)%00"
+		"%(upstream:track)%00%(committerdate:unix)%00%(HEAD)%00%(subject)%00%(worktreepath)%00"
 )
 
 // splitFields splits NUL-terminated output into records of n fields. git
@@ -127,7 +133,7 @@ func parseBranches(out string, remotes []string) ([]Branch, error) {
 		}
 		b := Branch{
 			Ref: f[0], Hash: f[1], Upstream: f[2], Subject: f[6],
-			Current: f[5] == "*",
+			Current: f[5] == "*", Worktree: f[7],
 		}
 		if f[4] != "" {
 			b.Date = time.Unix(ts, 0)

@@ -10,6 +10,7 @@ var (
 	kView3    = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
 	kView4    = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
 	kView5    = key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "reflog"))
+	kView6    = key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "worktrees"))
 	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
 	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
 	kRefresh  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
@@ -34,7 +35,7 @@ var (
 
 // helpText is what the `?` overlay shows.
 const helpText = `Global
-  1 2 3 4 5  Branches / Status / Log / Stash / Reflog
+  1 - 6      Branches / Status / Log / Stash / Reflog / Worktrees
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
@@ -58,6 +59,8 @@ Branches
   c          clean up: delete merged, squash-merged and gone branches
              (pick them in a list, then confirm; merged ones are pre-ticked)
 
+  w          new worktree with the branch checked out (prompt for the path)
+             (wt marks a branch checked out in another worktree)
   v          compare: files the branch changes against the base, with diffs
 
 Status
@@ -85,7 +88,11 @@ Compare (v on a branch; read-only)
 Reflog
   enter      toggle patch / stat
   n          new branch at the entry (no switch; a deleted branch keeps its name)
-  R          reset the current branch to the entry (confirm; keeps uncommitted work)`
+  R          reset the current branch to the entry (confirm; keeps uncommitted work)
+
+Worktrees
+  d          remove a clean worktree (confirm)
+  c          prune entries whose directory is gone (confirm)`
 
 // View-specific bindings.
 var (
@@ -99,6 +106,8 @@ var (
 	kPick     = key.NewBinding(key.WithKeys("K"))
 	kReset    = key.NewBinding(key.WithKeys("R"))
 	kCompare  = key.NewBinding(key.WithKeys("v"))
+	kWorktree = key.NewBinding(key.WithKeys("w"))
+	kPrune    = key.NewBinding(key.WithKeys("c"))
 
 	kToggleBase = key.NewBinding(key.WithKeys("t"))
 

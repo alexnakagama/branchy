@@ -34,6 +34,7 @@ const (
 	viewLog
 	viewStash
 	viewReflog
+	viewWorktrees
 	viewCompare // opened with v on a branch; no number key
 )
 
@@ -67,6 +68,7 @@ type App struct {
 	sh stashView
 	rl reflogView
 	cv compareView
+	wt worktreesView
 	// deleted are the branches deleted in this session, newest first. They
 	// live in memory only: branchy writes nothing to .git.
 	deleted []deletedBranch
@@ -164,6 +166,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onReflog(msg)
 	case compareMsg:
 		return a.onCompare(msg)
+	case worktreesMsg:
+		return a.onWorktrees(msg)
 	case detailMsg:
 		if msg.key != a.dt.key || msg.gen != a.dtGen {
 			return nil // stale answer for an earlier selection or load
@@ -243,6 +247,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.setView(viewStash)
 	case key.Matches(msg, kView5):
 		return a.setView(viewReflog)
+	case key.Matches(msg, kView6):
+		return a.setView(viewWorktrees)
 	case key.Matches(msg, kTab):
 		if a.detailFocus {
 			a.detailFocus = false
@@ -293,6 +299,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.stashKey(msg)
 	case viewReflog:
 		return a.reflogKey(msg)
+	case viewWorktrees:
+		return a.worktreesKey(msg)
 	case viewCompare:
 		return a.compareKey(msg)
 	default:
@@ -311,6 +319,8 @@ func (a *App) list() *listModel {
 		return &a.sh.list
 	case viewReflog:
 		return &a.rl.list
+	case viewWorktrees:
+		return &a.wt.list
 	case viewCompare:
 		return &a.cv.list
 	}
@@ -337,7 +347,7 @@ func (a *App) setView(v viewID) tea.Cmd {
 
 // --- loading ---------------------------------------------------------------
 
-// refresh re-reads branches, status and log. Results carry a.seq, so a slow
+// refresh re-reads branches, status, log, stashes, reflog and worktrees. Results carry a.seq, so a slow
 // older refresh can't overwrite a newer one.
 func (a *App) refresh() tea.Cmd {
 	a.seq++
@@ -399,6 +409,13 @@ func (a *App) refresh() tea.Cmd {
 			defer cancel()
 			m := reflogMsg{seq: seq}
 			m.entries, m.err = g.ListReflog(c)
+			return m
+		},
+		func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := worktreesMsg{seq: seq}
+			m.worktrees, m.err = g.ListWorktrees(c)
 			return m
 		},
 	)
@@ -548,6 +565,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.stashDetail()
 	case viewReflog:
 		return a.reflogDetail()
+	case viewWorktrees:
+		return a.worktreeDetail()
 	case viewCompare:
 		return a.compareDetail()
 	}
@@ -723,6 +742,7 @@ func (a *App) layout() {
 	a.lg.list.setHeight(listH)
 	a.sh.list.setHeight(listH)
 	a.rl.list.setHeight(listH)
+	a.wt.list.setHeight(listH)
 	a.cv.list.setHeight(listH - len(a.cv.header()))
 	a.dt.resize(rightW-2, listH)
 	_ = leftW
@@ -781,16 +801,29 @@ func (a *App) modalView(bodyH int) string {
 	}
 }
 
+// header is the tab bar and repository summary. When both don't fit, the
+// inactive tabs shrink to their numbers.
 func (a *App) header() string {
+	h := a.headerLine(false)
+	if lipgloss.Width(h) > a.width {
+		h = a.headerLine(true)
+	}
+	return fit(h, a.width)
+}
+
+func (a *App) headerLine(compact bool) string {
 	stash := " 4 Stash "
 	if n := len(a.sh.stashes); n > 0 {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
 	}
-	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog "}
+	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees "}
 	for i := range tabs {
-		if viewID(i) == a.view || (a.view == viewCompare && i == int(viewBranches)) {
+		switch {
+		case viewID(i) == a.view || (a.view == viewCompare && i == int(viewBranches)):
 			tabs[i] = styleTabOn.Render(tabs[i])
-		} else {
+		case compact:
+			tabs[i] = styleTab.Render(fmt.Sprintf(" %d ", i+1))
+		default:
 			tabs[i] = styleTab.Render(tabs[i])
 		}
 	}
@@ -798,7 +831,7 @@ func (a *App) header() string {
 	if a.repoLoaded {
 		h += " " + a.repoSummary()
 	}
-	return fit(h, a.width)
+	return h
 }
 
 func (a *App) repoSummary() string {
@@ -831,7 +864,7 @@ func (a *App) hintLine() string {
 	var s string
 	switch a.view {
 	case viewBranches:
-		s = "enter switch  n new  R ren  d del  m merge  b rebase  c clean"
+		s = "enter switch  n new  R ren  d del  m merge  b rebase  c clean  w tree"
 	case viewStatus:
 		s = "space stage  a all  x discard  c commit  A amend  s stash  tab hunks"
 		if a.detailFocus {
@@ -841,6 +874,8 @@ func (a *App) hintLine() string {
 		s = "enter apply  o pop  d drop  s stash"
 	case viewReflog:
 		s = "enter patch/stat  n branch here  R reset here"
+	case viewWorktrees:
+		s = "d remove  c prune"
 	case viewCompare:
 		s = "j/k file  t base/HEAD  esc back"
 	default:
@@ -861,6 +896,8 @@ func (a *App) leftTitle() string {
 		name = "Stashes"
 	case viewReflog:
 		name = "Reflog"
+	case viewWorktrees:
+		name = "Worktrees"
 	case viewCompare:
 		name = "Changed files"
 	default:
@@ -885,6 +922,8 @@ func (a *App) leftBody(w int) string {
 		return a.sh.render(w)
 	case viewReflog:
 		return a.rl.render(w)
+	case viewWorktrees:
+		return a.wt.render(w)
 	case viewCompare:
 		return a.cv.render(w)
 	}

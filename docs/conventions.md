@@ -29,6 +29,12 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
 
+## Worktrees
+- `worktree list --porcelain` is parsed without `-z` (git 2.36; the minimum is 2.30), the one exception to the `-z` rule. Distrust a record whose path line is not followed by `HEAD` or `bare`: skip and report it, and check every linked entry against `<common-dir>/worktrees/*/gitdir`. New parsers don't copy this.
+- Worktree paths are passed after `--`. A path to remove must equal a `ListWorktrees` entry, never user input. Remove and prune take what the user confirmed and refuse with `ErrPreviewStale` if it changed.
+- Never `worktree remove --force`. Check the target with `status --untracked-files=all` yourself (git's own check obeys `status.showUntrackedFiles`), and only after `rev-parse --git-common-dir` shows the directory still belongs to this repository, since `status` runs configured filters. `status` also misses `assume-unchanged` and `skip-worktree` edits: check `ls-files -v -z`.
+- `worktree add` gets a local branch name only after `refs/heads/<name>` resolved; otherwise git guesses a remote branch or detaches at a tag.
+
 ## Compare
 - A read-only view that shows several results from one comparison (a list, then a diff per item) resolves its refs to full hashes once and passes only those hashes to every later git call. `CompareDiff` re-checks them with `isFullHash` and passes them after `--end-of-options`, the path after `--` (pathspecs are literal).
 - The list comes from two `-z` calls (`--name-status`, `--numstat`) joined by path; a count mismatch or a path missing from one of them is an error, never a guess. Diff output is pinned with `-M --src-prefix=a/ --dst-prefix=b/ --no-ext-diff --no-textconv --no-relative` so user config can't change it.

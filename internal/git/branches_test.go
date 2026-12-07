@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,12 +33,12 @@ func TestParseBranches(t *testing.T) {
 	rec := func(f ...string) string {
 		return strings.Join(f, "\x00") + "\x00\n"
 	}
-	in := rec("refs/heads/main", "abc1234", "origin/main", "[ahead 1, behind 2]", "1700000000", "*", "fix: thing") +
-		rec("refs/heads/feature/x", "def5678", "", "", "1700000100", " ", "subject \x1f with \x1e separators") +
-		rec("refs/heads/old", "0000000", "origin/old", "[gone]", "1700000200", " ", "") +
-		rec("refs/remotes/origin/HEAD", "abc1234", "", "", "1700000000", " ", "x") +
-		rec("refs/remotes/origin/main", "abc1234", "", "", "1700000000", " ", "x") +
-		rec("refs/remotes/my/remote/feat/y", "abc1234", "", "", "1700000000", " ", "x")
+	in := rec("refs/heads/main", "abc1234", "origin/main", "[ahead 1, behind 2]", "1700000000", "*", "fix: thing", "/repo") +
+		rec("refs/heads/feature/x", "def5678", "", "", "1700000100", " ", "subject \x1f with \x1e separators", "/wt/a b\nc") +
+		rec("refs/heads/old", "0000000", "origin/old", "[gone]", "1700000200", " ", "", "") +
+		rec("refs/remotes/origin/HEAD", "abc1234", "", "", "1700000000", " ", "x", "") +
+		rec("refs/remotes/origin/main", "abc1234", "", "", "1700000000", " ", "x", "") +
+		rec("refs/remotes/my/remote/feat/y", "abc1234", "", "", "1700000000", " ", "x", "")
 	got, err := parseBranches(in, []string{"origin", "my/remote"})
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +52,15 @@ func TestParseBranches(t *testing.T) {
 	}
 	if got[1].Name != "feature/x" || got[1].Subject != "subject \x1f with \x1e separators" || got[1].IsRemote() {
 		t.Errorf("feature/x: %+v", got[1])
+	}
+	if m.Worktree != "/repo" || m.Elsewhere() {
+		t.Errorf("the current branch is not elsewhere: %+v", m)
+	}
+	if got[1].Worktree != "/wt/a b\nc" || !got[1].Elsewhere() {
+		t.Errorf("elsewhere: %+v", got[1])
+	}
+	if got[2].Worktree != "" || got[2].Elsewhere() {
+		t.Errorf("no worktree: %+v", got[2])
 	}
 	if !got[2].Gone {
 		t.Errorf("old should be gone: %+v", got[2])
@@ -67,7 +77,7 @@ func TestParseBranchesEdge(t *testing.T) {
 	if got, err := parseBranches("", nil); err != nil || len(got) != 0 {
 		t.Errorf("empty: %v %v", got, err)
 	}
-	for _, bad := range []string{"only\x00two\x00", "a\x00b\x00c\x00d\x00e\x00f\x00g\x00h", "x\x00"} {
+	for _, bad := range []string{"only\x00two\x00", "a\x00b\x00c\x00d\x00e\x00f\x00g\x00h\x00i", "x\x00"} {
 		if _, err := parseBranches(bad, nil); err == nil {
 			t.Errorf("%q: want error", bad)
 		}
@@ -114,6 +124,29 @@ func TestListBranchesIntegration(t *testing.T) {
 	}
 	if has, _ := r.HasCommits(ctx); !has {
 		t.Error("HasCommits should be true")
+	}
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	g(t, r, "worktree", "add", "-q", "--", wt, "feature/x")
+	got, err = r.ListBranches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range got {
+		switch b.Name {
+		case "feature/x":
+			if !b.Elsewhere() || !sameDir(b.Worktree, wt) {
+				t.Errorf("feature/x: %+v", b)
+			}
+		case "main":
+			if b.Elsewhere() || b.Worktree == "" {
+				t.Errorf("main: %+v", b)
+			}
+		default:
+			if b.Worktree != "" {
+				t.Errorf("%s: %+v", b.Name, b)
+			}
+		}
 	}
 
 	g(t, r, "checkout", "-q", "--detach")

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M12 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M14 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -133,8 +133,15 @@ The detailed plan is [plans/archive/branch-compare.md](plans/archive/branch-comp
 
 Out of scope for M13: comparing two arbitrary branches, staging from the compare view, word diff, compare from Log.
 
+## M14: Worktree support (implemented, see [ADR 0011](decisions/0011-worktrees.md))
+The detailed plan is [plans/archive/worktrees.md](plans/archive/worktrees.md).
+
+Branches checked out in another worktree carry a `wt` tag and can't be checked out or deleted. `w` creates a worktree for a branch; view `6` lists worktrees, removes clean ones and prunes stale entries.
+
+Out of scope for M14: switching branchy into another worktree, lock/unlock, move, `--force` remove.
+
 ## Out of scope for the MVP
-Conflict resolution UI, interactive rebase, worktree management, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
+Conflict resolution UI, interactive rebase, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 
 ## Environment assumptions
 - Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.
