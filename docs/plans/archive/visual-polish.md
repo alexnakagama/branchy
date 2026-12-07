@@ -1,3 +1,5 @@
+Status: done 2026-12-07
+
 # Visual polish (M19, phases 1+2)
 **Goal:** Make every view look finished: titles on the pane borders, a footer with readable key hints, a help overlay that scrolls, real empty states, and list rows laid out in columns with Nerd Font icons. Detail panes and theming (phases 3+4) get their own plan later.   **ADR:** none. This is a styling change only; no git behavior changes.
 

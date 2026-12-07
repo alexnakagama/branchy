@@ -28,7 +28,7 @@ func TestCompareShowsFilesAndDiff(t *testing.T) {
 		t.Fatal("v must open the compare view")
 	}
 	mustContain(t, a, "Changed files", "topic", "vs main", "merge-base", "2 files", "+2 −0",
-		"A  b.txt  +1 −0", "A  c.txt  +1 −0", "+bee")
+		"A  b.txt", "A  c.txt", "+1 −0", "+bee")
 	press(t, a, "j")
 	mustContain(t, a, "+sea")
 	if strings.Contains(screen(a), "+bee") {
@@ -157,7 +157,7 @@ func TestCompareRenderRows(t *testing.T) {
 	v.list.setHeight(10)
 	got := screenOf(v.render(60))
 	for _, want := range []string{"origin/x vs main", "merge-base aaaaaaa", "3 files", "+1", "−7",
-		"R  old.go → new.go  +1 −2", "A  img.png  bin", "D  gone.go  +0 −5"} {
+		"R  old.go → new.go", "+1 −2", "A  img.png", "bin", "D  gone.go", "+0 −5"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

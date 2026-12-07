@@ -11,7 +11,7 @@ import (
 
 func TestStartupLoadsBranches(t *testing.T) {
 	a, _ := startApp(t)
-	mustContain(t, a, "Branches (2)", "* main", "feature", "main")
+	mustContain(t, a, "Branches (2)", "Local", icons.current+"  main", "feature")
 	if a.br.head != "main" {
 		t.Errorf("head = %q", a.br.head)
 	}
@@ -233,7 +233,7 @@ func TestFilter(t *testing.T) {
 		t.Errorf("filter = %q", a.br.list.filter)
 	}
 	press(t, a, "esc")
-	if a.br.list.filter != "" || len(a.br.list.idx) != 2 {
+	if a.br.list.filter != "" || len(a.br.list.idx) != 3 /* the heading and both */ {
 		t.Error("esc must clear the filter")
 	}
 }

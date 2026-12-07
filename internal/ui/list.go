@@ -5,6 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // listModel is a scrolling, filterable, single-selection list. Items are
@@ -17,6 +18,25 @@ type listModel struct {
 	height      int
 	filter      string
 	filtering   bool
+	// skip marks rows that are headings: they are drawn but never selected,
+	// and a filter hides them. nil when every row is an item.
+	skip func(i int) bool
+}
+
+func (l *listModel) skipped(i int) bool { return l.skip != nil && l.skip(i) }
+
+// count is the number of items, headings aside.
+func (l *listModel) count() int {
+	if l.skip == nil {
+		return len(l.ids)
+	}
+	n := 0
+	for i := range l.ids {
+		if !l.skipped(i) {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *listModel) set(ids, labels []string) {
@@ -38,7 +58,7 @@ func (l *listModel) refilter() {
 	l.idx = l.idx[:0]
 	f := strings.ToLower(l.filter)
 	for i, lab := range l.labels {
-		if f == "" || strings.Contains(strings.ToLower(lab), f) {
+		if f == "" || !l.skipped(i) && strings.Contains(strings.ToLower(lab), f) {
 			l.idx = append(l.idx, i)
 		}
 	}
@@ -59,7 +79,7 @@ func (l *listModel) setFilter(f string) {
 
 // selected returns the original index of the selected item, or -1.
 func (l *listModel) selected() int {
-	if l.cursor < 0 || l.cursor >= len(l.idx) {
+	if l.cursor < 0 || l.cursor >= len(l.idx) || l.skipped(l.idx[l.cursor]) {
 		return -1
 	}
 	return l.idx[l.cursor]
@@ -77,8 +97,24 @@ func (l *listModel) setHeight(h int) {
 	l.clamp()
 }
 
-func (l *listModel) clamp() {
+// settle moves a cursor that is on a heading to the nearest item, looking in
+// direction dir first.
+func (l *listModel) settle(dir int) {
 	l.cursor = max(min(l.cursor, len(l.idx)-1), 0)
+	for _, d := range [2]int{dir, -dir} {
+		for p := l.cursor; p >= 0 && p < len(l.idx); p += d {
+			if !l.skipped(l.idx[p]) {
+				l.cursor = p
+				return
+			}
+		}
+	}
+}
+
+func (l *listModel) clamp() {
+	// Upwards first: when the last local branch goes, the selection must not
+	// slide onto a remote one, where `d` deletes on the server.
+	l.settle(-1)
 	if l.cursor < l.offset {
 		l.offset = l.cursor
 	}
@@ -86,6 +122,10 @@ func (l *listModel) clamp() {
 		l.offset = l.cursor - l.height + 1
 	}
 	l.offset = max(min(l.offset, max(len(l.idx)-l.height, 0)), 0)
+	// Keep the heading of the selected item in sight when it is at the top.
+	if l.height > 1 && l.offset > 0 && l.offset == l.cursor && l.skipped(l.idx[l.offset-1]) {
+		l.offset--
+	}
 }
 
 // handleKey applies navigation and filter-editing keys. It reports whether
@@ -125,37 +165,39 @@ func (l *listModel) handleKey(msg tea.KeyPressMsg) bool {
 
 func (l *listModel) move(msg tea.KeyPressMsg) bool {
 	page := max(l.height/2, 1)
+	dir := 1 // where to go from a heading
 	switch {
 	case key.Matches(msg, kUp):
-		l.cursor--
+		l.cursor, dir = l.cursor-1, -1
 	case key.Matches(msg, kDown):
 		l.cursor++
 	case key.Matches(msg, kTop):
 		l.cursor = 0
 	case key.Matches(msg, kBottom):
-		l.cursor = len(l.idx) - 1
+		l.cursor, dir = len(l.idx)-1, -1
 	case key.Matches(msg, kPgUp):
-		l.cursor -= page
+		l.cursor, dir = l.cursor-page, -1
 	case key.Matches(msg, kPgDown):
 		l.cursor += page
 	default:
 		return false
 	}
+	l.settle(dir)
 	l.clamp()
 	return true
 }
 
-// render draws up to height rows. row returns the plain and the styled text of
-// an item; the selected row uses the plain text so styles don't fight.
-func (l *listModel) render(width int, row func(i int) (plain, styled string)) string {
+// render draws up to height rows. row returns the styled text of an item; the
+// selected row drops the styles so they don't fight with the highlight.
+func (l *listModel) render(width int, row func(i int) string) string {
 	var b strings.Builder
 	end := min(l.offset+l.height, len(l.idx))
 	for pos := l.offset; pos < end; pos++ {
-		plain, styled := row(l.idx[pos])
-		if pos == l.cursor {
-			b.WriteString(styleSelected.Render(padTo(fit(plain, width), width)))
+		line := row(l.idx[pos])
+		if pos == l.cursor && !l.skipped(l.idx[pos]) {
+			b.WriteString(styleSelected.Render(padTo(fit(ansi.Strip(line), width), width)))
 		} else {
-			b.WriteString(fit(styled, width))
+			b.WriteString(fit(line, width))
 		}
 		if pos < end-1 {
 			b.WriteByte('\n')

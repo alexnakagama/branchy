@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -113,5 +114,89 @@ func TestRelTime(t *testing.T) {
 	}
 	if relTime(now.Add(time.Hour)) != "in the future" {
 		t.Error("future")
+	}
+}
+
+// groupedList is "#local a b #remote c d": ids starting with # are headings.
+func groupedList(height int) *listModel {
+	l := &listModel{}
+	l.skip = func(i int) bool { return strings.HasPrefix(l.ids[i], "#") }
+	ids := []string{"#local", "a", "b", "#remote", "c", "d"}
+	l.set(ids, ids)
+	l.setHeight(height)
+	return l
+}
+
+func TestListSkipsHeadings(t *testing.T) {
+	l := groupedList(10)
+	if l.selectedID() != "a" || l.count() != 4 {
+		t.Fatalf("start on the first item: %q, count %d", l.selectedID(), l.count())
+	}
+	for _, step := range []struct{ key, want string }{
+		{"j", "b"}, {"j", "c"}, {"k", "b"}, // across a heading both ways
+		{"k", "a"}, {"k", "a"}, // nothing above the first item
+		{"G", "d"}, {"j", "d"}, {"g", "a"},
+	} {
+		l.handleKey(keyMsg(step.key))
+		if got := l.selectedID(); got != step.want {
+			t.Fatalf("after %q: %q, want %q", step.key, got, step.want)
+		}
+	}
+	for range 3 {
+		l.handleKey(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+		if strings.HasPrefix(l.selectedID(), "#") || l.selected() < 0 {
+			t.Fatalf("paging landed on a heading: %q", l.selectedID())
+		}
+	}
+}
+
+func TestListScrollKeepsHeadingInSight(t *testing.T) {
+	l := groupedList(2)
+	l.handleKey(keyMsg("G"))
+	l.handleKey(keyMsg("k")) // "c", first of its group
+	if l.selectedID() != "c" || l.offset != 3 {
+		t.Errorf("c: offset %d", l.offset)
+	}
+	l.handleKey(keyMsg("g"))
+	if l.offset != 0 {
+		t.Errorf("g must show the first heading: offset %d", l.offset)
+	}
+}
+
+func TestListFilterHidesHeadings(t *testing.T) {
+	l := groupedList(10)
+	l.handleKey(keyMsg("/"))
+	l.handleKey(keyMsg("c")) // matches "c" and no heading ("#local" has a c)
+	if len(l.idx) != 1 || l.selectedID() != "c" {
+		t.Fatalf("idx = %v, selected %q", l.idx, l.selectedID())
+	}
+	l.handleKey(keyMsg("z"))
+	if len(l.idx) != 0 || l.selected() != -1 {
+		t.Errorf("no match: idx = %v", l.idx)
+	}
+}
+
+func TestListSelectionSurvivesRegrouping(t *testing.T) {
+	l := groupedList(10)
+	l.handleKey(keyMsg("G")) // "d"
+	ids := []string{"#local", "x", "a", "#remote", "d"}
+	l.set(ids, ids)
+	if l.selectedID() != "d" {
+		t.Errorf("selected %q", l.selectedID())
+	}
+	ids = []string{"#local", "x", "#remote", "y"}
+	l.set(ids, ids) // "d" is gone
+	if l.selected() < 0 || strings.HasPrefix(l.selectedID(), "#") {
+		t.Errorf("selected %q", l.selectedID())
+	}
+}
+
+func TestListSettlesUpwardsAfterRefresh(t *testing.T) {
+	l := groupedList(10)
+	l.handleKey(keyMsg("j")) // "b", the last of its group
+	ids := []string{"#local", "a", "#remote", "c", "d"}
+	l.set(ids, ids) // "b" was deleted
+	if l.selectedID() != "a" {
+		t.Errorf("selected %q, want the item above", l.selectedID())
 	}
 }

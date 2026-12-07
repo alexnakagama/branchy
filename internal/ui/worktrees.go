@@ -16,6 +16,7 @@ import (
 type worktreesView struct {
 	list      listModel
 	worktrees []git.Worktree
+	cols      []col // measured by set
 }
 
 func (v *worktreesView) set(worktrees []git.Worktree) {
@@ -26,7 +27,17 @@ func (v *worktreesView) set(worktrees []git.Worktree) {
 		ids[i], labels[i] = w.Path, w.Path+" "+w.Branch
 	}
 	v.list.set(ids, labels)
+	n := len(worktrees)
+	v.cols = []col{
+		{width: 1},
+		{width: widest(n, func(i int) string { return worktreeDir(worktrees[i]) }), min: 12},
+		{width: widest(n, func(i int) string { return worktreeHead(worktrees[i]) + worktreeTags(worktrees[i]) }), min: 14, flex: true},
+	}
 }
+
+// worktreeDir is the directory name of a worktree: with what it holds it fits
+// a narrow pane, and the full path is in the detail pane.
+func worktreeDir(w git.Worktree) string { return sanitize(filepath.Base(w.Path)) }
 
 func (v *worktreesView) selected() (git.Worktree, bool) {
 	if i := v.list.selected(); i >= 0 && i < len(v.worktrees) {
@@ -62,21 +73,19 @@ func worktreeTags(w git.Worktree) string {
 
 func (v *worktreesView) render(w int) string {
 	if len(v.worktrees) == 0 {
-		return styleDim.Render("No worktrees.")
+		return emptyState(icons.worktree, "No worktrees.", "w on a branch adds one", w, v.list.height)
 	}
 	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
+		return noMatch(w, v.list.height)
 	}
-	return v.list.render(w, func(i int) (string, string) {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
 		t := v.worktrees[i]
-		// The directory name and what it holds fit a narrow pane; the full
-		// path is in the detail pane.
-		dir, head, tags := sanitize(filepath.Base(t.Path)), worktreeHead(t), worktreeTags(t)
-		plain := dir + "  " + head + tags
+		icon, name, head := styleDim.Render(icons.worktree), worktreeDir(t), styleGreen.Render(worktreeHead(t))
 		if t.Prunable {
-			return plain, styleDim.Render(plain)
+			name, head = styleDim.Render(name), styleDim.Render(worktreeHead(t))
 		}
-		return plain, dir + "  " + styleGreen.Render(head) + styleDim.Render(tags)
+		return joinCells(widths, v.cols, icon, name, head+styleDim.Render(worktreeTags(t)))
 	})
 }
 

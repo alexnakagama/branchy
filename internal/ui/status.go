@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -30,6 +31,7 @@ type entry struct {
 type statusView struct {
 	list    listModel
 	entries []entry
+	cols    []col // measured by set
 	initial bool
 	hunk    hunkState // hunk mode of the diff pane (hunks.go)
 }
@@ -51,6 +53,12 @@ func (v *statusView) set(st git.Status) {
 		labels[i] = e.file.Path
 	}
 	v.list.set(ids, labels)
+	n := len(v.entries)
+	v.cols = []col{
+		{width: widest(n, func(i int) string { name, _ := v.entries[i].tag(); return name })},
+		{width: widest(n, func(i int) string { return sanitize(v.entries[i].code()) })},
+		{width: widest(n, func(i int) string { return v.entries[i].path() }), min: 12, flex: true},
+	}
 }
 
 func sectionOf(f git.FileChange, sec section) bool {
@@ -72,16 +80,17 @@ func (v *statusView) selected() (entry, bool) {
 	return entry{}, false
 }
 
-func (e entry) tag() (plain string, style func(...string) string) {
+// tag names the entry's section.
+func (e entry) tag() (name string, style lipgloss.Style) {
 	switch e.sec {
 	case secConflict:
-		return "conflict", styleErr.Render
+		return "conflict", styleErr
 	case secStaged:
-		return "staged  ", styleGreen.Render
+		return "staged", styleGreen
 	case secUnstaged:
-		return "changed ", styleYellow.Render
+		return "changed", styleYellow
 	}
-	return "new     ", styleDim.Render
+	return "new", styleDim
 }
 
 // code is the status letter shown for the entry in its section.
@@ -99,21 +108,25 @@ func (e entry) code() string {
 
 func (v *statusView) render(w int) string {
 	if len(v.entries) == 0 {
-		return styleDim.Render("Working tree clean.")
+		return emptyState(icons.clean, "Working tree clean", "Nothing to commit.", w, v.list.height)
 	}
 	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
+		return noMatch(w, v.list.height)
 	}
-	return v.list.render(w, func(i int) (string, string) {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
 		e := v.entries[i]
 		tag, style := e.tag()
-		path := sanitize(e.file.Path)
-		if e.file.OrigPath != "" {
-			path = sanitize(e.file.OrigPath) + " → " + path
-		}
-		plain := tag + " " + e.code() + " " + path
-		return plain, style(tag) + " " + e.code() + " " + path
+		return joinCells(widths, v.cols, style.Render(tag), style.Render(sanitize(e.code())), fitPath(e.path(), widths[2]))
 	})
+}
+
+// path is the entry's file as the list shows it.
+func (e entry) path() string {
+	if e.file.OrigPath != "" {
+		return sanitize(e.file.OrigPath) + " → " + sanitize(e.file.Path)
+	}
+	return sanitize(e.file.Path)
 }
 
 func (a *App) statusDetail() (string, string, detailLoader) {

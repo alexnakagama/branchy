@@ -102,8 +102,8 @@ func (v *rebaseView) header() []string {
 		styleDim.Render(" since "+refName(v.scan.Base)+", oldest first")}
 }
 
-// stepRow is the plain and styled text of one step.
-func stepRow(s git.RebaseStep) (plain, styled string) {
+// stepRow is the styled text of one step.
+func stepRow(s git.RebaseStep) string {
 	indent := ""
 	if s.Action == git.ActionSquash || s.Action == git.ActionFixup {
 		indent = "  "
@@ -116,7 +116,6 @@ func stepRow(s git.RebaseStep) (plain, styled string) {
 	}
 	hash, subject := sanitize(s.Commit.Short), clip(sanitize(subject), maxSubjectWidth)
 	rest := mark + hash + "  " + subject
-	plain = indent + action + " " + rest
 
 	style := styleGreen
 	switch s.Action {
@@ -127,13 +126,13 @@ func stepRow(s git.RebaseStep) (plain, styled string) {
 	case git.ActionDrop:
 		style, rest = styleRed, styleDim.Render(rest)
 	}
-	return plain, indent + style.Render(action) + " " + rest
+	return indent + style.Render(action) + " " + rest
 }
 
 // commitRow is stepRow without the action, for fixup mode.
-func commitRow(s git.RebaseStep) (plain, styled string) {
+func commitRow(s git.RebaseStep) string {
 	hash, subject := sanitize(s.Commit.Short), clip(sanitize(s.Commit.Subject), maxSubjectWidth)
-	return hash + "  " + subject, styleYellow.Render(hash) + "  " + subject
+	return styleYellow.Render(hash) + "  " + subject
 }
 
 func (v *rebaseView) render(w int) string {
@@ -145,7 +144,7 @@ func (v *rebaseView) render(w int) string {
 	if v.fixup {
 		row = commitRow
 	}
-	lines = append(lines, v.list.render(w, func(i int) (string, string) { return row(v.steps[i]) }))
+	lines = append(lines, v.list.render(w, func(i int) string { return row(v.steps[i]) }))
 	return strings.Join(lines, "\n")
 }
 

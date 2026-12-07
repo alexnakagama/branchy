@@ -165,7 +165,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.modalUpdate(msg)
 	}
 	if a.help {
-		a.help = false
+		a.helpKey(msg)
 		return nil
 	}
 	if l := a.list(); l.filtering {
@@ -202,7 +202,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case key.Matches(msg, kHelp):
-		a.help = true
+		a.openHelp()
 		return nil
 	case key.Matches(msg, kRefresh):
 		a.err, a.info = "", ""

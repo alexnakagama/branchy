@@ -72,7 +72,7 @@
 - The base is a full ref, never `HEAD`, checked by `checkBase` before it reaches git; no base means no tag and no cleanup (`ErrNoBase`). The expensive scan runs only on `c`; refresh does the single `--merged` call.
 
 ## Errors
-- Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
+- Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the footer (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
 
 ## Code layout
 - Keep files small and about one thing: aim for under ~300 lines (tests may run longer). When a file grows past that, split it by concern within the same package, named after the concern (`worktree_remove.go`, `branch_actions.go`), with tests split to match (`worktree_remove_test.go`).
@@ -82,7 +82,12 @@
 
 ## UI
 - Key bindings live in `internal/ui/keys.go` as `key.Binding`s with help text, so `?` help stays accurate.
-- Colors and styles live only in `internal/ui/styles.go`.
+- Colors, styles and glyphs live only in `internal/ui/styles.go`. Views draw icons from the `icons` table, never a literal glyph; both sets (Nerd Font, the default, and Unicode) define every field, one cell wide. `cmd/branchy` reads `BRANCHY_ICONS=unicode` and calls `ui.SetIcons`; UI code doesn't read the environment.
+- A pane's title sits on its top border (`pane`); the body has no title row.
+- List rows are laid out with `columns()` and `joinCells()` (`columns.go`): measure the natural widths when data loads (`set`), never in `render`, which must cost no more than the rows on screen (format ages with `relSince` and the load time); give each column a `drop` priority for narrow panes, and sanitize text before it becomes a cell. Rows return one styled string; the selected row strips the styles.
+- A list with heading rows sets `listModel.skip`: headings are never selected and a filter hides them. Count items with `count()`, not `len(ids)`.
+- A pane with nothing to list shows `emptyState(icon, title, hint, w, h)`.
+- Footer hints are `[]hint{key, label}` with full words (`footer.go`). Put the keys that must stay on a narrow terminal in `pinned`.
 - Views don't cache git state they can re-read; a refresh replaces it.
 
 ## Tests

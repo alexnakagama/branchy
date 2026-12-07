@@ -18,6 +18,7 @@ func keyPress(k string) tea.KeyPressMsg {
 func line(a *App, sub string) string {
 	for _, l := range strings.Split(screen(a), "\n") {
 		left, _, _ := strings.Cut(l, "││")
+		left, _, _ = strings.Cut(left, "╮╭") // pane titles share the top edge
 		if strings.Contains(left, sub) {
 			return left
 		}

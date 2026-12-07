@@ -263,19 +263,6 @@ func (a *App) skipOp() tea.Cmd {
 	})
 }
 
-// opHints are the footer hints for an operation in progress.
-func opHints(op git.Operation) string {
-	switch op {
-	case git.OpMerge:
-		return "C continue  X abort  "
-	case git.OpRebase, git.OpCherryPick:
-		return "C continue  S skip  X abort  "
-	case git.OpNone:
-		return ""
-	}
-	return "X abort  "
-}
-
 // conflictCount is the number of unmerged files.
 func conflictCount(st git.Status) int {
 	n := 0

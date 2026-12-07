@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M15 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M19 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -165,6 +165,13 @@ The detailed plan is [plans/archive/fixup.md](plans/archive/fixup.md).
 `M` in Status picks a commit of the current branch and folds the staged changes into it.
 
 Out of scope for M18: picking the target automatically by blame (absorb), fixup with unstaged changes, `amend!`/`squash!`.
+
+## M19: Visual polish (implemented)
+The detailed plan is [plans/archive/visual-polish.md](plans/archive/visual-polish.md).
+
+Pane titles on the borders, one footer with readable key hints, a scrolling help overlay, empty states, and list rows in columns with Nerd Font icons (`BRANCHY_ICONS=unicode` without such a font).
+
+Out of scope for M19: richer detail panes, theming, and a `--graph` gutter in Log (needs a parser change).
 
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)

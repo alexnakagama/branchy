@@ -58,7 +58,9 @@ type reflogView struct {
 	// live in memory only: branchy writes nothing to .git.
 	deleted []deletedBranch
 	rows    []reflogRow
-	patch   bool // show the full patch instead of only the stat
+	cols    []col     // measured by set
+	loaded  time.Time // ages are relative to it
+	patch   bool      // show the full patch instead of only the stat
 }
 
 func (v *reflogView) set(entries []git.ReflogEntry) {
@@ -83,6 +85,21 @@ func (v *reflogView) set(entries []git.ReflogEntry) {
 		labels = append(labels, e.Short+" "+e.Action+" "+e.Message)
 	}
 	v.list.set(ids, labels)
+	v.loaded = time.Now()
+	n := len(entries)
+	v.cols = []col{
+		{width: 1},
+		{width: widest(n, func(i int) string { return sanitize(entries[i].Short) })},
+		{width: widest(n, func(i int) string { return reflogText(entries[i]) }), min: 24, flex: true},
+		{width: widest(n, func(i int) string { return relSince(entries[i].Date, v.loaded) }), right: true, drop: 1},
+	}
+}
+
+func reflogText(e git.ReflogEntry) string {
+	if e.Action == "" {
+		return sanitize(e.Message)
+	}
+	return styleDim.Render(sanitize(e.Action)+":") + " " + sanitize(e.Message)
 }
 
 func (v *reflogView) selected() (reflogRow, bool) {
@@ -101,25 +118,22 @@ func shortHash(h string) string {
 
 func (v *reflogView) render(w int) string {
 	if len(v.rows) == 0 {
-		return styleDim.Render("No reflog entries.")
+		return emptyState(icons.history, "No reflog entries.", "", w, v.list.height)
 	}
 	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
+		return noMatch(w, v.list.height)
 	}
-	return v.list.render(w, func(i int) (string, string) {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
 		r := v.rows[i]
+		// A deleted branch spans the columns of the entries below.
 		if d := r.deleted; d != nil {
-			name := sanitize(d.Name)
-			plain := "deleted " + name + " " + shortHash(d.Hash)
-			return plain, styleRed.Render("deleted ") + styleGreen.Render(name) + " " + styleYellow.Render(shortHash(d.Hash))
+			return styleRed.Render(icons.deleted) + "  " + styleRed.Render("deleted ") +
+				styleGreen.Render(sanitize(d.Name)) + " " + styleYellow.Render(shortHash(d.Hash))
 		}
 		e := r.entry
-		msg := sanitize(e.Message)
-		if e.Action == "" {
-			return e.Short + " " + msg, styleYellow.Render(e.Short) + " " + msg
-		}
-		act := sanitize(e.Action)
-		return e.Short + " " + act + ": " + msg, styleYellow.Render(e.Short) + " " + styleDim.Render(act+":") + " " + msg
+		return joinCells(widths, v.cols, styleDim.Render(icons.commit), styleYellow.Render(sanitize(e.Short)),
+			reflogText(*e), styleDim.Render(relSince(e.Date, v.loaded)))
 	})
 }
 

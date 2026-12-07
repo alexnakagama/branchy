@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -12,7 +14,9 @@ import (
 type logView struct {
 	list    listModel
 	commits []git.Commit
-	patch   bool // show the full patch instead of only the stat
+	cols    []col     // measured by set
+	loaded  time.Time // ages are relative to it
+	patch   bool      // show the full patch instead of only the stat
 }
 
 func (v *logView) set(commits []git.Commit) {
@@ -23,6 +27,14 @@ func (v *logView) set(commits []git.Commit) {
 		ids[i], labels[i] = c.Hash, c.Short+" "+c.Subject+" "+c.Author
 	}
 	v.list.set(ids, labels)
+	v.loaded = time.Now()
+	n := len(commits)
+	v.cols = []col{
+		{width: widest(n, func(i int) string { return sanitize(commits[i].Short) })},
+		{width: widest(n, func(i int) string { return sanitize(commits[i].Subject) }), min: 16, flex: true},
+		{width: widest(n, func(i int) string { return initials(commits[i].Author) }), right: true, drop: 1},
+		{width: widest(n, func(i int) string { return relSince(commits[i].Date, v.loaded) }), right: true, drop: 2},
+	}
 }
 
 func (v *logView) selected() (git.Commit, bool) {
@@ -34,16 +46,31 @@ func (v *logView) selected() (git.Commit, bool) {
 
 func (v *logView) render(w int) string {
 	if len(v.commits) == 0 {
-		return styleDim.Render("No commits on HEAD.")
+		return emptyState(icons.commit, "No commits on HEAD.", "Commit something first.", w, v.list.height)
 	}
 	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
+		return noMatch(w, v.list.height)
 	}
-	return v.list.render(w, func(i int) (string, string) {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
 		c := v.commits[i]
-		subj := sanitize(c.Subject)
-		return c.Short + " " + subj, styleYellow.Render(c.Short) + " " + subj
+		return joinCells(widths, v.cols, styleDim.Render(sanitize(c.Short)), sanitize(c.Subject),
+			styleCyan.Render(initials(c.Author)), styleDim.Render(relSince(c.Date, v.loaded)))
 	})
+}
+
+// initials abbreviates an author to the first letter of the first and last
+// name.
+func initials(author string) string {
+	words := strings.Fields(sanitize(author))
+	if len(words) == 0 {
+		return ""
+	}
+	out := []rune(words[0])[:1]
+	if len(words) > 1 {
+		out = append(out, []rune(words[len(words)-1])[0])
+	}
+	return strings.ToUpper(string(out))
 }
 
 func (a *App) logDetail() (string, string, detailLoader) {

@@ -109,21 +109,24 @@ func (d *detail) paint(sel hunkRange) {
 // scrollTo puts line i at the top of the viewport.
 func (d *detail) scrollTo(i int) { d.vp.SetYOffset(max(i, 0)) }
 
-// handleKey scrolls the viewport; it reports whether the key was used.
-func (d *detail) handleKey(msg tea.KeyPressMsg) bool {
+// handleKey scrolls the pane; it reports whether the key was used.
+func (d *detail) handleKey(msg tea.KeyPressMsg) bool { return scrollViewport(&d.vp, msg) }
+
+// scrollViewport applies the navigation keys to a viewport.
+func scrollViewport(vp *viewport.Model, msg tea.KeyPressMsg) bool {
 	switch {
 	case key.Matches(msg, kUp):
-		d.vp.ScrollUp(1)
+		vp.ScrollUp(1)
 	case key.Matches(msg, kDown):
-		d.vp.ScrollDown(1)
+		vp.ScrollDown(1)
 	case key.Matches(msg, kTop):
-		d.vp.GotoTop()
+		vp.GotoTop()
 	case key.Matches(msg, kBottom):
-		d.vp.GotoBottom()
+		vp.GotoBottom()
 	case key.Matches(msg, kPgUp):
-		d.vp.HalfPageUp()
+		vp.HalfPageUp()
 	case key.Matches(msg, kPgDown):
-		d.vp.HalfPageDown()
+		vp.HalfPageDown()
 	default:
 		return false
 	}

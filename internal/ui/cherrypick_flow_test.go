@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -220,6 +222,7 @@ func TestPickSanitizesSubjects(t *testing.T) {
 
 func TestHelpShowsCherryPick(t *testing.T) {
 	a, _ := startIsolated(t)
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 60}) // the help scrolls
 	press(t, a, "?")
 	mustContain(t, a, "cherry-pick: pick commits")
 }

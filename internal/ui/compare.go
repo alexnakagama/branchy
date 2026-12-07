@@ -22,6 +22,7 @@ const headRef = "HEAD"
 type compareView struct {
 	list listModel
 	cmp  git.Comparison
+	cols []col // measured by set
 	// loaded: cmp is current for base and target. loading: a load is in
 	// flight. failed: the last load failed.
 	loaded, loading, failed bool
@@ -64,6 +65,12 @@ func (v *compareView) set(c git.Comparison) {
 		ids[i], labels[i] = f.Path, sanitize(f.OldPath+" "+f.Path)
 	}
 	v.list.set(ids, labels)
+	n := len(c.Files)
+	v.cols = []col{
+		{width: 1},
+		{width: widest(n, func(i int) string { return fileLabel(c.Files[i]) }), min: 12, flex: true},
+		{width: widest(n, func(i int) string { return fileCounts(c.Files[i]) }), right: true, drop: 1},
+	}
 }
 
 func (v *compareView) clear() {
@@ -116,11 +123,12 @@ func fileLabel(f git.ChangedFile) string {
 	return sanitize(f.Path)
 }
 
+// fileCounts renders the added and deleted lines of a file.
 func fileCounts(f git.ChangedFile) string {
 	if f.Binary {
-		return "bin"
+		return styleDim.Render("bin")
 	}
-	return fmt.Sprintf("+%d −%d", f.Added, f.Deleted)
+	return styleGreen.Render(fmt.Sprintf("+%d", f.Added)) + " " + styleRed.Render(fmt.Sprintf("−%d", f.Deleted))
 }
 
 func statusStyled(s string) string {
@@ -138,11 +146,11 @@ func statusStyled(s string) string {
 func (v *compareView) render(w int) string {
 	switch {
 	case v.loading && !v.loaded:
-		return styleDim.Render("loading…")
+		return emptyState(icons.compare, "loading…", "", w, v.list.height)
 	case v.failed:
-		return styleDim.Render("Comparison failed. Fix the error shown below and press r.")
+		return emptyState(icons.compare, "Comparison failed", "Fix the error shown below and press r.", w, v.list.height)
 	case !v.loaded:
-		return styleDim.Render("Nothing to compare.")
+		return emptyState(icons.compare, "Nothing to compare.", "", w, v.list.height)
 	}
 	lines := make([]string, 0, 8)
 	for _, h := range v.header() {
@@ -150,17 +158,22 @@ func (v *compareView) render(w int) string {
 	}
 	switch {
 	case len(v.cmp.Files) == 0:
-		lines = append(lines, styleDim.Render("No changes."))
+		lines = append(lines, emptyState(icons.clean, "No changes.", "", w, v.list.height))
 	case len(v.list.idx) == 0:
-		lines = append(lines, styleDim.Render("No match."))
+		lines = append(lines, noMatch(w, v.list.height))
 	default:
-		lines = append(lines, v.list.render(w, func(i int) (string, string) {
-			f := v.cmp.Files[i]
-			label, counts := fileLabel(f), fileCounts(f)
-			return f.Status + "  " + label + "  " + counts, statusStyled(f.Status) + "  " + label + "  " + styleDim.Render(counts)
-		}))
+		lines = append(lines, v.files(w))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// files draws the list in columns of status, path and line counts.
+func (v *compareView) files(w int) string {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
+		f := v.cmp.Files[i]
+		return joinCells(widths, v.cols, statusStyled(sanitize(f.Status)), fitPath(fileLabel(f), widths[1]), fileCounts(f))
+	})
 }
 
 // compareDetail shows the diff of the selected file between the pinned hashes.

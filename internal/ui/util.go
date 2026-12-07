@@ -23,8 +23,12 @@ func hasPrefix(s string, prefixes ...string) bool {
 func displayWidth(s string) int { return lipgloss.Width(s) }
 
 // relTime formats a time as a short relative phrase.
-func relTime(t time.Time) string {
-	d := time.Since(t)
+func relTime(t time.Time) string { return relSince(t, time.Now()) }
+
+// relSince is relTime as seen at now. Lists pass the time they were loaded, so
+// an age can't outgrow the column that was measured for it.
+func relSince(t, now time.Time) string {
+	d := now.Sub(t)
 	switch {
 	case d < 0:
 		return "in the future"

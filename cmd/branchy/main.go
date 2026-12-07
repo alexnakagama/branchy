@@ -43,6 +43,8 @@ func run() error {
 	// Cancelling the context on exit or SIGTERM stops any git child process.
 	appCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
+	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
 	_, err = tea.NewProgram(ui.NewWithContext(appCtx, root)).Run()
 	return err
 }

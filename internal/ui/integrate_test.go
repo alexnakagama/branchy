@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -176,11 +178,11 @@ func TestBannerAndHints(t *testing.T) {
 		t.Error("the merge banner must not offer skip")
 	}
 
-	if !strings.Contains(opHints(git.OpCherryPick), "S skip") {
+	if !strings.Contains(drawn(opHints(git.OpCherryPick)), "S skip") {
 		t.Error("the cherry-pick footer must offer skip")
 	}
-	if opHints(git.OpNone) != "" || !strings.Contains(opHints(git.OpRebase), "S skip") ||
-		strings.Contains(opHints(git.OpMerge), "S skip") || !strings.Contains(opHints(git.OpMerge), "C continue") {
+	if opHints(git.OpNone) != nil || !strings.Contains(drawn(opHints(git.OpRebase)), "S skip") ||
+		strings.Contains(drawn(opHints(git.OpMerge)), "S skip") || !strings.Contains(drawn(opHints(git.OpMerge)), "C continue") {
 		t.Error("footer hints do not match the operation")
 	}
 }
@@ -235,3 +237,6 @@ func TestHelpListsContinueAndSkip(t *testing.T) {
 		}
 	}
 }
+
+// drawn is the footer text of hints, without styles.
+func drawn(h []hint) string { return ansi.Strip(drawHints(h)) }

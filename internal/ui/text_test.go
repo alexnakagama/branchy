@@ -2,8 +2,11 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -62,5 +65,67 @@ func TestPrepareDetailKeepsHunkLineIndexes(t *testing.T) {
 	}
 	if !strings.Contains(lines[p.Hunks[0].Start], "@@") || strings.Contains(strings.Join(lines, ""), "\x1b[31m") {
 		t.Errorf("hunk start %d points at %q", p.Hunks[0].Start, lines[p.Hunks[0].Start])
+	}
+}
+
+func TestColumnsDropOrder(t *testing.T) {
+	cols := []col{
+		{width: 20, min: 8},
+		{width: 6, drop: 1},
+		{width: 10, drop: 2},
+		{width: 40, min: 10, drop: 3, flex: true},
+	}
+	for width, want := range map[int][]int{
+		100: {20, 6, 10, 58}, // the flex column takes the rest
+		60:  {20, 6, 10, 18}, // it only gets what the others leave
+		42:  {10, 6, 10, 10}, // the least droppable grows first
+		38:  {18, 6, 10, 0},  // dropped first, and the others grow back
+		23:  {15, 6, 0, 0},
+		10:  {10, 0, 0, 0},
+		4:   {8, 0, 0, 0}, // essential columns keep their minimum
+	} {
+		if got := columns(width, cols); !slices.Equal(got, want) {
+			t.Errorf("columns(%d) = %v, want %v", width, got, want)
+		}
+	}
+	if got := columns(30, []col{{width: 0}, {width: 5}}); !slices.Equal(got, []int{0, 5}) {
+		t.Errorf("an empty column takes no gap: %v", got)
+	}
+}
+
+func TestJoinCells(t *testing.T) {
+	cols := []col{{width: 6}, {width: 4, right: true}, {width: 3}}
+	widths := []int{6, 4, 0}
+	for _, tc := range []struct{ a, b, want string }{
+		{"ab", "1", "ab         1"},
+		{"abcdefgh", "12345", "abcde…  123…"},
+		{"分支分支", "x", "分支…      x"}, // wide glyphs never overflow
+		{styleGreen.Render("ok"), "", "ok          "},
+	} {
+		got := ansi.Strip(joinCells(widths, cols, tc.a, tc.b, "dropped"))
+		if got != tc.want || ansi.StringWidth(got) != 12 {
+			t.Errorf("joinCells(%q, %q) = %q (%d), want %q", tc.a, tc.b, got, ansi.StringWidth(got), tc.want)
+		}
+	}
+}
+
+func TestFitPath(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		w    int
+		want string
+	}{
+		{"internal/ui/app.go", 40, "internal/ui/app.go"},
+		{"internal/ui/app.go", 12, "…l/ui/app.go"},
+		{"internal/ui/app.go", 7, "…app.go"},
+		{"internal/ui/app.go", 6, "…app.…"},
+		{"app/config.yaml", 12, "…config.yaml"}, // not the root config.yaml
+		{"日本語/a.go", 7, "…/a.go"},               // a wide rune on the cut
+		{"dir/sub/", 40, "dir/sub/"},            // an untracked directory
+		{"a.go", 2, "a…"},
+	} {
+		if got := ansi.Strip(fitPath(tc.path, tc.w)); got != tc.want {
+			t.Errorf("fitPath(%q, %d) = %q, want %q", tc.path, tc.w, got, tc.want)
+		}
 	}
 }

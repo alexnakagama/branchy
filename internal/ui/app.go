@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
@@ -70,6 +71,8 @@ type App struct {
 	err   string
 	info  string
 	help  bool
+	// helpVP scrolls the `?` overlay (help.go).
+	helpVP viewport.Model
 }
 
 // New returns the root model for the repository at root.

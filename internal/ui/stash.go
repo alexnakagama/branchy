@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -14,6 +15,8 @@ import (
 type stashView struct {
 	list    listModel
 	stashes []git.Stash
+	cols    []col     // measured by set
+	loaded  time.Time // ages are relative to it
 	// offer is the branch switch that is running, kept so a failure on a
 	// dirty tree can offer "stash and switch".
 	offer *stashOffer
@@ -32,6 +35,25 @@ func (v *stashView) set(stashes []git.Stash) {
 		ids[i], labels[i] = fmt.Sprintf("%s#%d", s.Hash, i), s.Branch+" "+s.Message
 	}
 	v.list.set(ids, labels)
+	v.loaded = time.Now()
+	n := len(stashes)
+	v.cols = []col{
+		{width: 1},
+		{width: widest(n, stashNum)},
+		{width: widest(n, func(i int) string { return stashText(stashes[i]) }), min: 20, flex: true},
+		{width: widest(n, func(i int) string { return relSince(stashes[i].Date, v.loaded) }), right: true, drop: 1},
+	}
+}
+
+// stashNum is the position at load time, for orientation only; every action
+// addresses the stash by hash.
+func stashNum(i int) string { return fmt.Sprintf("{%d}", i) }
+
+func stashText(s git.Stash) string {
+	if s.Branch == "" {
+		return sanitize(s.Message)
+	}
+	return styleGreen.Render(sanitize(s.Branch)) + ": " + sanitize(s.Message)
 }
 
 func (v *stashView) selected() (git.Stash, bool) {
@@ -43,22 +65,16 @@ func (v *stashView) selected() (git.Stash, bool) {
 
 func (v *stashView) render(w int) string {
 	if len(v.stashes) == 0 {
-		return styleDim.Render("No stashes.")
+		return emptyState(icons.stash, "No stashes.", "s stashes your changes", w, v.list.height)
 	}
 	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
+		return noMatch(w, v.list.height)
 	}
-	return v.list.render(w, func(i int) (string, string) {
+	widths := columns(w, v.cols)
+	return v.list.render(w, func(i int) string {
 		s := v.stashes[i]
-		// The number is the position at load time, for orientation only; every
-		// action addresses the stash by hash.
-		num := fmt.Sprintf("{%d} ", i)
-		msg := sanitize(s.Message)
-		if s.Branch == "" {
-			return num + msg, styleDim.Render(num) + msg
-		}
-		br := sanitize(s.Branch)
-		return num + br + ": " + msg, styleDim.Render(num) + styleGreen.Render(br) + ": " + msg
+		return joinCells(widths, v.cols, styleDim.Render(icons.stash), styleDim.Render(stashNum(i)),
+			stashText(s), styleDim.Render(relSince(s.Date, v.loaded)))
 	})
 }
 

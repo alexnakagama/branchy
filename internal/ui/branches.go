@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +17,9 @@ import (
 type branchesView struct {
 	list     listModel
 	branches []git.Branch
+	rows     []branchRow // what the list shows (branch_rows.go)
+	cols     []col       // measured by set
+	loaded   time.Time   // ages are relative to it
 	head     string
 	detached bool
 	// base and merged drive the `merged` tag (see isMerged); twin is the
@@ -38,17 +42,25 @@ func (v *branchesView) set(m branchesMsg) {
 			v.twin = b.Short
 		}
 	}
-	ids := make([]string, len(m.branches))
-	labels := make([]string, len(m.branches))
-	for i, b := range m.branches {
+	v.rows = groupRows(m.branches)
+	ids := make([]string, len(v.rows))
+	labels := make([]string, len(v.rows))
+	for i, r := range v.rows {
+		if r.heading != "" {
+			ids[i] = headingMark + r.heading
+			continue
+		}
+		b := m.branches[r.branch]
 		ids[i], labels[i] = b.Ref, b.Name
 	}
+	v.list.skip = func(i int) bool { return strings.HasPrefix(v.list.ids[i], headingMark) }
 	v.list.set(ids, labels)
+	v.measure()
 }
 
 func (v *branchesView) selected() (git.Branch, bool) {
-	if i := v.list.selected(); i >= 0 && i < len(v.branches) {
-		return v.branches[i], true
+	if i := v.list.selected(); i >= 0 && i < len(v.rows) {
+		return v.branches[v.rows[i].branch], true
 	}
 	return git.Branch{}, false
 }
@@ -74,58 +86,13 @@ func baseName(base string) string {
 	return strings.TrimPrefix(base, "refs/remotes/")
 }
 
-func (v *branchesView) render(w int) string {
-	if len(v.branches) == 0 {
-		return styleDim.Render("No branches yet. Commit something first.")
-	}
-	if len(v.list.idx) == 0 {
-		return styleDim.Render("No match.")
-	}
-	return v.list.render(w, func(i int) (string, string) {
-		b := v.branches[i]
-		mark := "  "
-		if b.Current {
-			mark = "* "
-		}
-		name := sanitize(b.Name)
-		track := plainTrack(b)
-		merged := v.isMerged(b)
-		if merged {
-			track += " merged"
-		}
-		if b.Elsewhere() {
-			track += " wt"
-		}
-		plain := mark + name + track
-		var styled string
-		switch {
-		case b.Current:
-			styled = styleGreen.Render(mark+name) + trackText(b.Ahead, b.Behind)
-		case b.IsRemote():
-			styled = styleDim.Render(mark + name)
-		default:
-			styled = mark + name + trackText(b.Ahead, b.Behind)
-		}
-		if b.Gone {
-			styled += styleRed.Render(" gone")
-		}
-		if merged {
-			styled += styleDim.Render(" merged")
-		}
-		if b.Elsewhere() {
-			styled += styleDim.Render(" wt")
-		}
-		return plain, styled
-	})
-}
-
 func plainTrack(b git.Branch) string {
 	var s string
 	if b.Ahead > 0 {
-		s += fmt.Sprintf(" ↑%d", b.Ahead)
+		s += fmt.Sprintf(" %s%d", icons.ahead, b.Ahead)
 	}
 	if b.Behind > 0 {
-		s += fmt.Sprintf(" ↓%d", b.Behind)
+		s += fmt.Sprintf(" %s%d", icons.behind, b.Behind)
 	}
 	if b.Gone {
 		s += " gone"

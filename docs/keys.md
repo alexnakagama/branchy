@@ -2,12 +2,14 @@
 
 Bindings are defined in `internal/ui/keys.go`. Update this file when they change.
 
+> **Seeing empty boxes or `?` instead of icons?** branchy draws [Nerd Font](https://www.nerdfonts.com) icons by default. Without such a font, start it with `BRANCHY_ICONS=unicode branchy`.
+
 ## Global
 | Key | Action |
 |---|---|
 | `1` `2` `3` `4` `5` `6` | Branches / Status / Log / Stash / Reflog / Worktrees view |
 | `tab` | Move focus between list and detail pane |
-| `?` | Toggle help |
+| `?` | Help. `j`/`k`, `ctrl+d`/`ctrl+u` and `g`/`G` scroll it; any other key closes it |
 | `r` | Refresh |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. |
 | `F` | Force push with `--force-with-lease` (confirm) |
@@ -17,7 +19,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `q`, `ctrl+c` | Quit |
 
 ## Navigation (all lists)
-`j`/`k` or arrows move, `g`/`G` jump to top/bottom, `ctrl+d`/`ctrl+u` page, `/` filter, `esc` clears the filter or closes a modal.
+`j`/`k` or arrows move, `g`/`G` jump to top/bottom, `ctrl+d`/`ctrl+u` page, `/` filter, `esc` clears the filter or closes a modal. The "Local" and "Remote" headings of the Branches list are skipped, and hidden while filtering.
 
 ## Branches
 | Key | Action |

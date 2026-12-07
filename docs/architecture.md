@@ -1,6 +1,6 @@
 # Architecture
 
-> M0–M17 are implemented. The MVP scope in the roadmap is covered.
+> M0–M19 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
@@ -29,7 +29,7 @@
     - `detail.go`: the right-hand viewport, `syncDetail`/`dropDetail` and `onDetail`.
     - `ops.go`: `mutate`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
     - `modal.go`: confirm, prompt, editor and checklist dialogs.
-    - `render.go`: `View`, layout, header, status and hint lines.
+    - `render.go`: `View`, layout, panes (titles on the top border) and empty states. `header.go`: tabs and repository summary. `footer.go`: the one bottom line and its key hints. `help.go`: the scrolling `?` overlay.
   - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
@@ -41,16 +41,19 @@
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.
   - `worktrees.go`: the Worktrees view, its `d`/`c` actions and the `w` prompt of the Branches view.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
-  - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list.
+  - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
   - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
   - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
+
+## Screen layout
+Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
 
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
           -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / rebaseScanMsg / rebaseMessageMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog + worktrees)
-          -> on error: first lines of stderr shown in the status bar
+          -> on error: first lines of stderr shown in the footer
 ```
 - Refresh results carry a sequence number; results from an older refresh are dropped. Detail results carry a request key and are dropped if the selection moved on.
 - One mutating op at a time: while `busy` is set, further mutating keys are refused (not queued). Fetch/pull/push show a spinner and the UI stays responsive.
@@ -60,7 +63,7 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 ## Views
 | Key | View | Left pane | Right pane |
 |---|---|---|---|
-| 1 | Branches (home) | local then remote branches, ahead/behind, last commit | commits in `HEAD..branch`, else recent log |
+| 1 | Branches (home) | local and remote branches under headings, ahead/behind, last commit | commits in `HEAD..branch`, else recent log |
 | 2 | Status | staged / unstaged / untracked files | diff of selected file |
 | 3 | Log | commits on HEAD | `git show --stat` + patch |
 | 4 | Stash | stashes, newest first | diff of the stash + its untracked files |
