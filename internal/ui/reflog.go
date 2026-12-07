@@ -29,12 +29,12 @@ func (a *App) recordDeleted(cands []git.Candidate) {
 	now := time.Now()
 	// Later candidates were deleted later, so they go first.
 	for _, c := range cands {
-		a.deleted = append([]deletedBranch{{Name: c.Name, Hash: c.Hash, When: now}}, a.deleted...)
+		a.rl.deleted = append([]deletedBranch{{Name: c.Name, Hash: c.Hash, When: now}}, a.rl.deleted...)
 	}
-	if len(a.deleted) > maxDeleted {
-		a.deleted = a.deleted[:maxDeleted]
+	if len(a.rl.deleted) > maxDeleted {
+		a.rl.deleted = a.rl.deleted[:maxDeleted]
 	}
-	a.rl.set(a.rl.entries, a.deleted)
+	a.rl.set(a.rl.entries)
 }
 
 // reflogRow is one row of the view: a branch deleted this session, or a
@@ -54,13 +54,16 @@ func (r reflogRow) hash() string {
 type reflogView struct {
 	list    listModel
 	entries []git.ReflogEntry
+	// deleted are the branches deleted in this session, newest first. They
+	// live in memory only: branchy writes nothing to .git.
 	deleted []deletedBranch
 	rows    []reflogRow
 	patch   bool // show the full patch instead of only the stat
 }
 
-func (v *reflogView) set(entries []git.ReflogEntry, deleted []deletedBranch) {
-	v.entries, v.deleted = entries, deleted
+func (v *reflogView) set(entries []git.ReflogEntry) {
+	v.entries = entries
+	deleted := v.deleted
 	v.rows = v.rows[:0]
 	var ids, labels []string
 	for i := range deleted {

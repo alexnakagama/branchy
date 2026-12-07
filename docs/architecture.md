@@ -10,24 +10,33 @@
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch) and `ResetKeep` (`reset --keep`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation).
   - `compare.go`: `Compare` (hashes pinned once, `merge-base`, `rev-list --left-right --count`, `diff --name-status -z` and `--numstat -z` joined by path; at most 5000 files) and `CompareDiff` (one file between the pinned hashes). Parsers: `parseNameStatus`, `parseNumstat`, `joinChanges`.
-  - `worktree.go`: `ListWorktrees` (`worktree list --porcelain`, parser `parseWorktrees`), `AddWorktree`, `RemoveWorktree` (never forced) and `PruneWorktrees`; `ResolveWorktreePath` is shared with the UI prompt.
+  - `worktree.go`: `ListWorktrees` (`worktree list --porcelain`, parser `parseWorktrees`), `AddWorktree` and `PruneWorktrees`; `ResolveWorktreePath` is shared with the UI prompt. `worktree_remove.go`: `RemoveWorktree` (never forced) and the checks it runs on the target first (parser `parseIndexFlags`).
   - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`.
-  - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream).
+  - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream), and `Merge`/`Rebase` against it plus the `preflight` they share with cherry-pick.
+  - `operation.go`: `Continue`, `Skip` and `Abort` of the merge, rebase or cherry-pick in progress.
   - `cherrypick.go`: `CherryCandidates` (`log --cherry-pick --right-only --no-merges --reverse`, capped at 200, returns the HEAD hash it scanned against) and `CherryPick` (full-hash check, `ErrPreviewStale` guard, shared `preflight`, `cherry-pick --end-of-options <hashes>`).
-  - `cleanup.go`: `DefaultBase`, `MergedInto`, `CleanupCandidates` (merged, squash/rebase-merged via `git cherry` and `patch-id`, gone) and `DeleteBranches` (re-checks each hash).
+  - `base.go`: `DefaultBase` and `MergedInto` (parsers `parseRefList`, `parseRefHashes`).
+  - `cleanup.go`: `CleanupCandidates` (merged, squash/rebase-merged, gone) and `DeleteBranches` (re-checks each hash). `squash.go`: the squash/rebase-merge check via `git cherry` and `patch-id` (parsers `parseCherry`, `parsePatchIDs`).
   - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
-  - `actions.go`: mutations (switch/create/rename/delete branch (delete returns the hash it removed), merge and rebase against a preview, the `preflight` they share with cherry-pick, continue/skip, abort, stage/unstage/discard, commit/amend, fetch, pull `--ff-only`, push). Every user-supplied branch name goes through `ValidateBranchName`.
+  - `branch_actions.go`: switch/create/rename/delete branch (delete returns the hash it removed). Every user-supplied branch name goes through `ValidateBranchName`.
+  - `stage.go`: stage/unstage/discard and commit/amend. `remote.go`: fetch, pull `--ff-only`, push.
 - `internal/ui`: Bubble Tea models.
-  - `app.go`: root model; active view, layout, status bar, modals, the busy lock and refresh; routes messages.
-  - `hunks.go`: hunk mode of the Status diff pane (selection, gutter, keys, refusals).
+  - `app.go`: the `App` root model, `New`, and `update`, which only routes each message to an `on…` handler. Shared machinery around it, one concern per file:
+    - `keys.go`: key bindings and `handleKey` (global keys, then the active view's).
+    - `load.go`: `refresh` and the `on…` handlers for its results.
+    - `detail.go`: the right-hand viewport, `syncDetail`/`dropDetail` and `onDetail`.
+    - `ops.go`: `mutate`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
+    - `modal.go`: confirm, prompt, editor and checklist dialogs.
+    - `render.go`: `View`, layout, header, status and hint lines.
+  - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
-  - `reflog.go`: the Reflog view, the session's deleted-branch list (`App.deleted`) and the `n`/`R` actions.
+  - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.
   - `worktrees.go`: the Worktrees view, its `d`/`c` actions and the `w` prompt of the Branches view.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
-  - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `list.go` is the shared filterable list, `detail.go` the right-hand viewport.
+  - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list.
   - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
   - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
 
@@ -74,7 +83,7 @@ See [ADR 0011](decisions/0011-worktrees.md). `Branch.Worktree` (from the branch 
 See [ADR 0010](decisions/0010-branch-compare.md). `v` opens `viewCompare` and `loadCompare` runs `git.Compare` in a Cmd. Its `compareMsg` carries `seq`, base and target and is dropped if any of them no longer match `App.cv`, or if the view was left (`leaveCompare` bumps `seq`). `refresh()` reloads the comparison only while the view is open and keeps the old result on screen until the new one arrives; `t` and a fresh `v` clear it first. The detail pane runs `CompareDiff` with the pinned hashes of the loaded `Comparison`, so a moving ref can't make the list and a diff disagree.
 
 ## Reflog (M12)
-See [ADR 0009](decisions/0009-reflog-recovery.md). Every refresh also reads HEAD's reflog (`reflogMsg`). `App.deleted` (newest first, at most 50) is filled from `opDoneMsg.deleted`: `DeleteBranch` and `DeleteBranches` return the full hash of what they really deleted (the latter even when it fails partway), and the `d`/`D` and `c` flows run through `a.mutateDeleting`. The list lives in memory only; nothing is written to `.git`. The view puts those rows above the reflog entries. `n` opens a prompt (prefilled with the old name for a deleted row) and runs `CreateBranchAt`. `R` refuses on loaded state (busy, deleted row, operation in progress, detached, unborn, already there), then opens a destructive confirm that captures the branch and the newest reflog hash as HEAD; `ResetKeep` refuses if HEAD is no longer that commit or another branch is checked out.
+See [ADR 0009](decisions/0009-reflog-recovery.md). Every refresh also reads HEAD's reflog (`reflogMsg`). `a.rl.deleted` (newest first, at most 50) is filled from `opDoneMsg.deleted`: `DeleteBranch` and `DeleteBranches` return the full hash of what they really deleted (the latter even when it fails partway), and the `d`/`D` and `c` flows run through `a.mutateDeleting`. The list lives in memory only; nothing is written to `.git`. The view puts those rows above the reflog entries. `n` opens a prompt (prefilled with the old name for a deleted row) and runs `CreateBranchAt`. `R` refuses on loaded state (busy, deleted row, operation in progress, detached, unborn, already there), then opens a destructive confirm that captures the branch and the newest reflog hash as HEAD; `ResetKeep` refuses if HEAD is no longer that commit or another branch is checked out.
 
 ## Cherry-pick (M11)
 See [ADR 0008](decisions/0008-cherry-pick.md). `K` runs `pickRefusal` on the loaded state (the current branch, then the `integrateRefusal` rules), sets `busy = "scanning commits"`, and a Cmd re-reads `Status` and `InProgress`, repeats the refusal on fresh state and runs `CherryCandidates`. `pickMsg` opens a `components.Checklist` of the commits (all unticked), or says "nothing to pick from X". Accepting it opens a non-destructive confirm that runs one `a.mutate` calling `CherryPick` with the ticked hashes (oldest first) and the HEAD hash from the scan; the git layer refuses if HEAD moved. `C`/`S`/`X` handle a cherry-pick like a rebase.
@@ -83,7 +92,7 @@ See [ADR 0008](decisions/0008-cherry-pick.md). `K` runs `pickRefusal` on the loa
 See [ADR 0007](decisions/0007-branch-cleanup.md). Every refresh also reads `DefaultBase` and `MergedInto` (one `for-each-ref --merged` call) for the `merged` tag; if that fails the list still shows. `c` sets `busy = "scanning branches"` and a Cmd re-reads the branches and runs `CleanupCandidates`; `cleanupMsg` opens a `components.Checklist` (no candidates: "nothing to clean up"). Accepting it opens a destructive confirm that runs one `a.mutate` calling `DeleteBranches` with the ticked candidates. The modal carries the checklist and an `acceptSel` callback instead of `accept`.
 
 ## Hunk staging (M8)
-See [ADR 0005](decisions/0005-hunk-staging.md). A detail loader returns `detailResult{text, diff, patch}`; the Status loader parses the diff into a `git.Patch` inside the Cmd, and `detailMsg` carries it with the pre-split, already sanitized and colored lines. `App.patch` is only set while it matches what the right pane shows (nil while loading and after any mutation). Hunk keys act on `a.patch.One(hunkSel)`; Update only moves the gutter (`detail.paint`). Everything mutating goes through `a.mutate`, and `git apply` is atomic, so a stale diff is refused, never half-applied.
+See [ADR 0005](decisions/0005-hunk-staging.md). A detail loader returns `detailResult{text, diff, patch}`; the Status loader parses the diff into a `git.Patch` inside the Cmd, and `detailMsg` carries it with the pre-split, already sanitized and colored lines. `a.st.hunk.patch` is only set while it matches what the right pane shows (nil while loading and after any mutation). Hunk keys act on the selected hunk (`a.st.hunk.sel`); Update only moves the gutter (`detail.paint`). Everything mutating goes through `a.mutate`, and `git apply` is atomic, so a stale diff is refused, never half-applied.
 
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

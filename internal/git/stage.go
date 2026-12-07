@@ -1,0 +1,81 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"strings"
+)
+
+// Stage adds a file (including deletions) to the index.
+func (r Runner) Stage(ctx context.Context, f FileChange) error {
+	_, err := r.Run(ctx, nil, "add", "--all", "--", f.Path)
+	return err
+}
+
+// StageAll stages everything in the work tree.
+func (r Runner) StageAll(ctx context.Context) error {
+	_, err := r.Run(ctx, nil, "add", "--all")
+	return err
+}
+
+// Unstage removes a file's changes from the index, keeping the work tree.
+func (r Runner) Unstage(ctx context.Context, f FileChange) error {
+	paths := []string{f.Path}
+	if f.OrigPath != "" {
+		paths = append(paths, f.OrigPath)
+	}
+	has, err := r.HasCommits(ctx)
+	if err != nil {
+		return err
+	}
+	if !has {
+		_, err = r.Run(ctx, nil, append([]string{"rm", "--cached", "--quiet", "-r", "--"}, paths...)...)
+		return err
+	}
+	_, err = r.Run(ctx, nil, append([]string{"restore", "--staged", "--"}, paths...)...)
+	return err
+}
+
+// Discard throws away all local changes to a file: untracked files are
+// deleted, tracked files are restored to HEAD. The caller must confirm first.
+func (r Runner) Discard(ctx context.Context, f FileChange) error {
+	if f.Conflict {
+		return errors.New("resolve the conflict before discarding")
+	}
+	if f.Untracked() {
+		_, err := r.Run(ctx, nil, "clean", "--force", "--quiet", "--", f.Path)
+		return err
+	}
+	has, err := r.HasCommits(ctx)
+	if err != nil {
+		return err
+	}
+	// A path that was added, copied or renamed to has nothing in HEAD to
+	// restore from: remove it from the index and the work tree instead.
+	inHEAD := has && !strings.ContainsRune("ACR", rune(f.X)) && f.Y != 'A'
+	if !inHEAD {
+		if _, err := r.Run(ctx, nil, "rm", "--force", "--quiet", "--", f.Path); err != nil {
+			return err
+		}
+		if f.OrigPath == "" || !has {
+			return nil
+		}
+		_, err = r.Run(ctx, nil, "restore", "--source=HEAD", "--staged", "--worktree", "--", f.OrigPath)
+		return err
+	}
+	_, err = r.Run(ctx, nil, "restore", "--source=HEAD", "--staged", "--worktree", "--", f.Path)
+	return err
+}
+
+// Commit creates a commit from the index. The message is passed on stdin.
+func (r Runner) Commit(ctx context.Context, message string, amend bool) error {
+	if strings.TrimSpace(message) == "" {
+		return errors.New("commit message is empty")
+	}
+	args := []string{"commit", "--quiet", "--cleanup=whitespace", "--file", "-"}
+	if amend {
+		args = append(args, "--amend")
+	}
+	_, err := r.Run(ctx, []byte(message), args...)
+	return err
+}

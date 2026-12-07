@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -151,4 +152,102 @@ func parseCount(s string) (int, error) {
 		return 0, fmt.Errorf("parse rev-list count: malformed output %q", s)
 	}
 	return n, nil
+}
+
+// ErrPreviewStale is returned by Merge and Rebase when HEAD or the target
+// branch no longer points where the preview said.
+var ErrPreviewStale = errors.New("changed since the preview; refresh")
+
+// ErrTrackedChanges is returned by Merge and Rebase when tracked files have
+// staged or unstaged changes (ADR 0006 rule 2).
+var ErrTrackedChanges = errors.New("commit or stash your changes first; untracked files are fine")
+
+// Merge merges a local or remote-tracking branch into HEAD without opening
+// an editor. want is the preview the user confirmed; the merge is refused if
+// HEAD or the branch moved since. On conflicts git leaves the merge in
+// progress and returns an error.
+func (r Runner) Merge(ctx context.Context, b Branch, want Integration) error {
+	rev, err := r.prepareIntegration(ctx, b, want)
+	if err != nil {
+		return err
+	}
+	_, err = r.Run(ctx, nil, "merge", "--no-edit", "--no-autostash", "--end-of-options", rev)
+	return err
+}
+
+// Rebase rebases HEAD onto a local or remote-tracking branch. want is the
+// preview the user confirmed; the rebase is refused if HEAD or the branch
+// moved since. On conflicts git leaves the rebase in progress and returns an
+// error.
+func (r Runner) Rebase(ctx context.Context, b Branch, want Integration) error {
+	rev, err := r.prepareIntegration(ctx, b, want)
+	if err != nil {
+		return err
+	}
+	_, err = r.Run(ctx, nil, "rebase", "--no-autostash", "--end-of-options", rev)
+	return err
+}
+
+// prepareIntegration runs the checks shared by Merge and Rebase and returns
+// the revision to pass to git: the branch's display name when it names
+// exactly b.Ref (so a merge commit reads "Merge branch 'feature'"), else the
+// full ref.
+func (r Runner) prepareIntegration(ctx context.Context, b Branch, want Integration) (string, error) {
+	if err := checkIntegrationRef(b.Ref); err != nil {
+		return "", err
+	}
+	if !hashRe.MatchString(want.Head) || !hashRe.MatchString(want.Target) {
+		return "", errors.New("no valid preview to check against")
+	}
+	rev := b.Ref
+	if b.Name != "" && !strings.HasPrefix(b.Name, "-") {
+		res, err := r.RunAllow(ctx, nil, []int{1}, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", b.Name)
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(res.Stdout) == b.Ref {
+			rev = b.Name
+		}
+	}
+	head, target, err := r.resolveIntegration(ctx, b.Ref)
+	if err != nil {
+		return "", err
+	}
+	if head != want.Head || target != want.Target {
+		name := b.Name
+		if name == "" {
+			name = b.Ref
+		}
+		return "", fmt.Errorf("HEAD or %s %w", name, ErrPreviewStale)
+	}
+	if err := r.preflight(ctx); err != nil {
+		return "", err
+	}
+	return rev, nil
+}
+
+// preflight refuses when HEAD can't take a merge, rebase or cherry-pick: an
+// operation in progress, a detached or unborn HEAD, or tracked changes. Same
+// rules and order as the UI preflight (ADR 0006 rule 2).
+func (r Runner) preflight(ctx context.Context) error {
+	op, err := r.InProgress(ctx)
+	if err != nil {
+		return err
+	}
+	if op != OpNone {
+		return fmt.Errorf("a %s is already in progress", op)
+	}
+	st, err := r.Status(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case st.Detached:
+		return errors.New("HEAD is detached: switch to a branch first")
+	case st.Initial:
+		return errors.New("needs at least one commit")
+	case st.HasTrackedChanges():
+		return ErrTrackedChanges
+	}
+	return nil
 }

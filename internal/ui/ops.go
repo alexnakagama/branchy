@@ -1,0 +1,110 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/alexnakagama/branchy/internal/git"
+)
+
+// mutate runs a mutating git operation off the UI goroutine. Only one runs at
+// a time; a second request is refused rather than queued.
+func (a *App) mutate(name string, timeout time.Duration, fn func(context.Context) error) tea.Cmd {
+	return a.mutateDeleting(name, timeout, func(ctx context.Context) ([]git.Candidate, error) { return nil, fn(ctx) })
+}
+
+// mutateDeleting is mutate for an operation that deletes branches: fn returns
+// the ones it deleted, which are recorded for the Reflog view.
+func (a *App) mutateDeleting(name string, timeout time.Duration, fn func(context.Context) ([]git.Candidate, error)) tea.Cmd {
+	if a.busy != "" {
+		a.err = "busy: " + a.busy + " is still running"
+		return nil
+	}
+	a.busy, a.err, a.info = name, "", ""
+	ctx := a.ctx
+	run := func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = opDoneMsg{name: name, err: fmt.Errorf("internal error: %v", r)}
+			}
+		}()
+		c, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		deleted, err := fn(c)
+		return opDoneMsg{name: name, err: err, deleted: deleted}
+	}
+	return tea.Batch(a.spin.Tick, run)
+}
+
+// guardBusy reports (and shows) whether an operation is already running.
+func (a *App) guardBusy() bool {
+	if a.busy != "" {
+		a.err = "busy: " + a.busy + " is still running"
+		return true
+	}
+	return false
+}
+
+func (a *App) abortOp() tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	op := a.op
+	if op == git.OpNone {
+		a.info = "nothing to abort"
+		return nil
+	}
+	return a.confirm(fmt.Sprintf("Abort the %s in progress? Work done so far in it is discarded.", op), true,
+		func() tea.Cmd {
+			return a.mutate("abort "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Abort(ctx, op) })
+		})
+}
+
+// errLine condenses an error into one safe, printable line.
+func errLine(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out: " + sanitize(err.Error())
+	}
+	var parts []string
+	// git's progress output ("Rebasing (1/1)\r") rewrites a line with \r.
+	for _, l := range strings.FieldsFunc(err.Error(), func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if l = strings.TrimSpace(l); l != "" {
+			parts = append(parts, l)
+		}
+		if len(parts) == 3 {
+			break
+		}
+	}
+	return sanitize(strings.Join(parts, " "))
+}
+
+// onOpDone ends a mutating operation and refreshes: state may have changed
+// even on failure (conflicts).
+func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
+	a.busy = ""
+	a.dropDetail()
+	a.recordDeleted(msg.deleted)
+	offer := a.sh.offer
+	a.sh.offer = nil
+	a.sh.pendingOffer = nil
+	if msg.err != nil {
+		a.err = errLine(msg.err)
+		if offer != nil && !errors.Is(msg.err, context.Canceled) && !errors.Is(msg.err, context.DeadlineExceeded) {
+			a.sh.pendingOffer = offer // decided on the status loaded after the failure
+		}
+	} else {
+		a.info = msg.name + ": done"
+	}
+	return a.refresh()
+}

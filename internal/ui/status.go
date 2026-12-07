@@ -31,6 +31,7 @@ type statusView struct {
 	list    listModel
 	entries []entry
 	initial bool
+	hunk    hunkState // hunk mode of the diff pane (hunks.go)
 }
 
 func (v *statusView) set(st git.Status) {
@@ -235,4 +236,14 @@ func (a *App) startAmend() tea.Cmd {
 		}
 		return amendMsg{message: msg, err: err}
 	})
+}
+
+// onAmend opens the editor on the message of the commit being amended.
+func (a *App) onAmend(msg amendMsg) tea.Cmd {
+	a.busy = ""
+	if msg.err != nil {
+		a.err = errLine(msg.err)
+		return nil
+	}
+	return a.openEditor("Amend commit", msg.message, true)
 }

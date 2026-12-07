@@ -1,6 +1,11 @@
 package ui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"context"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+)
 
 // Key bindings. Update docs/keys.md when these change.
 var (
@@ -129,3 +134,93 @@ var (
 	kStash = key.NewBinding(key.WithKeys("s"))
 	kPop   = key.NewBinding(key.WithKeys("o"))
 )
+
+func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "ctrl+c" {
+		return a.quit()
+	}
+	if a.modal != nil {
+		return a.modalUpdate(msg)
+	}
+	if a.help {
+		a.help = false
+		return nil
+	}
+	if l := a.list(); l.filtering {
+		l.handleKey(msg)
+		return a.syncDetail(false)
+	}
+
+	switch {
+	case key.Matches(msg, kQuit):
+		return a.quit()
+	case key.Matches(msg, kView1):
+		return a.setView(viewBranches)
+	case key.Matches(msg, kView2):
+		return a.setView(viewStatus)
+	case key.Matches(msg, kView3):
+		return a.setView(viewLog)
+	case key.Matches(msg, kView4):
+		return a.setView(viewStash)
+	case key.Matches(msg, kView5):
+		return a.setView(viewReflog)
+	case key.Matches(msg, kView6):
+		return a.setView(viewWorktrees)
+	case key.Matches(msg, kTab):
+		if a.detailFocus {
+			a.detailFocus = false
+		} else {
+			a.enterDetail()
+		}
+		return nil
+	case key.Matches(msg, kHelp):
+		a.help = true
+		return nil
+	case key.Matches(msg, kRefresh):
+		a.err, a.info = "", ""
+		return a.refresh()
+	case key.Matches(msg, kFetch):
+		return a.mutate("fetch", remoteTimeout, a.git.Fetch)
+	case key.Matches(msg, kPull):
+		return a.mutate("pull", remoteTimeout, a.git.Pull)
+	case key.Matches(msg, kPush):
+		return a.mutate("push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, false) })
+	case key.Matches(msg, kForce):
+		return a.confirm("Force push the current branch to its remote?\n(--force-with-lease: refuses if the remote has commits you haven't fetched.)", true,
+			func() tea.Cmd {
+				return a.mutate("force push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, true) })
+			})
+	case key.Matches(msg, kAbort):
+		return a.abortOp()
+	case key.Matches(msg, kContinue):
+		return a.continueOp()
+	case key.Matches(msg, kSkip):
+		return a.skipOp()
+	}
+
+	if a.detailFocus {
+		if a.view == viewStatus {
+			if cmd, ok := a.hunkKey(msg); ok {
+				return cmd
+			}
+		}
+		a.dt.handleKey(msg)
+		return nil
+	}
+	switch a.view {
+	case viewBranches:
+		return a.branchesKey(msg)
+	case viewStatus:
+		return a.statusKey(msg)
+	case viewStash:
+		return a.stashKey(msg)
+	case viewReflog:
+		return a.reflogKey(msg)
+	case viewWorktrees:
+		return a.worktreesKey(msg)
+	case viewCompare:
+		return a.compareKey(msg)
+	default:
+		return a.logKey(msg)
+	}
+}

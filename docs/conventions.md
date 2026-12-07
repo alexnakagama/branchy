@@ -14,7 +14,7 @@
 - `FileDiff` pins `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` so user config can't change the patch format. Don't add flags that change hunk shape.
 - A hunk ends where its `@@` counts say, never at a line that merely looks like a header.
 - Hunk actions apply only to plain modifications (`Patch.Plain`); refuse everything else with `Patch.Reason` before running git.
-- The UI keeps the patch only while it is the diff on screen (`App.patch` is nil while loading and after a mutation).
+- The UI keeps the patch only while it is the diff on screen (`statusView.hunk.patch` is nil while loading and after a mutation).
 
 ## Stash
 - Never pass `stash@{N}` from the UI. Carry the stash's commit hash and let `internal/git` resolve it to the current index right before the command; refuse if it is gone.
@@ -64,6 +64,12 @@
 
 ## Errors
 - Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the status bar (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
+
+## Code layout
+- Keep files small and about one thing: aim for under ~300 lines (tests may run longer). When a file grows past that, split it by concern within the same package, named after the concern (`worktree_remove.go`, `branch_actions.go`), with tests split to match (`worktree_remove_test.go`).
+- Don't add sub-packages just to group files: a Go folder is a package boundary. `internal/ui/components` exists because it doesn't depend on the app.
+- State belongs to the view that uses it (`statusView.hunk`, `reflogView.deleted`, `stashView.offer`), not to `App`. `App` keeps only what is shared: context, size, active view, detail pane, repo status, modal, busy lock, messages.
+- `App.update` only routes: each message type gets an `on…` handler next to the code it concerns.
 
 ## UI
 - Key bindings live in `internal/ui/keys.go` as `key.Binding`s with help text, so `?` help stays accurate.

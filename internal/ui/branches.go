@@ -5,26 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
-
-// detailResult is what a loader fetched for the right pane.
-type detailResult struct {
-	text string
-	// diff says the text is a unified diff that should be colored.
-	diff bool
-	// patch is set for a diff whose hunks can be acted on (Status view); the
-	// loader parses it so Update never does.
-	patch *git.Patch
-}
-
-// detailLoader fetches the content for the right pane.
-type detailLoader func(ctx context.Context) (detailResult, error)
 
 // branchesView is the home view state.
 type branchesView struct {
@@ -242,132 +228,4 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startWorktree(b)
 	}
 	return a.navigate(msg)
-}
-
-func (a *App) headName() string {
-	if a.br.detached || a.br.head == "" {
-		return "HEAD"
-	}
-	return sanitize(a.br.head)
-}
-
-// switchTo checks out a branch; a remote branch with a local twin switches to
-// the twin, otherwise it creates a tracking branch.
-func (a *App) switchTo(b git.Branch) tea.Cmd {
-	if a.guardBusy() {
-		return nil
-	}
-	if b.Current {
-		a.info = "already on " + sanitize(b.Name)
-		return nil
-	}
-	if !b.IsRemote() {
-		if a.refuseElsewhere(b) {
-			return nil
-		}
-		return a.switchMutate("switch to "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.Switch(ctx, b.Name) })
-	}
-	if l, ok := a.br.localTwin(b); ok {
-		if l.Current {
-			a.info = "already on " + sanitize(l.Name)
-			return nil
-		}
-		if a.refuseElsewhere(l) {
-			return nil
-		}
-		name := l.Name
-		return a.switchMutate("switch to "+sanitize(name), sanitize(name), func(ctx context.Context) error { return a.git.Switch(ctx, name) })
-	}
-	return a.switchMutate("track "+sanitize(b.Name), sanitize(b.Name), func(ctx context.Context) error { return a.git.SwitchTrack(ctx, b) })
-}
-
-// localTwin returns the local branch named like the remote branch b.
-func (v *branchesView) localTwin(b git.Branch) (git.Branch, bool) {
-	for _, l := range v.branches {
-		if !l.IsRemote() && l.Name == b.Short {
-			return l, true
-		}
-	}
-	return git.Branch{}, false
-}
-
-// refuseElsewhere refuses (and says why) an action git can't do on a branch
-// that another worktree has checked out. It uses the loaded state; git checks
-// again when it runs.
-func (a *App) refuseElsewhere(b git.Branch) bool {
-	if !b.Elsewhere() {
-		return false
-	}
-	a.err = sanitize(b.Name + " is checked out in " + b.Worktree)
-	return true
-}
-
-// switchMutate runs a branch switch and remembers it, so a failure on a dirty
-// tree can offer to stash and retry (see opDoneMsg).
-func (a *App) switchMutate(label, target string, fn func(context.Context) error) tea.Cmd {
-	cmd := a.mutate(label, localTimeout, fn)
-	if cmd != nil {
-		a.offer = &stashOffer{target: target, retry: fn}
-	}
-	return cmd
-}
-
-func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {
-	switch {
-	case b.IsRemote():
-		a.err = "only local branches can be deleted"
-		return nil
-	case b.Current:
-		a.err = "can't delete the checked-out branch"
-		return nil
-	case a.refuseElsewhere(b):
-		return nil
-	}
-	text := fmt.Sprintf("Delete branch %s?", sanitize(b.Name))
-	if force {
-		text = fmt.Sprintf("Force delete branch %s?\nCommits only reachable from it will be lost.", sanitize(b.Name))
-	}
-	return a.confirm(text, true, func() tea.Cmd {
-		return a.mutateDeleting("delete "+sanitize(b.Name), localTimeout, func(ctx context.Context) ([]git.Candidate, error) {
-			hash, err := a.git.DeleteBranch(ctx, b.Name, force)
-			if err != nil {
-				return nil, err
-			}
-			return []git.Candidate{{Name: b.Name, Hash: hash}}, nil
-		})
-	})
-}
-
-// validateName is the cheap, synchronous check run by the prompt; git itself
-// validates again before anything is executed.
-func validateName(s string) error {
-	switch {
-	case s == "":
-		return errors.New("name is empty")
-	case strings.HasPrefix(s, "-"):
-		return errors.New("name must not start with '-'")
-	case strings.ContainsAny(s, " \t\n"):
-		return errors.New("name must not contain spaces")
-	}
-	return nil
-}
-
-// relTime formats a time as a short relative phrase.
-func relTime(t time.Time) string {
-	d := time.Since(t)
-	switch {
-	case d < 0:
-		return "in the future"
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%d min ago", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%d h ago", int(d.Hours()))
-	case d < 60*24*time.Hour:
-		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
-	case d < 2*365*24*time.Hour:
-		return fmt.Sprintf("%d months ago", int(d.Hours()/24/30))
-	}
-	return fmt.Sprintf("%d years ago", int(d.Hours()/24/365))
 }

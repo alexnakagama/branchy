@@ -59,8 +59,8 @@ func TestDeletedRecordedByD(t *testing.T) {
 	a, dir := startApp(t)
 	tip := headHash(t, dir) // feature sits on main's commit
 	press(t, a, "d", "y")
-	if len(a.deleted) != 1 || a.deleted[0].Name != "feature" || a.deleted[0].Hash != tip {
-		t.Fatalf("deleted = %+v, want feature at %s", a.deleted, tip)
+	if len(a.rl.deleted) != 1 || a.rl.deleted[0].Name != "feature" || a.rl.deleted[0].Hash != tip {
+		t.Fatalf("deleted = %+v, want feature at %s", a.rl.deleted, tip)
 	}
 	press(t, a, "5")
 	mustContain(t, a, "Reflog (2)", "deleted feature "+tip[:7])
@@ -75,8 +75,8 @@ func TestDeletedNotRecordedWhenDeleteFails(t *testing.T) {
 	commitFile(t, dir, "f.txt", "f\n", "unmerged")
 	gitIn(t, dir, "switch", "-q", "main")
 	press(t, a, "r", "d", "y") // -d refuses an unmerged branch
-	if len(a.deleted) != 0 || a.err == "" {
-		t.Errorf("deleted = %+v, err = %q", a.deleted, a.err)
+	if len(a.rl.deleted) != 0 || a.err == "" {
+		t.Errorf("deleted = %+v, err = %q", a.rl.deleted, a.err)
 	}
 }
 
@@ -88,11 +88,11 @@ func TestDeletedRecordedByCleanup(t *testing.T) {
 		t.Fatalf("branches = %v", branchNames(t, dir))
 	}
 	got := map[string]string{}
-	for _, d := range a.deleted {
+	for _, d := range a.rl.deleted {
 		got[d.Name] = d.Hash
 	}
 	if len(got) != 2 || got["feature"] != feature || len(got["sq"]) != 40 {
-		t.Errorf("deleted = %+v", a.deleted)
+		t.Errorf("deleted = %+v", a.rl.deleted)
 	}
 }
 
@@ -101,11 +101,11 @@ func TestDeletedCapAndOrder(t *testing.T) {
 	for i := 0; i < maxDeleted+10; i++ {
 		a.recordDeleted([]git.Candidate{{Name: fmt.Sprintf("b%d", i), Hash: strings.Repeat("a", 40)}})
 	}
-	if len(a.deleted) != maxDeleted || a.deleted[0].Name != fmt.Sprintf("b%d", maxDeleted+9) {
-		t.Errorf("len = %d, newest = %s", len(a.deleted), a.deleted[0].Name)
+	if len(a.rl.deleted) != maxDeleted || a.rl.deleted[0].Name != fmt.Sprintf("b%d", maxDeleted+9) {
+		t.Errorf("len = %d, newest = %s", len(a.rl.deleted), a.rl.deleted[0].Name)
 	}
 	a.recordDeleted(nil)
-	if len(a.deleted) != maxDeleted {
+	if len(a.rl.deleted) != maxDeleted {
 		t.Error("recording nothing changed the list")
 	}
 }

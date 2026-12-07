@@ -33,7 +33,7 @@ func hunkApp(t *testing.T) (*App, string) {
 		t.Fatalf("selected = %+v ok=%v", e, ok)
 	}
 	if !a.patchReady() {
-		t.Fatalf("patch not loaded: %+v", a.patch)
+		t.Fatalf("patch not loaded: %+v", a.st.hunk.patch)
 	}
 	return a, dir
 }
@@ -44,29 +44,29 @@ func TestHunkModeSelectAndTitle(t *testing.T) {
 		t.Error("hunk mode must need the diff pane to be focused")
 	}
 	press(t, a, "tab")
-	if !a.hunkMode() || a.hunkSel != 0 {
-		t.Fatalf("hunkMode=%v sel=%d", a.hunkMode(), a.hunkSel)
+	if !a.hunkMode() || a.st.hunk.sel != 0 {
+		t.Fatalf("hunkMode=%v sel=%d", a.hunkMode(), a.st.hunk.sel)
 	}
 	mustContain(t, a, "hunk 1/3", "▌@@")
 	press(t, a, "n")
-	if a.hunkSel != 1 {
-		t.Fatalf("sel = %d", a.hunkSel)
+	if a.st.hunk.sel != 1 {
+		t.Fatalf("sel = %d", a.st.hunk.sel)
 	}
 	mustContain(t, a, "hunk 2/3", "▌@@ -17")
 	if strings.Contains(screen(a), "▌@@ -1,") {
 		t.Error("only the selected hunk may carry the gutter")
 	}
 	press(t, a, "n", "n", "n")
-	if a.hunkSel != 2 {
-		t.Errorf("n must stop at the last hunk, sel = %d", a.hunkSel)
+	if a.st.hunk.sel != 2 {
+		t.Errorf("n must stop at the last hunk, sel = %d", a.st.hunk.sel)
 	}
 	press(t, a, "N", "N", "N", "N")
-	if a.hunkSel != 0 {
-		t.Errorf("N must stop at the first hunk, sel = %d", a.hunkSel)
+	if a.st.hunk.sel != 0 {
+		t.Errorf("N must stop at the first hunk, sel = %d", a.st.hunk.sel)
 	}
 	// j/k still scroll and leave the selection alone
 	press(t, a, "j", "j")
-	if a.hunkSel != 0 {
+	if a.st.hunk.sel != 0 {
 		t.Error("scrolling moved the selection")
 	}
 	press(t, a, "tab")
@@ -90,13 +90,13 @@ func TestHunkStageKeepsSelection(t *testing.T) {
 		t.Errorf("busy=%q err=%q", a.busy, a.err)
 	}
 	// the next hunk (old 3) takes the place of the staged one
-	if !a.hunkMode() || a.hunkSel != 1 || len(a.patch.Hunks) != 2 {
-		t.Fatalf("mode=%v sel=%d hunks=%d", a.hunkMode(), a.hunkSel, len(a.patch.Hunks))
+	if !a.hunkMode() || a.st.hunk.sel != 1 || len(a.st.hunk.patch.Hunks) != 2 {
+		t.Fatalf("mode=%v sel=%d hunks=%d", a.hunkMode(), a.st.hunk.sel, len(a.st.hunk.patch.Hunks))
 	}
 	mustContain(t, a, "hunk 2/2")
 	press(t, a, "space") // stages "LINE 39"
-	if a.hunkSel != 0 || len(a.patch.Hunks) != 1 {
-		t.Errorf("sel=%d hunks=%d", a.hunkSel, len(a.patch.Hunks))
+	if a.st.hunk.sel != 0 || len(a.st.hunk.patch.Hunks) != 1 {
+		t.Errorf("sel=%d hunks=%d", a.st.hunk.sel, len(a.st.hunk.patch.Hunks))
 	}
 	mustContain(t, a, "hunk 1/1")
 	press(t, a, "space") // last unstaged hunk: the file leaves the section
@@ -133,17 +133,17 @@ func TestHunkNavigationStopsAtDisplayCap(t *testing.T) {
 	if !a.hunkMode() {
 		t.Fatalf("not in hunk mode: %s", a.err)
 	}
-	total := len(a.patch.Hunks)
+	total := len(a.st.hunk.patch.Hunks)
 	for i := 0; i < total+5; i++ {
 		press(t, a, "n")
 	}
-	vis := visibleHunks(a.patch)
-	if vis >= total || a.hunkSel != vis-1 {
-		t.Fatalf("sel=%d visible=%d total=%d", a.hunkSel, vis, total)
+	vis := visibleHunks(a.st.hunk.patch)
+	if vis >= total || a.st.hunk.sel != vis-1 {
+		t.Fatalf("sel=%d visible=%d total=%d", a.st.hunk.sel, vis, total)
 	}
 	press(t, a, "N")
-	if a.hunkSel != vis-2 {
-		t.Errorf("N must still move after reaching the cap, sel = %d", a.hunkSel)
+	if a.st.hunk.sel != vis-2 {
+		t.Errorf("N must still move after reaching the cap, sel = %d", a.st.hunk.sel)
 	}
 	press(t, a, "space")
 	if a.err != "" || gitIn(t, dir, "diff", "--cached") == "" {
@@ -195,8 +195,8 @@ func TestHunkDiscardNeedsConfirmAndDefaultsToCancel(t *testing.T) {
 	if strings.Contains(got, "LINE 20") || !strings.Contains(got, "line 20\n") || !strings.Contains(got, "LINE 2\n") || !strings.Contains(got, "LINE 39\n") {
 		t.Errorf("wrong hunk discarded:\n%s", got)
 	}
-	if a.hunkSel != 1 || len(a.patch.Hunks) != 2 {
-		t.Errorf("sel=%d hunks=%d", a.hunkSel, len(a.patch.Hunks))
+	if a.st.hunk.sel != 1 || len(a.st.hunk.patch.Hunks) != 2 {
+		t.Errorf("sel=%d hunks=%d", a.st.hunk.sel, len(a.st.hunk.patch.Hunks))
 	}
 }
 
@@ -273,7 +273,7 @@ func TestHunkStaleDiffIsRefusedAndReloaded(t *testing.T) {
 func TestHunkKeysDoNothingOutsideTheDiffPane(t *testing.T) {
 	a, dir := hunkApp(t)
 	press(t, a, "n") // list focused: n is not bound in Status
-	if a.hunkSel != 0 || a.modal != nil {
+	if a.st.hunk.sel != 0 || a.modal != nil {
 		t.Error("n must not act while the list is focused")
 	}
 	if gitIn(t, dir, "diff", "--cached") != "" {

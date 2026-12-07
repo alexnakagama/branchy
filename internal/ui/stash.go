@@ -14,6 +14,12 @@ import (
 type stashView struct {
 	list    listModel
 	stashes []git.Stash
+	// offer is the branch switch that is running, kept so a failure on a
+	// dirty tree can offer "stash and switch".
+	offer *stashOffer
+	// pendingOffer is a failed switch waiting for the fresh status that
+	// decides whether to offer "stash and switch".
+	pendingOffer *stashOffer
 }
 
 func (v *stashView) set(stashes []git.Stash) {

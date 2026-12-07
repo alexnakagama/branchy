@@ -13,6 +13,20 @@ import (
 // Hunk mode: the Status view's diff pane (reached with tab) selects one hunk of
 // the shown file and stages, unstages or discards it. See ADR 0005.
 
+// hunkState is the hunk selection of the Status diff pane.
+type hunkState struct {
+	// patch is the parsed diff of the status entry shown in the right pane. It
+	// is nil while that diff is loading or after a mutation, so a hunk action
+	// can only ever use the diff that is on screen. key is the detail key it
+	// was loaded for.
+	patch *git.Patch
+	key   string
+	// sel is the selected hunk of the file identified by file; it is reset
+	// when another file or section is selected and clamped otherwise.
+	sel  int
+	file string
+}
+
 // hunkFileID identifies the file and section a hunk selection belongs to. It
 // leaves out the status letters, so staging one hunk of a file keeps the
 // selection even though the letters change.
@@ -24,15 +38,15 @@ func (a *App) onPatch(m detailMsg) {
 	if m.patch == nil || !ok || a.view != viewStatus {
 		return
 	}
-	a.patch, a.patchKey = m.patch, m.key
-	if id := hunkFileID(e); id != a.hunkFile {
+	a.st.hunk.patch, a.st.hunk.key = m.patch, m.key
+	if id := hunkFileID(e); id != a.st.hunk.file {
 		// The selection moved to another file or section (the last hunk was
 		// staged, say). Don't let a repeated key press act on it unseen.
-		a.hunkFile, a.hunkSel = id, 0
+		a.st.hunk.file, a.st.hunk.sel = id, 0
 		a.detailFocus = false
 	}
 	// After a mutation the next hunk takes the selected one's place.
-	a.hunkSel = max(min(a.hunkSel, len(m.patch.Hunks)-1), 0)
+	a.st.hunk.sel = max(min(a.st.hunk.sel, len(m.patch.Hunks)-1), 0)
 	a.paintHunks() // the viewport must hold the new content before scrolling
 	if a.hunkMode() {
 		a.scrollToHunk()
@@ -44,17 +58,17 @@ func (a *App) onPatch(m detailMsg) {
 func (a *App) enterDetail() {
 	a.detailFocus = true
 	if e, ok := a.st.selected(); ok && a.view == viewStatus {
-		if id := hunkFileID(e); id != a.hunkFile {
-			a.hunkFile, a.hunkSel = id, 0
+		if id := hunkFileID(e); id != a.st.hunk.file {
+			a.st.hunk.file, a.st.hunk.sel = id, 0
 		}
 	}
 	a.scrollToHunk()
 }
 
-// patchReady reports whether a.patch is the plain diff of what the right pane
+// patchReady reports whether a.st.hunk.patch is the plain diff of what the right pane
 // is showing.
 func (a *App) patchReady() bool {
-	return a.patch != nil && a.patch.Plain && a.patchKey == a.dt.key && a.hunkSel < len(a.patch.Hunks)
+	return a.st.hunk.patch != nil && a.st.hunk.patch.Plain && a.st.hunk.key == a.dt.key && a.st.hunk.sel < len(a.st.hunk.patch.Hunks)
 }
 
 // hunkMode reports whether a hunk is selected and marked in the diff pane.
@@ -66,7 +80,7 @@ func (a *App) hunkMode() bool {
 func (a *App) paintHunks() {
 	sel := noHunk
 	if a.hunkMode() {
-		h := a.patch.Hunks[a.hunkSel]
+		h := a.st.hunk.patch.Hunks[a.st.hunk.sel]
 		sel = hunkRange{h.Start, h.Start + len(h.Lines)}
 	}
 	a.dt.paint(sel)
@@ -74,7 +88,7 @@ func (a *App) paintHunks() {
 
 func (a *App) scrollToHunk() {
 	if a.patchReady() {
-		a.dt.scrollTo(a.patch.Hunks[a.hunkSel].Start)
+		a.dt.scrollTo(a.st.hunk.patch.Hunks[a.st.hunk.sel].Start)
 	}
 }
 
@@ -83,7 +97,7 @@ func (a *App) hunkTitle() string {
 	if !a.hunkMode() {
 		return ""
 	}
-	return styleDim.Render(fmt.Sprintf(" · hunk %d/%d", a.hunkSel+1, len(a.patch.Hunks)))
+	return styleDim.Render(fmt.Sprintf(" · hunk %d/%d", a.st.hunk.sel+1, len(a.st.hunk.patch.Hunks)))
 }
 
 // hunkTarget returns the entry and patch a hunk action would use, or the
@@ -97,12 +111,12 @@ func (a *App) hunkTarget() (e entry, p *git.Patch, refusal string) {
 		return e, nil, "hunks of a conflicted file can't be staged; resolve the conflict outside branchy"
 	case e.sec == secUntracked:
 		return e, nil, "untracked files are staged whole: press tab, then space on the file"
-	case !a.patchReady() && a.patch != nil && a.patchKey == a.dt.key && !a.patch.Plain:
-		return e, nil, "hunk actions are not available for this change (" + sanitize(a.patch.Reason) + "); use the whole-file keys"
+	case !a.patchReady() && a.st.hunk.patch != nil && a.st.hunk.key == a.dt.key && !a.st.hunk.patch.Plain:
+		return e, nil, "hunk actions are not available for this change (" + sanitize(a.st.hunk.patch.Reason) + "); use the whole-file keys"
 	case !a.patchReady():
 		return e, nil, "the diff is still loading, try again"
 	}
-	return e, a.patch, ""
+	return e, a.st.hunk.patch, ""
 }
 
 // visibleHunks counts the leading hunks that lie fully inside the display cap.
@@ -135,10 +149,10 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 		a.err = refusal
 		return nil, true
 	}
-	i, n := a.hunkSel, len(p.Hunks)
+	i, n := a.st.hunk.sel, len(p.Hunks)
 	if move != 0 {
 		a.err = ""
-		a.hunkSel = max(min(i+move, visibleHunks(p)-1), 0)
+		a.st.hunk.sel = max(min(i+move, visibleHunks(p)-1), 0)
 		a.scrollToHunk()
 		return nil, true
 	}
