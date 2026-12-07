@@ -112,9 +112,10 @@ type integrateMsg struct {
 	err     error
 }
 
-// rebaseScanMsg carries the commits for an interactive rebase (`i`), or why
-// it can't start: refusal is a preflight message from fresh state.
+// rebaseScanMsg carries the commits for an interactive rebase (`i`) or a fixup
+// (`M`), or why it can't start: refusal is a preflight message from fresh state.
 type rebaseScanMsg struct {
+	fixup   bool
 	scan    git.RebaseScan
 	refusal string
 	err     error

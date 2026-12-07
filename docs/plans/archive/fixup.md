@@ -1,3 +1,5 @@
+Status: done 2026-12-07
+
 # M18: Fix staged changes into an earlier commit
 **Goal:** In Status, `M` (meld) folds the staged changes into a chosen commit on the current branch since the default base, with the same confirm and conflict flow as `i`.   **ADR:** docs/decisions/0015-fixup.md (written in task 7; builds on 0014)
 

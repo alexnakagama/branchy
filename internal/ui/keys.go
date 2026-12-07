@@ -76,6 +76,7 @@ Status
   space      stage / unstage           a  stage all (confirm if conflicted)
   x          discard changes (confirm)
   c          commit                    A  amend last commit
+  M          fold the staged changes into an earlier commit (confirm)
   s          stash all changes (optional message)
   O T        conflicted file: take ours / theirs whole (confirm)
   e          conflicted file: open in your git editor
@@ -144,6 +145,7 @@ var (
 	kDiscard  = key.NewBinding(key.WithKeys("x"))
 	kCommit   = key.NewBinding(key.WithKeys("c"))
 	kAmend    = key.NewBinding(key.WithKeys("A"))
+	kMeld     = key.NewBinding(key.WithKeys("M"), key.WithHelp("M", "fixup an earlier commit"))
 	kOurs     = key.NewBinding(key.WithKeys("O"))
 	kTheirs   = key.NewBinding(key.WithKeys("T"))
 	kEdit     = key.NewBinding(key.WithKeys("e"))

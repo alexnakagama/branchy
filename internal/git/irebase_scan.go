@@ -22,6 +22,10 @@ type RebaseScan struct {
 	Commits []Commit
 	// Pushed marks the commits already on the branch's upstream.
 	Pushed map[string]bool
+	// Index is the tree of the staged content and Staged the files it changes.
+	// Only FixupScan sets them.
+	Index  string
+	Staged []string
 }
 
 // RebaseScan reads the commits of the current branch since its merge-base with

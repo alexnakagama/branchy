@@ -55,6 +55,9 @@ func (r Runner) InteractiveRebase(ctx context.Context, want RebaseScan, steps []
 	if err := r.checkPlanRange(ctx, want, steps); err != nil {
 		return err
 	}
+	if err := r.checkClobber(ctx, want.MergeBase+".."+want.Head, nil); err != nil {
+		return err
+	}
 	return r.runRebase(ctx, want, steps)
 }
 

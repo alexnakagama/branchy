@@ -53,6 +53,7 @@ While a merge, rebase or cherry-pick is in progress the banner says what is left
 | `x` | Discard changes to selected file (confirm) |
 | `c` | Commit (message modal) |
 | `A` | Amend last commit (message modal prefilled) |
+| `M` | Fix the staged changes into an earlier commit: open the commit picker ([fixup mode](#fixup-mode)). Refused with nothing staged, with unstaged changes to tracked files (untracked files are fine), with conflicts or an operation in progress, or with a detached HEAD. |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
 | `tab` | Focus the diff pane: hunk mode |
 | `O` / `T` | Conflicted file only: take ours / theirs whole and stage it (confirm, default Cancel; the confirm says what that side is, which swaps in a rebase). A side that has no version of the file deletes it, and the confirm says DELETE. |
@@ -129,9 +130,20 @@ Opened with `i` on the current branch; it has no number key and the Branches tab
 
 Here `f`, `p`, `r` and `/` don't fetch, pull, refresh or filter, and `P`/`F` are refused. Switching views also discards the plan. While the plan runs the view stays; if nothing could be started (the branch moved, tracked changes) the plan is kept.
 
-`i` is refused on another branch, with the same tracked-changes, detached and in-progress rules as `b`, with no default base, with no commits since it, with a merge commit among them, or with more than 200. `enter` refuses a plan that squashes the first commit, drops everything or changes nothing. Message lines starting with `#` are kept.
+`i` is refused on another branch, with the same tracked-changes, detached and in-progress rules as `b`, with no default base, with no commits since it, with a merge commit among them, or with more than 200. `enter` (here and in fixup mode) is refused if an untracked or ignored file is where one of those commits has a file. `enter` refuses a plan that squashes the first commit, drops everything or changes nothing. Message lines starting with `#` are kept.
 
 On a conflict, or a reword a commit hook rejects, the rebase stops: `C` continues (retrying the reword), `S` skips the commit (refused when a step such as the reword is what failed), `X` aborts. If the skipped commit was one that others were being squashed into, the rebase stops for good and only `X` goes on.
+
+### Fixup mode
+`M` in Status opens the same list as a picker (the Status tab stays lit). The range limits are those of `i`; a branch with 200 commits is also refused, when run.
+
+| Key | Action |
+|---|---|
+| `enter` | Fold the staged changes into the selected commit. The confirm (default Cancel) names it and the staged files, and says how many commits are rewritten and already pushed, and how to undo it. |
+| `esc` | Back to Status (from the diff pane: back to the list) |
+| `j` `k` `g` `G` `ctrl+d` `ctrl+u` `tab` | Move, and focus the diff |
+
+The plan keys and the other global actions do nothing here. A `fixup!` commit is made (commit hooks run) and rebased into place; the view then returns to Status. On a conflict `C` continues, and `X` aborts the rebase but leaves the `fixup!` commit at the tip (so does a rebase that can't start). `S` on that commit drops the changes. Changes that undo the whole target stop it too: `C` keeps the commit empty. If the staged content changed since `M`, nothing is done.
 
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.

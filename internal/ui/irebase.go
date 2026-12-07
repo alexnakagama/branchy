@@ -15,6 +15,9 @@ import (
 // Interactive rebase of the current branch (ADR 0014). `i` scans its commits
 // in a Cmd and opens a view where the user edits a plan. Nothing touches the
 // repository until `enter` is confirmed (irebase_confirm.go).
+//
+// `M` in Status opens the same view in fixup mode, where the user only picks
+// the commit to fold the staged changes into (fixup.go).
 
 type rebaseView struct {
 	list  listModel
@@ -27,6 +30,8 @@ type rebaseView struct {
 	seq int
 	// running is set while the confirmed plan is being run.
 	running bool
+	// fixup makes the view a commit picker: the plan is not edited.
+	fixup bool
 }
 
 func (v *rebaseView) open(scan git.RebaseScan) {
@@ -125,12 +130,22 @@ func stepRow(s git.RebaseStep) (plain, styled string) {
 	return plain, indent + style.Render(action) + " " + rest
 }
 
+// commitRow is stepRow without the action, for fixup mode.
+func commitRow(s git.RebaseStep) (plain, styled string) {
+	hash, subject := sanitize(s.Commit.Short), clip(sanitize(s.Commit.Subject), maxSubjectWidth)
+	return hash + "  " + subject, styleYellow.Render(hash) + "  " + subject
+}
+
 func (v *rebaseView) render(w int) string {
 	lines := make([]string, 0, 2)
 	for _, h := range v.header() {
 		lines = append(lines, fit(h, w))
 	}
-	lines = append(lines, v.list.render(w, func(i int) (string, string) { return stepRow(v.steps[i]) }))
+	row := stepRow
+	if v.fixup {
+		row = commitRow
+	}
+	lines = append(lines, v.list.render(w, func(i int) (string, string) { return row(v.steps[i]) }))
 	return strings.Join(lines, "\n")
 }
 
@@ -163,10 +178,17 @@ func (a *App) startRebase(b git.Branch) tea.Cmd {
 			return nil
 		}
 	}
+	return a.scanCommits(false, func(st git.Status, op git.Operation) string {
+		return integrateRefusal(kindRebase, st, op)
+	})
+}
+
+// scanCommits starts the Cmd behind `i` and `M`. refuse is run on fresh state.
+func (a *App) scanCommits(fixup bool, refuse func(git.Status, git.Operation) string) tea.Cmd {
 	a.busy, a.err, a.info = "scanning commits", "", ""
 	g, ctx := a.git, a.ctx
 	scan := func() (msg tea.Msg) {
-		var m rebaseScanMsg
+		m := rebaseScanMsg{fixup: fixup}
 		defer func() {
 			if r := recover(); r != nil {
 				m.err = fmt.Errorf("internal error: %v", r)
@@ -185,10 +207,14 @@ func (a *App) startRebase(b git.Branch) tea.Cmd {
 			m.err = err
 			return m
 		}
-		if m.refusal = integrateRefusal(kindRebase, st, op); m.refusal != "" {
+		if m.refusal = refuse(st, op); m.refusal != "" {
 			return m
 		}
-		m.scan, m.err = g.RebaseScan(c)
+		read := g.RebaseScan
+		if fixup {
+			read = g.FixupScan
+		}
+		m.scan, m.err = read(c)
 		return m
 	}
 	return tea.Batch(a.spin.Tick, scan)
@@ -197,6 +223,10 @@ func (a *App) startRebase(b git.Branch) tea.Cmd {
 // onRebaseScan opens the view, or says why it can't.
 func (a *App) onRebaseScan(m rebaseScanMsg) tea.Cmd {
 	a.busy = ""
+	from, again := viewBranches, "i"
+	if m.fixup {
+		from, again = viewStatus, "M"
+	}
 	switch {
 	case m.err != nil:
 		a.err = errLine(m.err)
@@ -205,11 +235,12 @@ func (a *App) onRebaseScan(m rebaseScanMsg) tea.Cmd {
 		// The fresh state differs from what is on screen; show it.
 		a.err = m.refusal
 		return a.refresh()
-	case a.view != viewBranches || a.modal != nil:
-		a.info = "scan finished: press i again" // the user moved on meanwhile
+	case a.view != from || a.modal != nil:
+		a.info = "scan finished: press " + again + " again" // the user moved on meanwhile
 		return nil
 	}
 	a.rb.open(m.scan)
+	a.rb.fixup = m.fixup
 	a.view, a.detailFocus = viewRebase, false
 	return a.syncDetail(true)
 }
@@ -229,6 +260,9 @@ func (a *App) rebaseKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if a.rb.running {
 		// Nothing to edit, and leaving would lose the plan if the run refuses.
 		return nil, !key.Matches(msg, kQuit, kHelp, kTab)
+	}
+	if a.rb.fixup {
+		return a.fixupKey(msg)
 	}
 	var edit func() tea.Cmd
 	set := func(action git.RebaseAction) func() tea.Cmd {

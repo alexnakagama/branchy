@@ -101,9 +101,17 @@ func (a *App) headerLine(compact bool) string {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
 	}
 	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees "}
+	// Compare and the rebase view have no tab; light the one they came from.
+	active := a.view
+	switch {
+	case a.view == viewRebase && a.rb.fixup:
+		active = viewStatus
+	case a.view == viewRebase || a.view == viewCompare:
+		active = viewBranches
+	}
 	for i := range tabs {
 		switch {
-		case viewID(i) == a.view || ((a.view == viewCompare || a.view == viewRebase) && i == int(viewBranches)):
+		case viewID(i) == active:
 			tabs[i] = styleTabOn.Render(tabs[i])
 		case compact:
 			tabs[i] = styleTab.Render(fmt.Sprintf(" %d ", i+1))
@@ -154,6 +162,9 @@ func (a *App) hintLine() string {
 		if e, ok := a.st.selected(); ok && e.sec == secConflict {
 			s = "O ours  T theirs  e edit  space resolved  c commit  s stash"
 		}
+		if e, ok := a.st.selected(); ok && e.sec == secStaged {
+			s = "space unstage  c commit  A amend  M fixup  s stash  tab hunks"
+		}
 		if a.detailFocus {
 			s = "n/N hunk  space stage/unstage hunk  x discard hunk  j/k scroll  tab files"
 		}
@@ -166,6 +177,9 @@ func (a *App) hintLine() string {
 	case viewCompare:
 		s = "j/k file  t base/HEAD  esc back"
 	case viewRebase:
+		if a.rb.fixup {
+			return styleDim.Render(fit("j/k commit  tab diff  enter fold into it  esc back", a.width))
+		}
 		// No filter, fetch or pull here: those letters edit the plan.
 		return styleDim.Render(fit("p pick  s squash  f fixup  d drop  r reword  J/K move  enter run  esc back", a.width))
 	default:
@@ -192,6 +206,9 @@ func (a *App) leftTitle() string {
 		name = "Changed files"
 	case viewRebase:
 		name = "Rebase"
+		if a.rb.fixup {
+			name = "Fix staged changes into…"
+		}
 	default:
 		name = "Branches"
 	}

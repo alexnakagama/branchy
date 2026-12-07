@@ -159,6 +159,13 @@ The detailed plan is [plans/archive/interactive-rebase.md](plans/archive/interac
 
 Out of scope for M17: `edit` and splitting commits, rebasing merges, choosing another base.
 
+## M18: Fix staged changes into an earlier commit (implemented, see [ADR 0015](decisions/0015-fixup.md))
+The detailed plan is [plans/archive/fixup.md](plans/archive/fixup.md).
+
+`M` in Status picks a commit of the current branch and folds the staged changes into it.
+
+Out of scope for M18: picking the target automatically by blame (absorb), fixup with unstaged changes, `amend!`/`squash!`.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

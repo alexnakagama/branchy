@@ -81,16 +81,22 @@ func (a *App) confirmRebase() tea.Cmd {
 }
 
 // finishRebase leaves the view once a run rewrote the branch or stopped
-// half-way. A run that changed nothing keeps the plan and typed messages.
+// half-way. A run that changed nothing keeps the plan and typed messages. A
+// fixup has neither, and a failed one may have committed, so it always goes
+// back to Status.
 func (a *App) finishRebase(err error) tea.Cmd {
 	if !a.rb.running {
 		return nil
 	}
 	a.rb.running = false
+	back := viewBranches
 	var stopped *git.RebaseStoppedError
-	if err != nil && !errors.As(err, &stopped) {
+	switch {
+	case a.rb.fixup:
+		back = viewStatus
+	case err != nil && !errors.As(err, &stopped):
 		return nil
 	}
 	a.rb.steps, a.rb.scan.Commits = nil, nil // used, so leaving discards nothing
-	return a.setView(viewBranches)
+	return a.setView(back)
 }

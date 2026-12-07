@@ -150,6 +150,8 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startCommit()
 	case key.Matches(msg, kAmend):
 		return a.startAmend()
+	case key.Matches(msg, kMeld):
+		return a.startFixup()
 	case !ok:
 		return a.navigate(msg)
 	case e.sec == secConflict && key.Matches(msg, kOurs):

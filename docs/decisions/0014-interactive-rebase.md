@@ -24,6 +24,9 @@ Each stops the rebase rather than act on the wrong commit.
 - **Killed reword.** git forgets an `exec` line that is killed half-way (timeout, quit), so `C` would finish with the old message. The reword is listed twice; a marker file makes the second a no-op.
 - `S` is refused while the rebase is stopped on an `exec`: git would only run it again.
 
+## Ignored files
+git overwrites ignored files without asking, and a rebase checks out older commits: a file the branch untracked (a committed `.env`) would be lost for good. The run is refused if an untracked file, ignored or not, sits at a path any commit of the range touches (`irebase_clobber.go`, added with M18).
+
 ## Messages
 - `--reschedule-failed-exec`, so `C` retries a reword that a hook rejected.
 - `-c commit.cleanup=strip` on the run, `--continue` and `--skip`, so no config can leave git's squash template in a message.
