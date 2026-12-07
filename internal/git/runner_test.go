@@ -196,3 +196,17 @@ func TestLastLine(t *testing.T) {
 		}
 	}
 }
+
+func TestRunEnvOverridesCleanEnv(t *testing.T) {
+	t.Setenv("GIT_SEQUENCE_EDITOR", "user-editor")
+	r := newRepo(t)
+	res, err := r.runEnv(context.Background(), nil, nil,
+		[]string{"GIT_SEQUENCE_EDITOR=mine", "GIT_EDITOR=other"},
+		[]string{"-c", "alias.show-env=!echo $GIT_SEQUENCE_EDITOR $GIT_EDITOR $LC_ALL", "show-env"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(res.Stdout); got != "mine other C" {
+		t.Errorf("env = %q", got)
+	}
+}

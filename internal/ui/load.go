@@ -93,7 +93,8 @@ func (a *App) onBranches(m branchesMsg) tea.Cmd {
 	}
 	a.br.set(m)
 	a.cv.defBase = m.base
-	if a.view == viewBranches {
+	// The rebase view's pane is reloaded too: a mutation drops it.
+	if a.view == viewBranches || a.view == viewRebase {
 		return a.syncDetail(true)
 	}
 	return nil

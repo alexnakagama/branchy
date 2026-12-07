@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -216,6 +217,14 @@ func skipRefusal(op git.Operation) string {
 	return ""
 }
 
+// opTimeout is how long continuing or skipping op may take.
+func opTimeout(op git.Operation) time.Duration {
+	if op == git.OpRebase {
+		return rebaseTimeout
+	}
+	return localTimeout
+}
+
 // continueOp handles `C`: finish the merge, rebase or cherry-pick in progress. It needs no
 // confirm: it only commits what the user resolved and staged.
 func (a *App) continueOp() tea.Cmd {
@@ -231,7 +240,7 @@ func (a *App) continueOp() tea.Cmd {
 		a.err = r
 		return nil
 	}
-	return a.mutate("continue "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Continue(ctx, op) })
+	return a.mutate("continue "+string(op), opTimeout(op), func(ctx context.Context) error { return a.git.Continue(ctx, op) })
 }
 
 // skipOp handles `S`: drop the commit the rebase or cherry-pick stopped on,
@@ -250,7 +259,7 @@ func (a *App) skipOp() tea.Cmd {
 		text = "Skip the commit being picked?\nIts changes, including any conflict resolution, are dropped; the commits picked before it stay."
 	}
 	return a.confirm(text, true, func() tea.Cmd {
-		return a.mutate("skip", localTimeout, func(ctx context.Context) error { return a.git.Skip(ctx, op) })
+		return a.mutate("skip", opTimeout(op), func(ctx context.Context) error { return a.git.Skip(ctx, op) })
 	})
 }
 

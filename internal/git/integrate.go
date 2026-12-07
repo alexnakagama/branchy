@@ -100,17 +100,12 @@ func (r Runner) Integration(ctx context.Context, ref string) (Integration, error
 		return Integration{}, fmt.Errorf("rev-list: %d replayed of %d outgoing commits", in.Replayed, in.Outgoing)
 	}
 
-	// Exit 1 with --quiet means no upstream (none configured, gone, or detached).
-	up, err := r.RunAllow(ctx, nil, []int{1}, "rev-parse", "--verify", "--quiet", "--end-of-options", "@{upstream}")
+	upstream, err := r.upstreamHash(ctx)
 	if err != nil {
 		return Integration{}, err
 	}
-	upstream := strings.TrimSpace(up.Stdout)
 	if upstream == "" {
 		return in, nil
-	}
-	if !hashRe.MatchString(upstream) {
-		return Integration{}, fmt.Errorf("rev-parse @{upstream}: unexpected output %q", upstream)
 	}
 	res, err = r.Run(ctx, nil, "rev-list", "--count", "--end-of-options", head, "^"+target, "^"+upstream, "--")
 	if err != nil {
@@ -125,6 +120,21 @@ func (r Runner) Integration(ctx context.Context, ref string) (Integration, error
 	}
 	in.Pushed = in.Outgoing - unpushed
 	return in, nil
+}
+
+// upstreamHash returns the commit HEAD's upstream points at, or "" when there
+// is none.
+func (r Runner) upstreamHash(ctx context.Context) (string, error) {
+	// Exit 1 with --quiet means no upstream (none configured, gone, or detached).
+	up, err := r.RunAllow(ctx, nil, []int{1}, "rev-parse", "--verify", "--quiet", "--end-of-options", "@{upstream}")
+	if err != nil {
+		return "", err
+	}
+	upstream := strings.TrimSpace(up.Stdout)
+	if upstream != "" && !hashRe.MatchString(upstream) {
+		return "", fmt.Errorf("rev-parse @{upstream}: unexpected output %q", upstream)
+	}
+	return upstream, nil
 }
 
 // parseLeftRight parses `rev-list --left-right --count` output: "<left>\t<right>\n".

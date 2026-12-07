@@ -41,6 +41,7 @@ func (a *App) layout() {
 	a.rl.list.setHeight(listH)
 	a.wt.list.setHeight(listH)
 	a.cv.list.setHeight(listH - len(a.cv.header()))
+	a.rb.list.setHeight(listH - len(a.rb.header()))
 	a.dt.resize(rightW-2, listH)
 	_ = leftW
 }
@@ -102,7 +103,7 @@ func (a *App) headerLine(compact bool) string {
 	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees "}
 	for i := range tabs {
 		switch {
-		case viewID(i) == a.view || (a.view == viewCompare && i == int(viewBranches)):
+		case viewID(i) == a.view || ((a.view == viewCompare || a.view == viewRebase) && i == int(viewBranches)):
 			tabs[i] = styleTabOn.Render(tabs[i])
 		case compact:
 			tabs[i] = styleTab.Render(fmt.Sprintf(" %d ", i+1))
@@ -164,6 +165,9 @@ func (a *App) hintLine() string {
 		s = "d remove  c prune"
 	case viewCompare:
 		s = "j/k file  t base/HEAD  esc back"
+	case viewRebase:
+		// No filter, fetch or pull here: those letters edit the plan.
+		return styleDim.Render(fit("p pick  s squash  f fixup  d drop  r reword  J/K move  enter run  esc back", a.width))
 	default:
 		s = "enter patch/stat"
 	}
@@ -186,6 +190,8 @@ func (a *App) leftTitle() string {
 		name = "Worktrees"
 	case viewCompare:
 		name = "Changed files"
+	case viewRebase:
+		name = "Rebase"
 	default:
 		name = "Branches"
 	}
@@ -212,6 +218,8 @@ func (a *App) leftBody(w int) string {
 		return a.wt.render(w)
 	case viewCompare:
 		return a.cv.render(w)
+	case viewRebase:
+		return a.rb.render(w)
 	}
 	return a.br.render(w)
 }

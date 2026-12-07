@@ -152,8 +152,15 @@ In the Branches view: `u` sets or unsets the upstream, `P` asks which remote whe
 
 Out of scope for M16: adding or removing remotes, a Remotes view, deleting remote branches in bulk, renaming a branch on the remote.
 
+## M17: Interactive rebase (implemented, see [ADR 0014](decisions/0014-interactive-rebase.md))
+The detailed plan is [plans/archive/interactive-rebase.md](plans/archive/interactive-rebase.md).
+
+`i` on the current branch lists its commits since the base; reorder, squash, fixup, reword and drop them, then run it as one `git rebase -i` after a confirm.
+
+Out of scope for M17: `edit` and splitting commits, rebasing merges, choosing another base.
+
 ## Out of scope for the MVP
-Interactive rebase, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
+Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 
 ## Environment assumptions
 - Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.

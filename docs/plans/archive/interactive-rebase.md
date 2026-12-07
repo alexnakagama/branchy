@@ -1,3 +1,5 @@
+Status: done 2026-12-07. Where this differs from [ADR 0014](../../decisions/0014-interactive-rebase.md) (todo guards, message cleanup), the ADR is right.
+
 # M17: Interactive rebase of the current branch
 **Goal:** `i` on the current branch opens a "clean up before push" view listing its commits since the base. Reorder, squash, fixup, reword and drop them, then run it as one `git rebase -i`.   **ADR:** `docs/decisions/0014-interactive-rebase.md` (written in task 1; builds on ADR 0006)
 

@@ -1,11 +1,11 @@
 # Architecture
 
-> M0–M16 are implemented. The MVP scope in the roadmap is covered.
+> M0–M17 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
 - `internal/git`: the only place that runs git.
-  - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `RunAllow` accepts extra exit codes (`diff --no-index`).
+  - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch) and `ResetKeep` (`reset --keep`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation).
@@ -13,6 +13,7 @@
   - `worktree.go`: `ListWorktrees` (`worktree list --porcelain`, parser `parseWorktrees`), `AddWorktree` and `PruneWorktrees`; `ResolveWorktreePath` is shared with the UI prompt. `worktree_remove.go`: `RemoveWorktree` (never forced) and the checks it runs on the target first (parser `parseIndexFlags`).
   - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`.
   - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream), and `Merge`/`Rebase` against it plus the `preflight` they share with cherry-pick.
+  - `irebase.go`: the interactive rebase plan (`RebaseStep`, `Validate`, `FirstChanged`, `todoText`). `irebase_scan.go`: `RebaseScan` (the range, pushed commits) and `CommitMessage`. `irebase_comment.go`: the comment character that keeps message lines. `irebase_run.go`: `InteractiveRebase` and its files under the git directory.
   - `operation.go`: `Continue`, `Skip` and `Abort` of the merge, rebase or cherry-pick in progress.
   - `cherrypick.go`: `CherryCandidates` (`log --cherry-pick --right-only --no-merges --reverse`, capped at 200, returns the HEAD hash it scanned against) and `CherryPick` (full-hash check, `ErrPreviewStale` guard, shared `preflight`, `cherry-pick --end-of-options <hashes>`).
   - `base.go`: `DefaultBase` and `MergedInto` (parsers `parseRefList`, `parseRefHashes`).
@@ -32,6 +33,7 @@
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
   - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker.
+  - `irebase.go`: the interactive rebase view (`viewRebase`, `App.rb`) and its keys; `irebase_reword.go`: the message editor; `irebase_confirm.go`: the `enter` confirm.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.
@@ -44,7 +46,7 @@
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
-          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
+          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / rebaseScanMsg / rebaseMessageMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog + worktrees)
           -> on error: first lines of stderr shown in the status bar
 ```
@@ -63,11 +65,15 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 5 | Reflog | branches deleted this session, then HEAD's reflog (newest 500) | `git show --stat` + patch |
 | 6 | Worktrees | main worktree, then linked ones | path, HEAD and recent commits |
 | `v` on a branch | Compare | files the branch changes against its base, with a summary header | diff of the selected file |
+| `i` on the current branch | Interactive rebase | its commits since the base, with the action for each | the selected commit |
 
 Merge/rebase conflicts are detected from status and shown as a banner. Files are resolved with `O`/`T`, or in an editor (`e`) and then staged with `space`; the merge, rebase or cherry-pick is then finished with `C` (or a rebase or cherry-pick commit skipped with `S`) inside the app.
 
 ## Merge and rebase (M9)
 See [ADR 0006](decisions/0006-merge-rebase-flow.md). `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd (`busy = "checking merge"`) re-reads `Status` and `InProgress`, repeats the refusal on fresh state and computes `git.Integration`. Update gets `integrateMsg` and shows the refusal, "already up to date", or a confirm built by `previewText`. On yes, `a.mutate` runs `Merge`/`Rebase` with the preview; the git layer refuses a ref outside `refs/heads/`/`refs/remotes/`, tracked changes, and a HEAD or target that moved since the preview. `C`/`S` check `continueRefusal`/`skipRefusal` on loaded state and run `Continue`/`Skip`, which re-check the operation in progress. The refusal, preview and banner texts are pure functions with table tests.
+
+## Interactive rebase (M17)
+See [ADR 0014](decisions/0014-interactive-rebase.md). `i` runs `integrateRefusal` on the loaded state, then a Cmd that repeats it on fresh state and runs `RebaseScan`; `rebaseScanMsg` opens `viewRebase`. `rebaseKey` runs before the global keys in `handleKey`. The plan lives only in `App.rb` and is discarded when the view is left (`leaveRebase` also bumps `seq`, dropping a late `rebaseMessageMsg`). `enter` runs `RebaseScan.Validate`, then a destructive confirm that runs `InteractiveRebase` through `a.mutate`. The view stays while it runs (`rb.running`); `finishRebase` returns to Branches on success or a `*git.RebaseStoppedError`, and keeps the plan on any other error.
 
 ## Remote branches (M16)
 See [ADR 0013](decisions/0013-remote-branches.md). `d` on a remote branch confirms and runs `DeleteRemoteBranch`; `u` opens a prompt validated against the loaded branches and runs `SetUpstream`/`UnsetUpstream` (`branchesMsg` carries the remote names for the prefill). `P` sets `branchesView.askRemote`; if its `opDoneMsg` is an `*git.AmbiguousRemoteError`, `onOpDone` opens a prompt that runs `PushTo`. All of it goes through `a.mutate`.

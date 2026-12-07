@@ -29,6 +29,7 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `u` | Set the upstream of a local branch (prompt, prefilled with the current one or `<first remote>/<branch>`). Empty input unsets it. |
 | `m` | Merge selected into HEAD. The confirm previews it: commits incoming, and whether it can fast-forward or makes a merge commit. |
 | `b` | Rebase HEAD onto selected. The confirm previews the commits replayed, any merges or already-applied commits that are dropped, and how many are already pushed (then it says a force push is needed); it is destructive (default Cancel) when commits are rewritten. |
+| `i` | Interactive rebase of the **current** branch: open the [Interactive rebase](#interactive-rebase) view. |
 | `K` | Cherry-pick: list the selected branch's commits that HEAD lacks (oldest first, merges and already-applied changes left out), tick some (`space`, `a` for all), then confirm. Nothing is pre-ticked. Conflicts use `C`/`S`/`X`. |
 | `w` | New worktree with the branch checked out (prompt, default `../<repo>-<branch>`; a relative path is from the repository root). A remote branch uses its local twin, or creates a tracking branch. Refused for a branch that is already checked out, and for a path that exists. |
 | `v` | Compare: open the read-only [Compare](#compare) view for the selected branch. |
@@ -113,6 +114,24 @@ Opened with `v` on a branch; it has no number key and the Branches tab stays lit
 | `esc` | Back to Branches with the selection kept (first clears an active filter) |
 
 The files and diffs are pinned to the hashes taken when the comparison was computed; commits that land on the base later are not shown as changes ("behind main by N commits"). A comparison with no shared history is an error. At most 5000 files are listed.
+
+## Interactive rebase
+Opened with `i` on the current branch; it has no number key and the Branches tab stays lit. It lists the commits since the merge-base with the default base, oldest first; the right pane shows the selected commit. Nothing changes until `enter` is confirmed.
+
+| Key | Action |
+|---|---|
+| `p` `s` `f` `d` | Pick / squash into the commit above / fixup (squash, dropping its message) / drop. `p` also undoes a reword. |
+| `r` | Reword (message modal, `ctrl+s` keeps it); the row is marked `*` |
+| `J` `K` | Move the commit down / up |
+| `enter` | Run the plan. The confirm (default Cancel) says how many commits are rewritten and already pushed, and which reflog entry undoes it. |
+| `esc` | Back to Branches, discarding the plan (from the diff pane: back to the list) |
+| `j` `k` `g` `G` `ctrl+d` `ctrl+u` `tab` | Move, and focus the diff |
+
+Here `f`, `p`, `r` and `/` don't fetch, pull, refresh or filter, and `P`/`F` are refused. Switching views also discards the plan. While the plan runs the view stays; if nothing could be started (the branch moved, tracked changes) the plan is kept.
+
+`i` is refused on another branch, with the same tracked-changes, detached and in-progress rules as `b`, with no default base, with no commits since it, with a merge commit among them, or with more than 200. `enter` refuses a plan that squashes the first commit, drops everything or changes nothing. Message lines starting with `#` are kept.
+
+On a conflict, or a reword a commit hook rejects, the rebase stops: `C` continues (retrying the reword), `S` skips the commit (refused when a step such as the reword is what failed), `X` aborts. If the skipped commit was one that others were being squashed into, the rebase stops for good and only `X` goes on.
 
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.

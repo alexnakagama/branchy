@@ -74,6 +74,13 @@ func (r Runner) RunAllow(ctx context.Context, stdin []byte, okCodes []int, args 
 }
 
 func (r Runner) run(ctx context.Context, stdin []byte, okCodes []int, args []string) (Result, error) {
+	return r.runEnv(ctx, stdin, okCodes, nil, args)
+}
+
+// runEnv is run with extra "KEY=value" variables for this call only. They are
+// added after cleanEnv, so they win over it and over the user's environment.
+// Never build them from repository content.
+func (r Runner) runEnv(ctx context.Context, stdin []byte, okCodes []int, env, args []string) (Result, error) {
 	if len(args) == 0 {
 		return Result{}, errors.New("git: no arguments")
 	}
@@ -90,6 +97,8 @@ func (r Runner) run(ctx context.Context, stdin []byte, okCodes []int, args []str
 	if r.plainPathspecs {
 		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=0")
 	}
+	// exec.Cmd keeps the last value of a repeated variable.
+	cmd.Env = append(cmd.Env, env...)
 	isolate(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	if stdin != nil {

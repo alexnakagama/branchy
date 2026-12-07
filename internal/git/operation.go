@@ -20,7 +20,9 @@ func (r Runner) Continue(ctx context.Context, op Operation) error {
 	if err := r.expectInProgress(ctx, op); err != nil {
 		return err
 	}
-	_, err := r.Run(ctx, nil, string(op), "--continue")
+	cfg, _ := r.resumeState(ctx, op)
+	_, err := r.Run(ctx, nil, append(cfg, string(op), "--continue")...)
+	defer r.tidyRebaseFiles(context.WithoutCancel(ctx))
 	if err != nil && op == OpCherryPick && r.pickIsEmpty(ctx) {
 		return ErrEmptyPick
 	}
@@ -54,7 +56,13 @@ func (r Runner) Skip(ctx context.Context, op Operation) error {
 	if err := r.expectInProgress(ctx, op); err != nil {
 		return err
 	}
-	_, err := r.Run(ctx, nil, string(op), "--skip")
+	cfg, ours := r.resumeState(ctx, op)
+	// `--skip` can't skip an exec line: it would only run it again.
+	if ours && r.stoppedOnExec(ctx) {
+		return errors.New("the rebase stopped on a step, not a commit: C retries it, X aborts")
+	}
+	_, err := r.Run(ctx, nil, append(cfg, string(op), "--skip")...)
+	r.tidyRebaseFiles(context.WithoutCancel(ctx))
 	return err
 }
 
@@ -78,6 +86,7 @@ func (r Runner) Abort(ctx context.Context, op Operation) error {
 	switch op {
 	case OpMerge, OpRebase, OpAm, OpCherryPick, OpRevert:
 		_, err := r.Run(ctx, nil, string(op), "--abort")
+		r.tidyRebaseFiles(context.WithoutCancel(ctx))
 		return err
 	}
 	return errors.New("nothing to abort")

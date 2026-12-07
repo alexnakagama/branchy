@@ -200,6 +200,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.worktreeDetail()
 	case viewCompare:
 		return a.compareDetail()
+	case viewRebase:
+		return a.rebaseDetail()
 	}
 	return a.branchDetail()
 }

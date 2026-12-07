@@ -112,6 +112,23 @@ type integrateMsg struct {
 	err     error
 }
 
+// rebaseScanMsg carries the commits for an interactive rebase (`i`), or why
+// it can't start: refusal is a preflight message from fresh state.
+type rebaseScanMsg struct {
+	scan    git.RebaseScan
+	refusal string
+	err     error
+}
+
+// rebaseMessageMsg carries the message of a commit about to be reworded. seq
+// drops one that arrives after the view was left or reopened.
+type rebaseMessageMsg struct {
+	seq     int
+	commit  git.Commit
+	message string
+	err     error
+}
+
 // pickMsg carries the cherry-pick candidates of a branch (`K`), or why the
 // pick can't start: refusal is a preflight message from fresh state.
 type pickMsg struct {

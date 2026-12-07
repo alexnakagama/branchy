@@ -227,6 +227,8 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startIntegrate(kindMerge, b)
 	case key.Matches(msg, kRebase):
 		return a.startIntegrate(kindRebase, b)
+	case key.Matches(msg, kInteractive):
+		return a.startRebase(b)
 	case key.Matches(msg, kPick):
 		return a.startPick(b)
 	case key.Matches(msg, kCompare):

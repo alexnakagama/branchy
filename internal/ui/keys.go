@@ -62,6 +62,7 @@ Branches
   u          set the upstream (empty input unsets it)
   m          merge into HEAD           b  rebase HEAD onto it
              (both preview what happens and confirm first)
+  i          interactive rebase of the current branch (see below)
   K          cherry-pick: pick commits of the branch that HEAD lacks
              (tick them in a list, then confirm; X undoes the whole pick)
   c          clean up: delete merged, squash-merged and gone branches
@@ -90,6 +91,12 @@ Log
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
   d          drop (confirm)            s  stash all changes
+
+Interactive rebase (i on the current branch)
+  p s f d    pick / squash / fixup / drop the commit
+  r          reword it (ctrl+s keeps the message)
+  J K        move it down / up
+  enter      run the plan (confirm)   esc  back, discarding it
 
 Compare (v on a branch; read-only)
   j k        pick a file, its diff shows on the right
@@ -120,6 +127,15 @@ var (
 	kWorktree = key.NewBinding(key.WithKeys("w"))
 	kUpstream = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "set upstream"))
 	kPrune    = key.NewBinding(key.WithKeys("c"))
+
+	kInteractive = key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "interactive rebase"))
+	kStepPick    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pick"))
+	kStepSquash  = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "squash"))
+	kStepFixup   = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fixup"))
+	kStepDrop    = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "drop"))
+	kStepReword  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reword"))
+	kStepDown    = key.NewBinding(key.WithKeys("J"), key.WithHelp("J", "move commit down"))
+	kStepUp      = key.NewBinding(key.WithKeys("K"), key.WithHelp("K", "move commit up"))
 
 	kToggleBase = key.NewBinding(key.WithKeys("t"))
 
@@ -153,6 +169,12 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if l := a.list(); l.filtering {
 		l.handleKey(msg)
 		return a.syncDetail(false)
+	}
+
+	if a.view == viewRebase {
+		if cmd, ok := a.rebaseKey(msg); ok {
+			return cmd
+		}
 	}
 
 	switch {
@@ -224,6 +246,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.worktreesKey(msg)
 	case viewCompare:
 		return a.compareKey(msg)
+	case viewRebase:
+		return a.navigate(msg)
 	default:
 		return a.logKey(msg)
 	}

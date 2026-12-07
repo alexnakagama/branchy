@@ -18,6 +18,8 @@ const (
 	readTimeout   = 30 * time.Second
 	localTimeout  = 2 * time.Minute // commits may run hooks; rebases take a while
 	remoteTimeout = 10 * time.Minute
+	// Killing a rebase half-way is worse than waiting: hooks run per commit.
+	rebaseTimeout = 30 * time.Minute
 )
 
 type viewID int
@@ -30,6 +32,7 @@ const (
 	viewReflog
 	viewWorktrees
 	viewCompare // opened with v on a branch; no number key
+	viewRebase  // opened with i on the current branch; no number key
 )
 
 // App is the root model.
@@ -51,6 +54,7 @@ type App struct {
 	rl    reflogView
 	cv    compareView
 	wt    worktreesView
+	rb    rebaseView
 	dt    detail
 	dtGen int // generation of the latest detail load
 	// dtCancel stops the superseded detail load's git process.
@@ -141,6 +145,10 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onEditorDone(msg)
 	case cleanupMsg:
 		return a.onCleanup(msg)
+	case rebaseScanMsg:
+		return a.onRebaseScan(msg)
+	case rebaseMessageMsg:
+		return a.onRebaseMessage(msg)
 	case pickMsg:
 		return a.onPick(msg)
 	case amendMsg:
@@ -165,6 +173,8 @@ func (a *App) list() *listModel {
 		return &a.wt.list
 	case viewCompare:
 		return &a.cv.list
+	case viewRebase:
+		return &a.rb.list
 	}
 	return &a.br.list
 }
@@ -181,6 +191,9 @@ func (a *App) navigate(msg tea.KeyPressMsg) tea.Cmd {
 func (a *App) setView(v viewID) tea.Cmd {
 	if a.view == viewCompare && v != viewCompare {
 		a.leaveCompare()
+	}
+	if a.view == viewRebase && v != viewRebase {
+		a.leaveRebase()
 	}
 	a.view = v
 	a.detailFocus = false

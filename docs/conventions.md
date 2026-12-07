@@ -31,6 +31,13 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
 
+## Interactive rebase
+- Extra environment goes through `runEnv`, for one call. `GIT_SEQUENCE_EDITOR` is a shell command: only paths go into it and into `exec` lines, quoted with `shellQuote`. Messages go in files, never on a command line.
+- The todo and message files live in `--git-path branchy-rebase` (0700). They must outlive a stopped rebase; remove them only when no rebase is in progress.
+- Any `exec` or `squash` that acts on "the commit just picked" must be guarded by HEAD having moved: `S` or an emptied commit leaves the previous one at HEAD.
+- Force `commit.cleanup=strip` only together with a comment character no message line starts with (`commentChar`), or `#123 fix` lines are lost. `--continue` and `--skip` need the same config (`resumeState`).
+- git forgets a killed `exec` line: an `exec` that matters must be repeatable and listed twice.
+
 ## Conflicts
 - Name the sides of a conflict by what they are (`sideText`), never by "ours"/"theirs" alone: in a rebase they are the reverse of what the words suggest.
 - Which sides exist comes from `ls-files -u -z`, not the status letters. Re-check it right before writing: `checkout --ours` on a resolved path overwrites the resolution.

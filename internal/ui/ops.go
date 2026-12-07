@@ -94,6 +94,7 @@ func errLine(err error) string {
 func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	a.busy = ""
 	a.dropDetail()
+	left := a.finishRebase(msg.err)
 	a.recordDeleted(msg.deleted)
 	offer := a.sh.offer
 	a.sh.offer = nil
@@ -113,5 +114,5 @@ func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	} else {
 		a.info = msg.name + ": done"
 	}
-	return a.refresh()
+	return tea.Batch(left, a.refresh())
 }

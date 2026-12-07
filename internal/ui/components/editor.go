@@ -12,8 +12,10 @@ import (
 // esc cancels; an empty message can't be submitted.
 type Editor struct {
 	Title string
-	area  textarea.Model
-	err   string
+	// Submit names what ctrl+s does; "commit" when empty.
+	Submit string
+	area   textarea.Model
+	err    string
 }
 
 // NewEditor builds an editor with an initial value.
@@ -58,6 +60,10 @@ func (e Editor) View(t Theme, width, height int) string {
 	if e.err != "" {
 		parts = append(parts, t.Error.Render(e.err))
 	}
-	parts = append(parts, t.Dim.Render("ctrl+s: commit   esc: cancel"))
+	submit := e.Submit
+	if submit == "" {
+		submit = "commit"
+	}
+	parts = append(parts, t.Dim.Render("ctrl+s: "+submit+"   esc: cancel"))
 	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
 }
