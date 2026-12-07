@@ -41,18 +41,22 @@ Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not r
 
 Before `m`/`b`/`K` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
 
-While a merge, rebase or cherry-pick is in progress the banner says what is left: "resolve conflicts, stage them" (stage a resolved file with `space` in Status, which asks first) or "READY: C to …". The footer shows `C`/`S`/`X`.
+While a merge, rebase or cherry-pick is in progress the banner says what is left: "N conflicted, O/T/e/space in Status" (see [Status](#status)) or "no conflicts left, C to continue". The footer shows `C`/`S`/`X`.
 
 ## Status
 | Key | Action |
 |---|---|
 | `space` | Stage / unstage selected file |
-| `a` | Stage all |
+| `a` | Stage all. With conflicts left it confirms first (default Cancel): they are all marked resolved as they are. |
 | `x` | Discard changes to selected file (confirm) |
 | `c` | Commit (message modal) |
 | `A` | Amend last commit (message modal prefilled) |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
 | `tab` | Focus the diff pane: hunk mode |
+| `O` / `T` | Conflicted file only: take ours / theirs whole and stage it (confirm, default Cancel; the confirm says what that side is, which swaps in a rebase). A side that has no version of the file deletes it, and the confirm says DELETE. |
+| `e` | Conflicted file only: open it in your git editor (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`). It does not mark the file resolved; `space` does (confirm). |
+
+`O`/`T`/`e` work after a merge, rebase, cherry-pick or stash pop. Symlink and submodule conflicts are refused. `O`/`T` are also refused if the file is no longer conflicted or the operation in progress changed since the confirm opened.
 
 ### Status: hunk mode (diff pane focused)
 Works on plain modifications of tracked files. Untracked, conflicted, binary, new, deleted, renamed and mode-only changes are refused with a message pointing at the whole-file keys.

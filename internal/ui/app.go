@@ -181,11 +181,7 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case opDoneMsg:
 		a.busy = ""
-		a.patch = nil // the diff on screen is out of date until it reloads
-		a.dtGen++     // and so is any load still in flight
-		if a.dtCancel != nil {
-			a.dtCancel()
-		}
+		a.dropDetail()
 		a.recordDeleted(msg.deleted)
 		offer := a.offer
 		a.offer = nil
@@ -202,6 +198,10 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.refresh()
 	case integrateMsg:
 		return a.onIntegrate(msg)
+	case editorReadyMsg:
+		return a.onEditorReady(msg)
+	case editorDoneMsg:
+		return a.onEditorDone(msg)
 	case cleanupMsg:
 		return a.onCleanup(msg)
 	case pickMsg:
@@ -553,6 +553,16 @@ func (a *App) syncDetail(force bool) tea.Cmd {
 	}
 }
 
+// dropDetail forgets the diff on screen after the repository may have changed:
+// it is out of date until it reloads, and so is any load still in flight.
+func (a *App) dropDetail() {
+	a.patch = nil
+	a.dtGen++
+	if a.dtCancel != nil {
+		a.dtCancel()
+	}
+}
+
 // detailRequest describes what the right pane should show for the active
 // view: a key identifying the request, a title, and a function that fetches it.
 func (a *App) detailRequest() (key, title string, load detailLoader) {
@@ -867,6 +877,9 @@ func (a *App) hintLine() string {
 		s = "enter switch  n new  R ren  d del  m merge  b rebase  c clean  w tree"
 	case viewStatus:
 		s = "space stage  a all  x discard  c commit  A amend  s stash  tab hunks"
+		if e, ok := a.st.selected(); ok && e.sec == secConflict {
+			s = "O ours  T theirs  e edit  space resolved  c commit  s stash"
+		}
 		if a.detailFocus {
 			s = "n/N hunk  space stage/unstage hunk  x discard hunk  j/k scroll  tab files"
 		}

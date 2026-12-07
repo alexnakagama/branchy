@@ -225,7 +225,23 @@ func (r Runner) Continue(ctx context.Context, op Operation) error {
 		return err
 	}
 	_, err := r.Run(ctx, nil, string(op), "--continue")
+	if err != nil && op == OpCherryPick && r.pickIsEmpty(ctx) {
+		return ErrEmptyPick
+	}
 	return err
+}
+
+// ErrEmptyPick is returned by Continue when resolving the conflicts left
+// nothing of the commit being picked.
+var ErrEmptyPick = errors.New("nothing is left of this commit: skip it (S)")
+
+// pickIsEmpty reports whether a commit is being picked and nothing is staged.
+func (r Runner) pickIsEmpty(ctx context.Context) bool {
+	if _, err := r.Run(ctx, nil, "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"); err != nil {
+		return false
+	}
+	_, err := r.Run(ctx, nil, "diff", "--cached", "--quiet", "--no-ext-diff")
+	return err == nil
 }
 
 // Skip drops the commit an in-progress rebase or cherry-pick stopped on and
@@ -305,7 +321,7 @@ func (r Runner) Unstage(ctx context.Context, f FileChange) error {
 // deleted, tracked files are restored to HEAD. The caller must confirm first.
 func (r Runner) Discard(ctx context.Context, f FileChange) error {
 	if f.Conflict {
-		return errors.New("resolve the conflict outside branchy before discarding")
+		return errors.New("resolve the conflict before discarding")
 	}
 	if f.Untracked() {
 		_, err := r.Run(ctx, nil, "clean", "--force", "--quiet", "--", f.Path)

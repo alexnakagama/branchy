@@ -193,12 +193,7 @@ func continueRefusal(st git.Status, op git.Operation) string {
 	case op != git.OpMerge && op != git.OpRebase && op != git.OpCherryPick:
 		return fmt.Sprintf("finish the %s outside branchy, or X to abort", op)
 	case st.HasConflict:
-		n := 0
-		for _, f := range st.Files {
-			if f.Conflict {
-				n++
-			}
-		}
+		n := conflictCount(st)
 		if n == 1 {
 			return "1 conflicted file left: resolve it and stage it with space in Status"
 		}
@@ -272,28 +267,41 @@ func opHints(op git.Operation) string {
 	return "X abort  "
 }
 
+// conflictCount is the number of unmerged files.
+func conflictCount(st git.Status) int {
+	n := 0
+	for _, f := range st.Files {
+		if f.Conflict {
+			n++
+		}
+	}
+	return n
+}
+
 // bannerFor is the warning shown under the header for this state, if any.
 func bannerFor(st git.Status, op git.Operation) string {
 	name := strings.ToUpper(string(op))
+	// What is left to do comes first: a narrow terminal cuts the end.
+	left := fmt.Sprintf("%d conflicted, O/T/e/space in Status", conflictCount(st))
 	switch op {
 	case git.OpMerge:
 		if st.HasConflict {
-			return " MERGE IN PROGRESS: resolve conflicts, stage them (space in Status), C to continue, X to abort "
+			return " MERGE IN PROGRESS: " + left + ", X to abort "
 		}
-		return " MERGE READY: C to commit the merge, or X to abort "
+		return " MERGE READY: no conflicts left, C to continue, X to abort "
 	case git.OpRebase:
 		if st.HasConflict {
-			return " REBASE IN PROGRESS: resolve conflicts, stage them (space in Status), C continue, S skip, X abort "
+			return " REBASE IN PROGRESS: " + left + ", S skip, X abort "
 		}
-		return " REBASE READY: C to continue, S to skip this commit, X to abort "
+		return " REBASE READY: no conflicts left, C to continue, S to skip, X to abort "
 	case git.OpCherryPick:
 		if st.HasConflict {
-			return " CHERRY-PICK IN PROGRESS: resolve, stage (space in Status), C continue, S skip, X undo all picks "
+			return " CHERRY-PICK IN PROGRESS: " + left + ", S skip, X undo all picks "
 		}
-		return " CHERRY-PICK READY: C to continue, S to skip this commit, X to undo all picks "
+		return " CHERRY-PICK READY: no conflicts left, C to continue, S to skip, X to undo all picks "
 	case git.OpNone:
 		if st.HasConflict {
-			return " Conflicts present: resolve them outside branchy "
+			return " CONFLICTS: " + left + " "
 		}
 		return ""
 	}

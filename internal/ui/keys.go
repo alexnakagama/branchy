@@ -64,10 +64,13 @@ Branches
   v          compare: files the branch changes against the base, with diffs
 
 Status
-  space      stage / unstage           a  stage all
+  space      stage / unstage           a  stage all (confirm if conflicted)
   x          discard changes (confirm)
   c          commit                    A  amend last commit
   s          stash all changes (optional message)
+  O T        conflicted file: take ours / theirs whole (confirm)
+  e          conflicted file: open in your git editor
+             (then space marks it resolved)
   tab        diff pane: hunk mode
     n N      next / previous hunk
     space    stage hunk (unstage in the staged section)
@@ -116,6 +119,9 @@ var (
 	kDiscard  = key.NewBinding(key.WithKeys("x"))
 	kCommit   = key.NewBinding(key.WithKeys("c"))
 	kAmend    = key.NewBinding(key.WithKeys("A"))
+	kOurs     = key.NewBinding(key.WithKeys("O"))
+	kTheirs   = key.NewBinding(key.WithKeys("T"))
+	kEdit     = key.NewBinding(key.WithKeys("e"))
 
 	kNextHunk = key.NewBinding(key.WithKeys("n"))
 	kPrevHunk = key.NewBinding(key.WithKeys("N"))

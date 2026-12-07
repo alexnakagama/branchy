@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/alexnakagama/branchy/internal/git"
+import (
+	"os/exec"
+
+	"github.com/alexnakagama/branchy/internal/git"
+)
 
 // Messages produced by tea.Cmds. Every git call reports back through one of
 // these; nothing blocks in Update or View.
@@ -122,3 +126,13 @@ type cleanupMsg struct {
 	cands []git.Candidate
 	err   error
 }
+
+// editorReadyMsg carries the editor command for a conflicted file, built by
+// internal/git; the UI only hands it to tea.ExecProcess.
+type editorReadyMsg struct {
+	cmd *exec.Cmd
+	err error
+}
+
+// editorDoneMsg reports that the editor exited and the TUI is back.
+type editorDoneMsg struct{ err error }

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -141,7 +142,7 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 	e, ok := a.st.selected()
 	switch {
 	case key.Matches(msg, kStageAll):
-		return a.mutate("stage all", localTimeout, a.git.StageAll)
+		return a.stageAll()
 	case key.Matches(msg, kStash):
 		return a.startStash()
 	case key.Matches(msg, kCommit):
@@ -150,6 +151,12 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startAmend()
 	case !ok:
 		return a.navigate(msg)
+	case e.sec == secConflict && key.Matches(msg, kOurs):
+		return a.takeSide(e.file, git.SideOurs)
+	case e.sec == secConflict && key.Matches(msg, kTheirs):
+		return a.takeSide(e.file, git.SideTheirs)
+	case e.sec == secConflict && key.Matches(msg, kEdit):
+		return a.editConflict(e.file)
 	case key.Matches(msg, kSpace):
 		f := e.file
 		if e.sec == secConflict {
@@ -167,9 +174,21 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 	return a.navigate(msg)
 }
 
+// stageAll stages everything. With conflicts left that also marks them all
+// resolved, markers included, and gives up O/T on them, so it asks first.
+func (a *App) stageAll() tea.Cmd {
+	run := func() tea.Cmd { return a.mutate("stage all", localTimeout, a.git.StageAll) }
+	n := conflictCount(a.repo)
+	if n == 0 {
+		return run()
+	}
+	return a.confirm(fmt.Sprintf("Stage all, including %s?\nEach is marked resolved exactly as it is now, including any conflict markers left in it.",
+		plural(n, "conflicted file")), true, run)
+}
+
 func (a *App) discard(f git.FileChange) tea.Cmd {
 	if f.Conflict {
-		a.err = "resolve the conflict outside branchy before discarding"
+		a.err = "resolve the conflict first (O, T or e) before discarding"
 		return nil
 	}
 	text := "Discard all changes to " + sanitize(f.Path) + "?\nThis cannot be undone."

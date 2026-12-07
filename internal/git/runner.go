@@ -28,6 +28,10 @@ type Runner struct {
 	// take no user pathspec but use pathspec magic internally (`stash -u`
 	// leaves untracked files behind with literal pathspecs on).
 	plainPathspecs bool
+
+	// userEditor keeps the user's GIT_EDITOR instead of forcing `true`. Only
+	// for asking git which editor to use.
+	userEditor bool
 }
 
 // ErrOutputTooLarge is returned when a command prints more than maxOutput bytes.
@@ -77,6 +81,12 @@ func (r Runner) run(ctx context.Context, stdin []byte, okCodes []int, args []str
 	full := append([]string{"-C", r.Dir, "-c", "core.fsmonitor=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = cleanEnv(os.Environ())
+	if r.userEditor {
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_EDITOR=") })
+		if v, ok := os.LookupEnv("GIT_EDITOR"); ok {
+			cmd.Env = append(cmd.Env, "GIT_EDITOR="+v)
+		}
+	}
 	if r.plainPathspecs {
 		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=0")
 	}
@@ -135,20 +145,48 @@ func lastLine(s string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
+// editor returns the editor git would open: GIT_EDITOR, core.editor, VISUAL,
+// EDITOR or git's default, in that order.
+func (r Runner) editor(ctx context.Context) (string, error) {
+	r.userEditor = true
+	res, err := r.Run(ctx, nil, "var", "GIT_EDITOR")
+	if err != nil {
+		return "", fmt.Errorf("no editor: set GIT_EDITOR or core.editor: %w", err)
+	}
+	ed := strings.TrimSuffix(res.Stdout, "\n")
+	if strings.TrimSpace(ed) == "" {
+		return "", errors.New("no editor: set GIT_EDITOR or core.editor")
+	}
+	return ed, nil
+}
+
+// redirectVars point git away from the directory it is run in.
+var redirectVars = []string{
+	"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+}
+
+// anchoredEnv is the user's environment without redirectVars, for programs the
+// user interacts with.
+func anchoredEnv(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(redirectVars, k)
+	})
+}
+
 // cleanEnv forces a stable, non-interactive environment and drops variables
 // that would redirect git away from the directory given with -C. Literal
 // pathspecs make file names with glob or magic characters safe to pass.
 func cleanEnv(env []string) []string {
 	drop := map[string]bool{
-		"GIT_DIR": true, "GIT_WORK_TREE": true, "GIT_INDEX_FILE": true,
-		"GIT_OBJECT_DIRECTORY": true, "GIT_COMMON_DIR": true, "GIT_NAMESPACE": true,
 		"LC_ALL": true, "GIT_TERMINAL_PROMPT": true, "GIT_PAGER": true,
 		"GIT_EDITOR": true, "GIT_OPTIONAL_LOCKS": true, "GIT_LITERAL_PATHSPECS": true,
 		"GIT_EXTERNAL_DIFF": true,
 		"GIT_ASKPASS":       true, "SSH_ASKPASS": true, "SSH_ASKPASS_REQUIRE": true,
 	}
-	out := make([]string, 0, len(env)+4)
-	for _, kv := range env {
+	out := make([]string, 0, len(env)+7)
+	for _, kv := range anchoredEnv(env) {
 		k, _, _ := strings.Cut(kv, "=")
 		if !drop[k] {
 			out = append(out, kv)

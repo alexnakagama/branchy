@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: M0–M14 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
+Status: M0–M15 are implemented. Remaining TODO(verify): the minimum git version has been tested only on git 2.56.
 
 Each milestone ends green on `gofmt -l . && go vet ./... && go test ./...`.
 
@@ -97,7 +97,7 @@ Build in this order; each step ends green on the verify command, and parsers get
 4. **UI, `C` continue and `S` skip.** Global keys next to `X`. `continueRefusal`/`skipRefusal` on the loaded state; `S` asks first (default Cancel). The banner names `C`/`S`/`X` and says whether conflicts remain.
 5. **Tests and docs.** UI flow tests for the preview, the refusals, conflict then continue and conflict then skip. Update `keys.md`, `architecture.md` and `conventions.md`, mark this section implemented, then run the code reviewer and fix its findings.
 
-Out of scope for M9: continuing a cherry-pick, revert or `am`; a conflict-resolution UI; interactive rebase; rebasing the selected branch onto HEAD; merge strategy options; "stash and merge".
+Out of scope for M9: continuing a cherry-pick, revert or `am`; interactive rebase; rebasing the selected branch onto HEAD; merge strategy options; "stash and merge".
 
 ## M10: Branch cleanup (implemented, see [ADR 0007](decisions/0007-branch-cleanup.md))
 Build in this order; each step ends green on the verify command, and parsers get fixture tests first. The detailed plan is [plans/archive/branch-cleanup.md](plans/archive/branch-cleanup.md).
@@ -140,8 +140,13 @@ Branches checked out in another worktree carry a `wt` tag and can't be checked o
 
 Out of scope for M14: switching branchy into another worktree, lock/unlock, move, `--force` remove.
 
+## M15: Conflict resolution (implemented, see [ADR 0012](decisions/0012-conflict-resolution.md))
+In the Status view, on a conflicted file: `O` take ours, `T` take theirs (both confirm), `e` open in the editor, `space` mark resolved. Works for merge, rebase, cherry-pick and stash pop.
+
+Out of scope for M15: picking individual conflict hunks, `git mergetool`, symlink and submodule conflicts, continuing automatically.
+
 ## Out of scope for the MVP
-Conflict resolution UI, interactive rebase, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
+Interactive rebase, submodules. (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 
 ## Environment assumptions
 - Minimum git 2.30 (`switch`, `--end-of-options`, `--porcelain=v2`). TODO(verify): only exercised on git 2.56 so far.

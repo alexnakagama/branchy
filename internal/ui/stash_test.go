@@ -156,7 +156,7 @@ func TestStashConflictedPopShowsBanner(t *testing.T) {
 	if a.err == "" || stashCount(t, dir) != 1 {
 		t.Fatalf("a conflicted pop must fail and keep the stash (err=%q)", a.err)
 	}
-	mustContain(t, a, "Conflicts present")
+	mustContain(t, a, "CONFLICTS: 1 conflicted")
 }
 
 func TestStashAndSwitchOffer(t *testing.T) {

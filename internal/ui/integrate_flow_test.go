@@ -207,7 +207,7 @@ func TestMergeConflictThenContinue(t *testing.T) {
 	if a.err == "" {
 		t.Fatal("a conflicting merge must report an error")
 	}
-	mustContain(t, a, "MERGE IN PROGRESS", "C to continue")
+	mustContain(t, a, "MERGE IN PROGRESS", "1 conflicted, O/T/e/space")
 
 	press(t, a, "C")
 	if !strings.Contains(a.err, "1 conflicted file left") || a.busy != "" {

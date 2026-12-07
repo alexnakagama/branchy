@@ -29,6 +29,12 @@
 - Only `refs/heads/` and `refs/remotes/` refs are integrated, passed after `--end-of-options`. The branch's short name is passed instead only when `rev-parse --symbolic-full-name` maps it to exactly that ref, so the merge message reads "Merge branch 'feature'" and an ambiguous name (a tag of the same name) can't pick another object.
 - `Continue`/`Skip` re-check `InProgress` and refuse a mismatch. `Continue` accepts a merge, rebase or cherry-pick; `Skip(ctx, op)` a rebase or cherry-pick. Continuing revert and `am` is out of scope.
 
+## Conflicts
+- Name the sides of a conflict by what they are (`sideText`), never by "ours"/"theirs" alone: in a rebase they are the reverse of what the words suggest.
+- Which sides exist comes from `ls-files -u -z`, not the status letters. Re-check it right before writing: `checkout --ours` on a resolved path overwrites the resolution.
+- Before git or an editor writes a path, refuse one below a symlink or file, and one that is now a directory: git's forced checkout deletes what is in the way.
+- The editor comes from `git var GIT_EDITOR` with the user's own `GIT_EDITOR` (`Runner.userEditor`; every other call forces `true`). The command is `sh -c '<editor> "$@"' <editor> <abs path>`, so the path is never parsed by the shell. Only `internal/git` builds it; the UI only passes it to `tea.ExecProcess`.
+
 ## Worktrees
 - `worktree list --porcelain` is parsed without `-z` (git 2.36; the minimum is 2.30), the one exception to the `-z` rule. Distrust a record whose path line is not followed by `HEAD` or `bare`: skip and report it, and check every linked entry against `<common-dir>/worktrees/*/gitdir`. New parsers don't copy this.
 - Worktree paths are passed after `--`. A path to remove must equal a `ListWorktrees` entry, never user input. Remove and prune take what the user confirmed and refuse with `ErrPreviewStale` if it changed.

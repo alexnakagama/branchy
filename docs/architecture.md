@@ -1,6 +1,6 @@
 # Architecture
 
-> M0–M14 are implemented. The MVP scope in the roadmap is covered.
+> M0–M15 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
 - `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
@@ -15,11 +15,13 @@
   - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream).
   - `cherrypick.go`: `CherryCandidates` (`log --cherry-pick --right-only --no-merges --reverse`, capped at 200, returns the HEAD hash it scanned against) and `CherryPick` (full-hash check, `ErrPreviewStale` guard, shared `preflight`, `cherry-pick --end-of-options <hashes>`).
   - `cleanup.go`: `DefaultBase`, `MergedInto`, `CleanupCandidates` (merged, squash/rebase-merged via `git cherry` and `patch-id`, gone) and `DeleteBranches` (re-checks each hash).
+  - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
   - `actions.go`: mutations (switch/create/rename/delete branch (delete returns the hash it removed), merge and rebase against a preview, the `preflight` they share with cherry-pick, continue/skip, abort, stage/unstage/discard, commit/amend, fetch, pull `--ff-only`, push). Every user-supplied branch name goes through `ValidateBranchName`.
 - `internal/ui`: Bubble Tea models.
   - `app.go`: root model; active view, layout, status bar, modals, the busy lock and refresh; routes messages.
   - `hunks.go`: hunk mode of the Status diff pane (selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
+  - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`App.deleted`) and the `n`/`R` actions.
@@ -32,7 +34,7 @@
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
-          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg -> root Update
+          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog + worktrees)
           -> on error: first lines of stderr shown in the status bar
 ```
@@ -52,10 +54,18 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 6 | Worktrees | main worktree, then linked ones | path, HEAD and recent commits |
 | `v` on a branch | Compare | files the branch changes against its base, with a summary header | diff of the selected file |
 
-Merge/rebase conflicts are detected from status and shown as a banner. Files are resolved in an editor and staged with `space`; the merge, rebase or cherry-pick is then finished with `C` (or a rebase or cherry-pick commit skipped with `S`) inside the app.
+Merge/rebase conflicts are detected from status and shown as a banner. Files are resolved with `O`/`T`, or in an editor (`e`) and then staged with `space`; the merge, rebase or cherry-pick is then finished with `C` (or a rebase or cherry-pick commit skipped with `S`) inside the app.
 
 ## Merge and rebase (M9)
 See [ADR 0006](decisions/0006-merge-rebase-flow.md). `m`/`b` run `integrateRefusal` on the loaded state, then a Cmd (`busy = "checking merge"`) re-reads `Status` and `InProgress`, repeats the refusal on fresh state and computes `git.Integration`. Update gets `integrateMsg` and shows the refusal, "already up to date", or a confirm built by `previewText`. On yes, `a.mutate` runs `Merge`/`Rebase` with the preview; the git layer refuses a ref outside `refs/heads/`/`refs/remotes/`, tracked changes, and a HEAD or target that moved since the preview. `C`/`S` check `continueRefusal`/`skipRefusal` on loaded state and run `Continue`/`Skip`, which re-check the operation in progress. The refusal, preview and banner texts are pure functions with table tests.
+
+## Conflict resolution (M15)
+See [ADR 0012](decisions/0012-conflict-resolution.md). `O`/`T` on a conflict row open a destructive confirm that runs `a.mutate`: it re-reads `InProgress` and then calls `Resolve`, which re-reads the file's stages. `e` is the one flow that leaves the TUI:
+```
+e -> Cmd: git.EditorCmd -> editorReadyMsg -> tea.ExecProcess (TUI suspended)
+  -> editorDoneMsg -> drop the diff on screen, refresh
+```
+`busy` stays set from the key press until `editorDoneMsg`. If the app context was cancelled meanwhile (an interrupt typed while a line-mode editor waited), it quits.
 
 ## Worktrees (M14)
 See [ADR 0011](decisions/0011-worktrees.md). `Branch.Worktree` (from the branch listing itself) drives the `wt` tag and the up-front refusals (`refuseElsewhere`). Every refresh also lists the worktrees (`worktreesMsg`, which can carry a partial list plus an error). `w` opens a prompt and runs `AddWorktree`; `d` and `c` in view `6` refuse on loaded state, confirm, and run `RemoveWorktree`/`PruneWorktrees` through `a.mutate`. `RemoveWorktree` re-reads the list, compares it with what was confirmed and inspects the target directory before git removes it; `PruneWorktrees` compares the set of missing worktrees. When the header doesn't fit, inactive tabs shrink to their numbers.

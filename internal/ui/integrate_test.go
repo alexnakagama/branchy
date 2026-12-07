@@ -152,14 +152,14 @@ func TestBannerAndHints(t *testing.T) {
 		op   git.Operation
 		want []string
 	}{
-		{"merge conflicts", conflict, git.OpMerge, []string{"MERGE IN PROGRESS", "stage them (space in Status)", "C to continue", "X to abort"}},
-		{"merge ready", git.Status{}, git.OpMerge, []string{"MERGE READY", "C to commit the merge", "X to abort"}},
-		{"rebase conflicts", conflict, git.OpRebase, []string{"REBASE IN PROGRESS", "C continue", "S skip", "X abort"}},
-		{"rebase ready", git.Status{}, git.OpRebase, []string{"REBASE READY", "C to continue", "S to skip"}},
-		{"cherry-pick conflicts", conflict, git.OpCherryPick, []string{"CHERRY-PICK IN PROGRESS", "C continue", "S skip", "X undo all picks"}},
+		{"merge conflicts", conflict, git.OpMerge, []string{"MERGE IN PROGRESS", "1 conflicted, O/T/e/space", "X to abort"}},
+		{"merge ready", git.Status{}, git.OpMerge, []string{"MERGE READY", "no conflicts left, C to continue", "X to abort"}},
+		{"rebase conflicts", conflict, git.OpRebase, []string{"REBASE IN PROGRESS", "1 conflicted, O/T/e/space", "S skip", "X abort"}},
+		{"rebase ready", git.Status{}, git.OpRebase, []string{"REBASE READY", "no conflicts left, C to continue", "S to skip"}},
+		{"cherry-pick conflicts", conflict, git.OpCherryPick, []string{"CHERRY-PICK IN PROGRESS", "1 conflicted, O/T/e/space", "S skip", "X undo all picks"}},
 		{"cherry-pick ready", git.Status{}, git.OpCherryPick, []string{"CHERRY-PICK READY", "C to continue", "S to skip", "X to undo all picks"}},
 		{"revert", git.Status{}, git.OpRevert, []string{"REVERT IN PROGRESS: finish it outside branchy, or X to abort"}},
-		{"stray conflict", conflict, git.OpNone, []string{"Conflicts present"}},
+		{"stray conflict", conflict, git.OpNone, []string{"CONFLICTS: 1 conflicted, O/T/e/space"}},
 	}
 	for _, c := range cases {
 		got := bannerFor(c.st, c.op)
@@ -182,6 +182,49 @@ func TestBannerAndHints(t *testing.T) {
 	if opHints(git.OpNone) != "" || !strings.Contains(opHints(git.OpRebase), "S skip") ||
 		strings.Contains(opHints(git.OpMerge), "S skip") || !strings.Contains(opHints(git.OpMerge), "C continue") {
 		t.Error("footer hints do not match the operation")
+	}
+}
+
+func TestSideText(t *testing.T) {
+	cases := []struct {
+		op           git.Operation
+		ours, theirs string
+	}{
+		{git.OpMerge, "the version on HEAD", "incoming version being merged"},
+		{git.OpCherryPick, "the version on HEAD", "commit being picked"},
+		{git.OpRebase, "new base, with the commits replayed so far", "your commit being replayed"},
+		{git.OpNone, "before the apply", "the stash"},
+		{git.OpRevert, "the version on HEAD", "result of the revert"},
+		{git.OpAm, "the version on HEAD", "patch being applied"},
+	}
+	for _, c := range cases {
+		if got := sideText(c.op, git.SideOurs); !strings.Contains(got, c.ours) || !strings.Contains(got, `"ours"`) {
+			t.Errorf("%q ours: %q", c.op, got)
+		}
+		if got := sideText(c.op, git.SideTheirs); !strings.Contains(got, c.theirs) || !strings.Contains(got, `"theirs"`) {
+			t.Errorf("%q theirs: %q", c.op, got)
+		}
+	}
+}
+
+func TestTakeText(t *testing.T) {
+	// Which of ours/theirs deletes the file, per unmerged kind.
+	missing := map[string][2]bool{
+		"DD": {true, true}, "AU": {false, true}, "UD": {false, true},
+		"UA": {true, false}, "DU": {true, false}, "AA": {false, false}, "UU": {false, false},
+	}
+	for xy, want := range missing {
+		f := git.FileChange{Path: "c.txt", X: xy[0], Y: xy[1], Conflict: true}
+		for i, s := range []git.Side{git.SideOurs, git.SideTheirs} {
+			text := takeText(git.OpMerge, f, s)
+			if got := strings.HasPrefix(text, "DELETE c.txt?"); got != want[i] {
+				t.Errorf("%s side %d: %q", xy, s, text)
+			}
+		}
+	}
+	f := git.FileChange{Path: "c\x1b.txt", X: 'U', Y: 'U', Conflict: true}
+	if got := takeText(git.OpRebase, f, git.SideOurs); !strings.Contains(got, "continuing drops it") || strings.ContainsRune(got, 0x1b) {
+		t.Errorf("rebase ours: %q", got)
 	}
 }
 
