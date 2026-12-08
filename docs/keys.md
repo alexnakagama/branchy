@@ -4,6 +4,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 
 > **Seeing empty boxes or `?` instead of icons?** branchy draws [Nerd Font](https://www.nerdfonts.com) icons by default. Without such a font, start it with `BRANCHY_ICONS=unicode branchy`.
 
+Diffs are syntax highlighted; start with `BRANCHY_SYNTAX=off branchy` to turn that off.
+
 ## Global
 | Key | Action |
 |---|---|

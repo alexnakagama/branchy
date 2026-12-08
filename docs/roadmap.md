@@ -178,7 +178,7 @@ The detailed plan is [plans/archive/rich-detail.md](plans/archive/rich-detail.md
 
 Diffs with a line-number gutter, tinted lines, highlighted words and one header bar per file; structured headers for commits, branches, worktrees and stashes; resizing redraws without running git.
 
-Out of scope for M20: syntax highlighting, side-by-side diffs, wrapping long lines.
+Out of scope for M20: side-by-side diffs, wrapping long lines. (Syntax highlighting moved to M24.)
 
 ## M21: Log graph (planned)
 A `--graph` column in Log. It needs a parser change and its own plan.
@@ -192,6 +192,11 @@ Out of scope for M22: saving drafts to disk, commit templates, pushing tags, for
 
 ## M23: Committed, not pushed (implemented, see [ADR 0017](decisions/0017-unpushed-section.md))
 Status lists the files of unpushed commits with their line counts and diffs, read-only.
+
+## M24: Syntax highlighting (implemented, see [ADR 0018](decisions/0018-syntax-highlighting.md))
+The detailed plan is [plans/archive/syntax-highlighting.md](plans/archive/syntax-highlighting.md).
+
+Code tokens colored in every diff pane, keeping the line tints and changed words; `BRANCHY_SYNTAX=off` turns it off.
 
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)

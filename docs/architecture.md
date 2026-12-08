@@ -118,5 +118,7 @@ The right pane is filled in two steps. The loader Cmd runs git once and returns 
 
 `renderDiff` (`diffview.go`, row layout in `diffrows.go`, header bar in `diffhead.go`, changed words in `worddiff.go`; the Cmds are in `detail_load.go`) returns `rows` and `rowOf`, the row of every source line. Hunk mode maps `Hunk.Start` through `rowOf`. Commit, branch, worktree and stash headers are drawn by `kvBlock` (`kv.go`); the commit one (`commit_head.go`, shared by Log, Reflog and Rebase) is filled by `git.CommitInfo`, while `git.Show` returns only the stat and patch.
 
+Syntax colors (M24, [ADR 0018](decisions/0018-syntax-highlighting.md)) come from `syntax.go`, which turns a hunk into byte spans with `github.com/alecthomas/chroma/v2` (the one dependency outside Charm, used only for lexing). `paintSpans` (`diffrows.go`) merges them with the changed words.
+
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

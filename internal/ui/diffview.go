@@ -1,14 +1,17 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/alecthomas/chroma/v2"
 )
 
 // The diff renderer: git's unified format drawn with line numbers, tinted
-// added and removed lines, highlights on changed words and one header bar per
-// file. Anything it does not recognise (a stat block, a combined diff) passes
+// added and removed lines, syntax colors, highlights on changed words and one
+// header bar per file. Anything it does not recognise (a stat block, a combined diff) passes
 // through colored line by line.
 
 // gutter says which line-number columns a diff pane has room for.
@@ -41,7 +44,14 @@ type diffRenderer struct {
 	mode   gutter
 	digits int // width of one line-number column
 
-	add, del, addWord, delWord, num painter
+	addWord, delWord, num painter
+	// The painters of context, added and removed lines, one per token class;
+	// tokNone is the color of the line itself.
+	ctxTok, addTok, delTok [tokCount]painter
+
+	path     string                  // of the file being drawn
+	lexers   map[string]chroma.Lexer // by file name: matching one is slow
+	deadline time.Time               // when lexing stops, set by the first hunk lexed
 }
 
 // painter is a style reduced to the escape sequences around its text. A diff
@@ -51,6 +61,19 @@ type painter struct{ open, close string }
 func newPainter(s lipgloss.Style) painter {
 	open, end, _ := strings.Cut(s.Render("\x00"), "\x00")
 	return painter{open, end}
+}
+
+// tokenPainters are the painters of a line in style base: base itself for
+// plain text, its foreground replaced for every token class.
+func tokenPainters(base lipgloss.Style, plain painter) (out [tokCount]painter) {
+	out[tokNone] = plain
+	if !syntaxOn {
+		return out
+	}
+	for c := tokNone + 1; c < tokCount; c++ {
+		out[c] = newPainter(base.Foreground(syntaxFg[c]))
+	}
+	return out
 }
 
 func (p painter) paint(sb *strings.Builder, text string) {
@@ -72,7 +95,9 @@ func renderDiff(text string, width int) (rows []string, rowOf []int) {
 		rows:  make([]string, 0, len(src)),
 		rowOf: make([]int, len(src)),
 		width: width, mode: gutterMode(width), digits: numberWidth(src),
-		add: newPainter(styleAddLine), del: newPainter(styleDelLine),
+		ctxTok:  tokenPainters(lipgloss.NewStyle(), painter{}),
+		addTok:  tokenPainters(styleAddLine, newPainter(styleAddLine)),
+		delTok:  tokenPainters(styleDelLine, newPainter(styleDelLine)),
 		addWord: newPainter(styleAddWord), delWord: newPainter(styleDelWord),
 		num: newPainter(styleGutter),
 	}
@@ -128,6 +153,7 @@ func (r *diffRenderer) file(i int) int {
 	bar := len(r.rows)
 	r.rows = append(r.rows, "")
 	h, i := r.fileHeader(i, bar)
+	r.path = h.file.Path
 	for i < len(r.src) {
 		oldN, oldLen, newN, newLen, ok := parseHunkHeader(r.src[i])
 		if !ok {
@@ -181,27 +207,59 @@ lines:
 		end++
 	}
 	marks := r.pairs(start, end)
+	toks := r.highlight(start, end)
 	for i = start; i < end; i++ {
 		l := r.src[i]
 		switch sign(l) {
 		case '+':
 			h.added++
-			r.emit(i, r.tinted(0, newN, l, marks[i-start], r.add, r.addWord))
+			r.emit(i, r.tinted(0, newN, l, marks[i-start], toks[i-start], &r.addTok, r.addWord))
 			newN++
 		case '-':
 			h.deleted++
-			r.emit(i, r.tinted(oldN, 0, l, marks[i-start], r.del, r.delWord))
+			r.emit(i, r.tinted(oldN, 0, l, marks[i-start], toks[i-start], &r.delTok, r.delWord))
 			oldN++
 		case '\\':
 			r.emit(i, r.cut(r.numbers(0, 0)+styleDim.Render(l)))
 		default:
-			text, _ := cutCells(l, r.textWidth())
-			r.emit(i, r.numbers(oldN, newN)+text)
+			r.emit(i, r.context(oldN, newN, l, toks[i-start]))
 			oldN++
 			newN++
 		}
 	}
 	return end
+}
+
+// highlight lexes the hunk lines in [start,end). The result is indexed from
+// start, with nil for every line that gets no token colors.
+func (r *diffRenderer) highlight(start, end int) [][]tokSpan {
+	if lx := r.lexer(); lx != nil {
+		if r.deadline.IsZero() {
+			r.deadline = time.Now().Add(syntaxBudget)
+		}
+		if toks := highlightWithin(lx, r.src[start:end], r.deadline); toks != nil {
+			return toks
+		}
+	}
+	return make([][]tokSpan, end-start)
+}
+
+// lexer is that of the file being drawn, nil for no highlighting. It is only
+// looked up for a hunk, and not once the time for lexing is over.
+func (r *diffRenderer) lexer() chroma.Lexer {
+	if !syntaxOn || late(r.deadline) {
+		return nil
+	}
+	name := filepath.Base(r.path)
+	lx, ok := r.lexers[name]
+	if !ok {
+		if r.lexers == nil {
+			r.lexers = make(map[string]chroma.Lexer)
+		}
+		lx = lexerFor(r.path)
+		r.lexers[name] = lx
+	}
+	return lx
 }
 
 // pairs finds the changed words of the hunk lines in [start,end): the i-th

@@ -47,29 +47,67 @@ func (r *diffRenderer) textWidth() int {
 	return max(r.width-cols*(r.digits+1), 1)
 }
 
-// tinted draws an added or removed line: tinted to the edge of the pane, the
-// changed ranges (of the text after the sign) in the stronger color.
-func (r *diffRenderer) tinted(oldN, newN int, l string, marks []span, line, word painter) string {
+// tinted draws an added or removed line: tinted to the edge of the pane, its
+// code tokens in their colors and the changed words in the stronger one. marks
+// and toks are ranges of the text after the sign.
+func (r *diffRenderer) tinted(oldN, newN int, l string, marks []span, toks []tokSpan, line *[tokCount]painter, word painter) string {
 	width := r.textWidth()
 	text, kept := cutCells(l, width)
+	pad := ""
+	if n := width - cellWidth(text); n > 0 {
+		pad = strings.Repeat(" ", n)
+	}
 	var sb strings.Builder
 	sb.WriteString(r.numbers(oldN, newN))
-	at := 0
-	for _, m := range marks {
-		from, to := min(m.start+1, kept), min(m.end+1, kept)
-		if from >= to || from < at {
-			continue
-		}
-		line.paint(&sb, text[at:from])
-		word.paint(&sb, text[from:to])
-		at = to
-	}
-	rest := text[at:]
-	if pad := width - cellWidth(text); pad > 0 {
-		rest += strings.Repeat(" ", pad)
-	}
-	line.paint(&sb, rest)
+	paintSpans(&sb, text, kept, pad, marks, toks, line, word)
 	return sb.String()
+}
+
+// context draws an unchanged line: its code tokens in their colors, no tint.
+func (r *diffRenderer) context(oldN, newN int, l string, toks []tokSpan) string {
+	text, kept := cutCells(l, r.textWidth())
+	var sb strings.Builder
+	sb.WriteString(r.numbers(oldN, newN))
+	paintSpans(&sb, text, kept, "", nil, toks, &r.ctxTok, painter{})
+	return sb.String()
+}
+
+// paintSpans writes a hunk line followed by pad. marks and toks are ordered
+// ranges of the body, one byte after the sign; where both cover a byte the mark
+// wins. Only the first kept bytes of text are the line (the rest is the cut
+// marker), so every range stops there. All other bytes take line[tokNone].
+func paintSpans(sb *strings.Builder, text string, kept int, pad string, marks []span, toks []tokSpan, line *[tokCount]painter, word painter) {
+	at := 0
+	for at < kept {
+		for len(marks) > 0 && marks[0].end+1 <= at {
+			marks = marks[1:]
+		}
+		for len(toks) > 0 && toks[0].end+1 <= at {
+			toks = toks[1:]
+		}
+		// p paints from at up to end, the next place where anything changes.
+		p, end := line[tokNone], kept
+		if len(toks) > 0 {
+			if from := toks[0].start + 1; from > at {
+				end = min(end, from)
+			} else {
+				p, end = line[toks[0].class], min(end, toks[0].end+1)
+			}
+		}
+		if len(marks) > 0 {
+			if from := marks[0].start + 1; from > at {
+				end = min(end, from)
+			} else {
+				p, end = word, min(kept, marks[0].end+1)
+			}
+		}
+		if p == line[tokNone] && end == kept {
+			break // joined with the cut marker and the padding below
+		}
+		p.paint(sb, text[at:end])
+		at = end
+	}
+	line[tokNone].paint(sb, text[at:]+pad)
 }
 
 // cutCells cuts a plain line to width cells, marking a cut with "…". kept is

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -209,6 +210,77 @@ func TestRenderDiffHighlightsWords(t *testing.T) {
 	}
 }
 
+const syntaxDiff = `diff --git a/app.go b/app.go
+--- a/app.go
++++ b/app.go
+@@ -1,2 +1,2 @@
+ func main() {
+-func oldName() { return }
++func newName() { return }
+`
+
+func TestRenderDiffSyntax(t *testing.T) {
+	prev := syntaxOn
+	t.Cleanup(func() { syntaxOn = prev })
+
+	syntaxOn = true
+	rows, _ := renderDiff(syntaxDiff, 60)
+	keyword := func(base lipgloss.Style) string {
+		p := newPainter(base.Foreground(syntaxFg[tokKeyword]))
+		return p.open + "func" + p.close
+	}
+	for i, want := range map[int]string{
+		2: keyword(lipgloss.NewStyle()),
+		3: keyword(styleDelLine),
+		4: keyword(styleAddLine),
+	} {
+		if !strings.Contains(rows[i], want) {
+			t.Errorf("row %d: no keyword color: %q", i, rows[i])
+		}
+	}
+	word := newPainter(styleAddWord)
+	if !strings.Contains(rows[4], word.open+"newName"+word.close) {
+		t.Errorf("a changed word must win over its token color: %q", rows[4])
+	}
+
+	syntaxOn = false
+	plain, _ := renderDiff(syntaxDiff, 60)
+	if !slices.Equal(stripped(rows), stripped(plain)) {
+		t.Errorf("colors changed the text:\n%q\n%q", stripped(rows), stripped(plain))
+	}
+	// Off, a line is drawn as without any lexer: tint and changed words only.
+	line, add := newPainter(styleAddLine), newPainter(styleAddWord)
+	var sb strings.Builder
+	line.paint(&sb, "+func ")
+	add.paint(&sb, "newName")
+	text := "+func newName() { return }"
+	line.paint(&sb, "() { return }"+strings.Repeat(" ", 60-4-len(text)))
+	if !strings.HasSuffix(plain[4], sb.String()) {
+		t.Errorf("off: row = %q, want suffix %q", plain[4], sb.String())
+	}
+	if !strings.HasSuffix(plain[2], " func main() {") {
+		t.Errorf("off: context row = %q", plain[2])
+	}
+}
+
+// A line cut inside a token or a changed word still ends with its marker, and
+// colors never change what a row says or how wide it is.
+func TestRenderDiffSyntaxCut(t *testing.T) {
+	prev := syntaxOn
+	t.Cleanup(func() { syntaxOn = prev })
+	in := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n " +
+		`s := "世界世界世界世界世界" // 宽宽宽宽` + "\n-x := \"aaaaaaaaaaaaaaaaaaaaaaaa\"\n+x := \"bbbbbbbbbbbbbbbbbbbbbbbb\"\n"
+	for width := 1; width <= 60; width++ {
+		syntaxOn = true
+		on, _ := renderDiff(in, width)
+		syntaxOn = false
+		off, _ := renderDiff(in, width)
+		if !slices.Equal(stripped(on), stripped(off)) {
+			t.Fatalf("width %d:\n%q\n%q", width, stripped(on), stripped(off))
+		}
+	}
+}
+
 // A quoted path can hold control characters that only appear once unquoted.
 func TestRenderDiffSanitizesQuotedPaths(t *testing.T) {
 	in := "diff --git \"a/x\\033]0;t\\007\\342\\200\\256\\ny\" \"b/x\\033]0;t\\007\\342\\200\\256\\ny\"\nold mode 100644\nnew mode 100755\n"
@@ -225,6 +297,7 @@ func FuzzRenderDiff(f *testing.F) {
 	f.Add(modifyDiff, 80)
 	f.Add("diff --git \"\n@@ -999999999,1 +1 @@\n-\n+", 3)
 	f.Add("diff --git a/ b/\n--- \n+++ \"\n@@ -1 +1 @@\n", 50)
+	f.Add(syntaxDiff, 20)
 	f.Fuzz(func(t *testing.T, in string, width int) {
 		in = sanitizeBlock(in)
 		rows, rowOf := renderDiff(in, width%300)
@@ -245,9 +318,9 @@ func FuzzRenderDiff(f *testing.F) {
 }
 
 // benchDiff is a diff at the display cap, every line of which is half of a changed pair.
-func benchDiff(line string) string {
+func benchDiff(path, line string) string {
 	var sb strings.Builder
-	sb.WriteString("diff --git a/f b/f\n--- a/f\n+++ b/f\n")
+	fmt.Fprintf(&sb, "diff --git a/%[1]s b/%[1]s\n--- a/%[1]s\n+++ b/%[1]s\n", path)
 	for h := range maxDetailLines / 21 {
 		fmt.Fprintf(&sb, "@@ -%d,10 +%d,10 @@\n", h*30+1, h*30+1)
 		for i := range 10 {
@@ -261,12 +334,21 @@ func benchDiff(line string) string {
 }
 
 func BenchmarkRenderDiff(b *testing.B) {
-	for name, line := range map[string]string{
-		"code":  "\tvalue, err := repository.Lookup(ctx, key) // comment",
-		"worst": "x " + strings.Repeat("a.", 97),
+	prev := syntaxOn
+	b.Cleanup(func() { syntaxOn = prev })
+	const code = "\tvalue, err := repository.Lookup(ctx, key) // comment"
+	for _, bc := range []struct {
+		name, path, line string
+		syntax           bool
+	}{
+		{"code", "f", code, false},
+		{"worst", "f", "x " + strings.Repeat("a.", 97), false},
+		{"go/off", "f.go", code, false},
+		{"go/on", "f.go", code, true},
 	} {
-		in := sanitizeBlock(benchDiff(line))
-		b.Run(name, func(b *testing.B) {
+		in := sanitizeBlock(benchDiff(bc.path, bc.line))
+		b.Run(bc.name, func(b *testing.B) {
+			syntaxOn = bc.syntax
 			for b.Loop() {
 				renderDiff(in, 120)
 			}

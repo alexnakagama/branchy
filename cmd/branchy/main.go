@@ -45,6 +45,7 @@ func run() error {
 	defer stop()
 	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
 	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
+	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX")) // "off" turns highlighting off
 	_, err = tea.NewProgram(ui.NewWithContext(appCtx, root)).Run()
 	return err
 }

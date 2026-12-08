@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -48,6 +49,48 @@ func SetIcons(name string) {
 	icons = nerdIcons
 	if strings.EqualFold(strings.TrimSpace(name), "unicode") {
 		icons = unicodeIcons
+	}
+}
+
+// tokClass is the kind of a code token in a diff pane, for its color.
+type tokClass uint8
+
+const (
+	tokNone tokClass = iota // plain text, in the color of its line
+	tokKeyword
+	tokString
+	tokComment
+	tokNumber
+	tokType
+	tokFunction
+	tokOperator
+	tokLiteral
+	tokCount // how many classes there are
+)
+
+// syntaxFg is the foreground of every token class, picked to stay readable on
+// the add and delete tints. tokNone has none.
+var syntaxFg = [tokCount]color.Color{
+	tokKeyword:  lipgloss.Color("176"),
+	tokString:   lipgloss.Color("186"),
+	tokComment:  lipgloss.Color("249"),
+	tokNumber:   lipgloss.Color("215"),
+	tokType:     lipgloss.Color("79"),
+	tokFunction: lipgloss.Color("111"),
+	tokOperator: lipgloss.Color("152"),
+	tokLiteral:  lipgloss.Color("209"),
+}
+
+var syntaxOn = true
+
+// SetSyntax turns syntax highlighting off for "off", "0", "false" or "no";
+// anything else leaves it on. Call it before the program starts.
+func SetSyntax(name string) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "off", "0", "false", "no":
+		syntaxOn = false
+	default:
+		syntaxOn = true
 	}
 }
 

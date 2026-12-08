@@ -39,6 +39,28 @@ func TestSetIcons(t *testing.T) {
 	}
 }
 
+func TestSetSyntax(t *testing.T) {
+	prev := syntaxOn
+	t.Cleanup(func() { syntaxOn = prev })
+	for name, want := range map[string]bool{
+		"": true, "on": true, "1": true, "bogus": true,
+		"off": false, "0": false, "false": false, "no": false, " OFF ": false,
+	} {
+		SetSyntax(name)
+		if syntaxOn != want {
+			t.Errorf("SetSyntax(%q): on = %v, want %v", name, syntaxOn, want)
+		}
+	}
+}
+
+func TestSyntaxPaletteIsComplete(t *testing.T) {
+	for c := tokNone + 1; c < tokCount; c++ {
+		if syntaxFg[c] == nil {
+			t.Errorf("token class %d has no color", c)
+		}
+	}
+}
+
 func TestPaneHasTitleOnBorderAndExactSize(t *testing.T) {
 	for _, title := range []string{"", "Branches (2)", strings.Repeat("long title ", 9), "分支分支分支分支分支分支"} {
 		lines := strings.Split(ansi.Strip(pane(title, "row", 30, 6, true)), "\n")

@@ -1,3 +1,4 @@
+Status: done 2026-12-08
 # Syntax highlighting in diff panes
 **Goal:** Colour code tokens in every diff pane (status, hunks, log, reflog, rebase, compare, stash). All of them go through `renderDiff`. Keep the line tints and word highlights.   **ADR:** to write, `docs/decisions/0018-syntax-highlighting.md`
 

@@ -88,7 +88,8 @@
 
 ## UI
 - Key bindings live in `internal/ui/keys.go` as `key.Binding`s with help text, so `?` help stays accurate.
-- Colors, styles and glyphs live only in `internal/ui/styles.go`. Views draw icons from the `icons` table, never a literal glyph; both sets (Nerd Font, the default, and Unicode) define every field, one cell wide. `cmd/branchy` reads `BRANCHY_ICONS=unicode` and calls `ui.SetIcons`; UI code doesn't read the environment.
+- Colors, styles and glyphs live only in `internal/ui/styles.go`. Views draw icons from the `icons` table, never a literal glyph; both sets (Nerd Font, the default, and Unicode) define every field, one cell wide. `cmd/branchy` reads `BRANCHY_ICONS=unicode` and calls `ui.SetIcons`; UI code doesn't read the environment. `BRANCHY_SYNTAX=off` goes the same way, through `ui.SetSyntax`.
+- Token colors are the `tokClass` palette in `styles.go`; chroma only lexes (`syntax.go`). Repository content is untrusted input to the lexer: keep the size limits, the time budget, the recover and the token check, and call the lexer through `highlightWithin` (ADR 0018).
 - A pane's title sits on its top border (`pane`); the body has no title row.
 - List rows are laid out with `columns()` and `joinCells()` (`columns.go`): measure the natural widths when data loads (`set`), never in `render`, which must cost no more than the rows on screen (format ages with `relSince` and the load time); give each column a `drop` priority for narrow panes, and sanitize text before it becomes a cell. Rows return one styled string; the selected row strips the styles.
 - A list with heading rows sets `listModel.skip`: headings are never selected and a filter hides them. Count items with `count()`, not `len(ids)`.

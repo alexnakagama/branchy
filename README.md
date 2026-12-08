@@ -25,6 +25,7 @@ Destructive actions, such as deleting a branch, discarding changes or force push
 - git 2.30 or newer (so far tested only on 2.56)
 - Go 1.27 to build
 - A [Nerd Font](https://www.nerdfonts.com) for the icons, or set `BRANCHY_ICONS=unicode`
+- A dark terminal for the colors; diffs are syntax highlighted unless `BRANCHY_SYNTAX=off`
 
 ## Install
 
@@ -46,6 +47,7 @@ go build ./cmd/branchy
 branchy                          # in the current repository
 branchy -C path/to/repo          # in another one
 BRANCHY_ICONS=unicode branchy    # without a Nerd Font
+BRANCHY_SYNTAX=off branchy       # diffs without syntax highlighting
 ```
 
 branchy needs a repository with a work tree (bare repositories are not supported) and a terminal of at least 60x15.
