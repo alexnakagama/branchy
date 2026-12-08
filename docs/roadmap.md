@@ -216,6 +216,13 @@ Outside changes appear without `r`; `BRANCHY_AUTOREFRESH=off` turns it off.
 
 Out of scope for M26: fsnotify, watching untracked directories recursively, a configurable interval.
 
+## M27: Command palette (implemented, see [ADR 0022](decisions/0022-command-palette.md))
+The detailed plan is [plans/archive/command-palette.md](plans/archive/command-palette.md).
+
+`:` or `ctrl+p` searches the actions of the view and runs one.
+
+Out of scope for M27: the hunk keys of the diff pane, recently used actions, user-defined commands, pasting into the search.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

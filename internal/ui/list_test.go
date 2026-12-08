@@ -8,16 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func keyMsg(s string) tea.KeyPressMsg {
-	switch s {
-	case "down":
-		return tea.KeyPressMsg{Code: tea.KeyDown}
-	case "up":
-		return tea.KeyPressMsg{Code: tea.KeyUp}
-	}
-	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
-}
-
 func newList(n int) *listModel {
 	l := &listModel{}
 	ids := make([]string, n)

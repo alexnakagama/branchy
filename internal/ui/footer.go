@@ -68,7 +68,10 @@ func (a *App) hints() (hints, pinned []hint) {
 	if a.help && a.modal == nil {
 		return []hint{{"j/k", "scroll"}, {"g/G", "top/bottom"}}, []hint{{"esc", "close"}}
 	}
-	help, quit := hint{"?", "help"}, hint{"q", "quit"}
+	if a.pal != nil {
+		return []hint{{"↑/↓", "move"}}, []hint{{"enter", "run"}, {"esc", "close"}}
+	}
+	commands, help, quit := hint{":", "commands"}, hint{"?", "help"}, hint{"q", "quit"}
 	if a.view == viewRebase {
 		if a.rb.fixup {
 			return []hint{{"j/k", "commit"}, {"tab", "diff"}},
@@ -84,7 +87,7 @@ func (a *App) hints() (hints, pinned []hint) {
 	if push := (hint{"P", "push"}); !slices.Contains(hints, push) {
 		hints = append(hints, push)
 	}
-	return hints, []hint{help, quit}
+	return hints, []hint{commands, help, quit}
 }
 
 func (a *App) viewHints() []hint {

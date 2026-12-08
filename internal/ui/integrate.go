@@ -168,6 +168,10 @@ func (a *App) onIntegrate(m integrateMsg) tea.Cmd {
 			a.err, a.info = why, ""
 			return a.refresh()
 		}
+		if a.pal != nil { // opened while the preview was loading
+			a.err, a.info = rebaseLater(m.branch.Name), ""
+			return a.refresh()
+		}
 	}
 	switch {
 	case m.err != nil:

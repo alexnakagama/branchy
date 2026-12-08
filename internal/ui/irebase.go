@@ -231,7 +231,7 @@ func (a *App) onRebaseScan(m rebaseScanMsg) tea.Cmd {
 		// The fresh state differs from what is on screen; show it.
 		a.err = m.refusal
 		return a.refresh()
-	case a.view != from || a.modal != nil:
+	case a.view != from || a.modal != nil || a.pal != nil:
 		a.info = "scan finished: press " + again + " again" // the user moved on meanwhile
 		return nil
 	}
@@ -255,7 +255,7 @@ func (a *App) leaveRebase() {
 func (a *App) rebaseKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if a.rb.running {
 		// Nothing to edit, and leaving would lose the plan if the run refuses.
-		return nil, !key.Matches(msg, kQuit, kHelp, kTab)
+		return nil, !key.Matches(msg, kQuit, kHelp, kTab, kPalette)
 	}
 	if a.rb.fixup {
 		return a.fixupKey(msg)

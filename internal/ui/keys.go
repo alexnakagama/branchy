@@ -16,6 +16,7 @@ var (
 	kView6    = key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "worktrees"))
 	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
 	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
+	kPalette  = key.NewBinding(key.WithKeys("ctrl+p", ":"), key.WithHelp(":", "commands"))
 	kRefresh  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
 	kFetch    = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
 	kPull     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
@@ -41,6 +42,7 @@ const helpText = `Global
   1 - 6      Branches / Status / Log / Stash / Reflog / Worktrees
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
+  : ctrl+p   command palette: search the actions of this view and run one
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (confirm lists what is overwritten)
              (asks for a remote if there are several and no upstream; if the
@@ -169,6 +171,14 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if a.modal != nil {
 		return a.modalUpdate(msg)
 	}
+	if a.pal != nil {
+		return a.paletteKey(msg)
+	}
+	// Unlike `:`, ctrl+p is never text, so it also works from help and filters.
+	if msg.String() == "ctrl+p" {
+		a.openPalette()
+		return nil
+	}
 	if a.help {
 		a.helpKey(msg)
 		return nil
@@ -208,6 +218,9 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case key.Matches(msg, kHelp):
 		a.openHelp()
+		return nil
+	case key.Matches(msg, kPalette):
+		a.openPalette()
 		return nil
 	case key.Matches(msg, kRefresh):
 		a.err, a.info = "", ""

@@ -46,9 +46,9 @@ type autoState struct {
 func (s *autoState) landed() { s.inflight = max(s.inflight-1, 0) }
 
 // quiet reports whether the screen may change under the user: not while a
-// dialog, help or a plan being edited is up, or an operation runs.
+// dialog, help, the palette or a plan being edited is up, or an operation runs.
 func (a *App) quiet() bool {
-	return a.modal == nil && a.busy == "" && !a.help && a.view != viewRebase && !a.rb.running
+	return a.modal == nil && a.pal == nil && a.busy == "" && !a.help && a.view != viewRebase && !a.rb.running
 }
 
 // tick schedules the next poll.

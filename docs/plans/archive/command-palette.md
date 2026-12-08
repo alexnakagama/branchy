@@ -1,5 +1,7 @@
+Status: done 2026-12-08
+
 # Command palette (M27)
-**Goal:** `ctrl+p` or `:` opens a fuzzy-searchable overlay listing the current view's actions plus the global ones, each shown with its key. Enter runs the action. Actions that can't run are dimmed and show why.   **ADR:** to write, `docs/decisions/0022-command-palette.md`
+**Goal:** `ctrl+p` or `:` opens a fuzzy-searchable overlay listing the current view's actions plus the global ones, each shown with its key. Enter runs the action. Actions that can't run are dimmed and show why.   **ADR:** `docs/decisions/0022-command-palette.md`
 
 ## Decisions
 - Dispatch by replaying the key: enter closes the palette and calls `a.handleKey(keyMsg(key))`. Every existing guard, confirm and mode keeps working, and no action logic is copied.

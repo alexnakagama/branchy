@@ -127,6 +127,10 @@ func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	}
 	var amb *git.AmbiguousRemoteError
 	if ask && errors.As(msg.err, &amb) && a.modal == nil {
+		if a.pal != nil {
+			a.err = "nothing pushed: there are several remotes, press P to choose one"
+			return tea.Batch(left, a.refresh())
+		}
 		a.help = false
 		return tea.Batch(a.refresh(), a.pickRemote(amb))
 	}

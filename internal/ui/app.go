@@ -77,6 +77,7 @@ type App struct {
 	help  bool
 	// helpVP scrolls the `?` overlay (help.go).
 	helpVP viewport.Model
+	pal    *paletteModel // the command palette, nil when closed
 }
 
 // New returns the root model for the repository at root.
@@ -114,6 +115,7 @@ func (a *App) quit() tea.Cmd {
 // Update implements tea.Model.
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.update(msg)
+	a.settlePalette()
 	a.layout()
 	a.paintHunks()
 	return a, cmd

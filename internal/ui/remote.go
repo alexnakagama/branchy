@@ -137,9 +137,10 @@ func (a *App) fetchRejected(branch, onto string) tea.Cmd {
 // is pushed afterwards: the user presses `P` again.
 func (a *App) offerRebase(branch, onto string) tea.Cmd {
 	name := strings.TrimPrefix(onto, "refs/remotes/")
-	// A dialog must not appear under the keys of someone typing a filter.
-	if a.modal != nil || a.list().filtering {
-		a.err = rejectedPrefix + "rebase onto " + sanitize(name) + " (b in Branches), then push again"
+	// A dialog must not appear under the keys of someone typing a filter or a
+	// palette search.
+	if a.modal != nil || a.pal != nil || a.list().filtering {
+		a.err = rebaseLater(name)
 		return nil
 	}
 	a.help = false
@@ -151,6 +152,11 @@ func (a *App) offerRebase(branch, onto string) tea.Cmd {
 	a.br.rejected = branch
 	a.info = "push rejected: the remote is ahead; nothing was pushed"
 	return cmd
+}
+
+// rebaseLater reports a rejected push whose rebase offer can't be shown.
+func rebaseLater(upstream string) string {
+	return rejectedPrefix + "rebase onto " + sanitize(upstream) + " (b in Branches), then push again"
 }
 
 // rejectedRefusal says why the preview m, taken after a rejected push of

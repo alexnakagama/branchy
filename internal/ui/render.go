@@ -46,6 +46,9 @@ func (a *App) layout() {
 	if a.help {
 		a.sizeHelp()
 	}
+	if a.pal != nil {
+		a.sizePalette()
+	}
 }
 
 // View implements tea.Model.
@@ -76,6 +79,8 @@ func (a *App) render() string {
 	switch {
 	case a.modal != nil:
 		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.modalView(bodyH))
+	case a.pal != nil:
+		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.paletteView())
 	case a.help:
 		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.helpView())
 	default:
