@@ -63,6 +63,11 @@ While a merge, rebase or cherry-pick is in progress the banner says what is left
 
 `O`/`T`/`e` work after a merge, rebase, cherry-pick or stash pop. Symlink and submodule conflicts are refused. `O`/`T` are also refused if the file is no longer conflicted or the operation in progress changed since the confirm opened.
 
+### Status: committed, not pushed
+Below the working-tree files, rows tagged `unpushed` list what your local commits change that isn't pushed: one row per file, with net `+`/`−` counts, from the merge-base with the upstream (so commits only on the remote don't show). Without a usable upstream (none, gone, or detached HEAD) the default branch is the base, and the diff title says "(no upstream) vs main". The diff pane shows the file across all those commits.
+
+The section is read-only: `space`, `x`, `O`, `T`, `e` and the hunk keys answer "already committed; P pushes it" (or "this section is read-only" where `P` would refuse: a detached HEAD or a gone upstream). `a`, `c`, `A`, `M`, `s` and `P` work as on any row. A file that is committed and modified again has a row in both places.
+
 ### Status: hunk mode (diff pane focused)
 Works on plain modifications of tracked files. Untracked, conflicted, binary, new, deleted, renamed and mode-only changes are refused with a message pointing at the whole-file keys.
 

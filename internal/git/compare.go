@@ -75,27 +75,36 @@ func (r Runner) Compare(ctx context.Context, base, target string) (Comparison, e
 	if c.TipHash, err = r.resolveCommit(ctx, target); err != nil {
 		return Comparison{}, err
 	}
+	if err := r.compareHashes(ctx, &c); err != nil {
+		return Comparison{}, err
+	}
+	return c, nil
+}
 
+// compareHashes fills the merge-base, counts and files of c from its BaseHash
+// and TipHash, which the caller resolved. Base only names the base in errors.
+// On error c is partly filled and must be discarded.
+func (r Runner) compareHashes(ctx context.Context, c *Comparison) error {
 	// Exit 1 means the commits have no common ancestor.
 	mb, err := r.RunAllow(ctx, nil, []int{1}, "merge-base", "--end-of-options", c.BaseHash, c.TipHash)
 	if err != nil {
-		return Comparison{}, err
+		return err
 	}
 	c.MergeBase = strings.TrimSpace(mb.Stdout)
 	if c.MergeBase == "" {
-		return Comparison{}, fmt.Errorf("%w with %s", ErrNoCommonHistory, shortRef(base))
+		return fmt.Errorf("%w with %s", ErrNoCommonHistory, shortRef(c.Base))
 	}
 	if !isFullHash(c.MergeBase) {
-		return Comparison{}, fmt.Errorf("merge-base: unexpected output %q", c.MergeBase)
+		return fmt.Errorf("merge-base: unexpected output %q", c.MergeBase)
 	}
 
 	// Left side is the base only (Behind), right side the target only (Ahead).
 	res, err := r.Run(ctx, nil, "rev-list", "--left-right", "--count", "--end-of-options", c.BaseHash+"..."+c.TipHash, "--")
 	if err != nil {
-		return Comparison{}, err
+		return err
 	}
 	if c.Behind, c.Ahead, err = parseLeftRight(res.Stdout); err != nil {
-		return Comparison{}, err
+		return err
 	}
 
 	diff := func(mode string) (string, error) {
@@ -106,22 +115,22 @@ func (r Runner) Compare(ctx context.Context, base, target string) (Comparison, e
 	}
 	ns, err := diff("--name-status")
 	if err != nil {
-		return Comparison{}, tooLarge(err)
+		return tooLarge(err)
 	}
 	nu, err := diff("--numstat")
 	if err != nil {
-		return Comparison{}, tooLarge(err)
+		return tooLarge(err)
 	}
 	files, err := parseNameStatus(ns)
 	if err != nil {
-		return Comparison{}, err
+		return err
 	}
 	stats, err := parseNumstat(nu)
 	if err != nil {
-		return Comparison{}, err
+		return err
 	}
 	if c.Files, err = joinChanges(files, stats); err != nil {
-		return Comparison{}, err
+		return err
 	}
 	c.TotalFiles = len(c.Files)
 	for _, f := range c.Files {
@@ -131,7 +140,7 @@ func (r Runner) Compare(ctx context.Context, base, target string) (Comparison, e
 	if len(c.Files) > maxCompareFiles {
 		c.Files = c.Files[:maxCompareFiles]
 	}
-	return c, nil
+	return nil
 }
 
 // shortRef drops the refs/heads/ or refs/remotes/ prefix for messages.

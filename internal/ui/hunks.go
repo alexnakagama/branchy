@@ -30,7 +30,7 @@ type hunkState struct {
 // hunkFileID identifies the file and section a hunk selection belongs to. It
 // leaves out the status letters, so staging one hunk of a file keeps the
 // selection even though the letters change.
-func hunkFileID(e entry) string { return string(rune('0'+e.sec)) + e.file.Path }
+func hunkFileID(e entry) string { return string(rune('0'+e.sec)) + e.name() }
 
 // onPatch adopts the patch that arrived with the diff of the selected entry.
 func (a *App) onPatch(key string, patch *git.Patch) {
@@ -107,6 +107,8 @@ func (a *App) hunkTarget() (e entry, p *git.Patch, refusal string) {
 	switch {
 	case !ok:
 		return e, nil, "no file selected"
+	case e.sec == secCommitted:
+		return e, nil, committedRefusal(a.repo)
 	case e.sec == secConflict:
 		return e, nil, "hunks of a conflicted file can't be staged; resolve the conflict outside branchy"
 	case e.sec == secUntracked:

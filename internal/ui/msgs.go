@@ -30,7 +30,9 @@ type statusMsg struct {
 	seq    int
 	status git.Status
 	op     git.Operation
-	err    error
+	// unpushed is empty when there is nothing to push or it couldn't be read.
+	unpushed git.Unpushed
+	err      error
 }
 
 // logMsg carries the commits on HEAD.

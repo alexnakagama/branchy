@@ -190,6 +190,9 @@ Push says what it sent and offers a rebase when the remote is ahead; force push 
 
 Out of scope for M22: saving drafts to disk, commit templates, pushing tags, force pushing a branch whose push target is not its upstream.
 
+## M23: Committed, not pushed (implemented, see [ADR 0017](decisions/0017-unpushed-section.md))
+Status lists the files of unpushed commits with their line counts and diffs, read-only.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

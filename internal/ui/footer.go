@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -74,7 +75,11 @@ func (a *App) hints() (hints, pinned []hint) {
 			[]hint{{"enter", "run"}, {"esc", "back"}, help}
 	}
 	hints = append(opHints(a.op), a.viewHints()...)
-	hints = append(hints, hint{"/", "filter"}, hint{"f", "fetch"}, hint{"p", "pull"}, hint{"P", "push"})
+	hints = append(hints, hint{"/", "filter"}, hint{"f", "fetch"}, hint{"p", "pull"})
+	// A view that leads with push already lists it.
+	if push := (hint{"P", "push"}); !slices.Contains(hints, push) {
+		hints = append(hints, push)
+	}
 	return hints, []hint{help, quit}
 }
 
@@ -97,11 +102,21 @@ func (a *App) viewHints() []hint {
 }
 
 func (a *App) statusHints() []hint {
+	e, ok := a.st.selected()
+	committed := ok && e.sec == secCommitted
 	if a.detailFocus {
+		if committed {
+			return []hint{{"j/k", "scroll"}, {"tab", "files"}}
+		}
 		return []hint{{"n/N", "hunk"}, {"space", "stage/unstage hunk"}, {"x", "discard hunk"}, {"j/k", "scroll"}, {"tab", "files"}}
 	}
-	e, ok := a.st.selected()
 	switch {
+	case committed:
+		keys := []hint{{"c", "commit"}, {"A", "amend"}, {"M", "fixup"}, {"s", "stash"}}
+		if pushable(a.repo) {
+			keys = append([]hint{{"P", "push"}}, keys...)
+		}
+		return keys
 	case ok && e.sec == secConflict:
 		return []hint{{"O", "ours"}, {"T", "theirs"}, {"e", "edit"}, {"space", "resolved"}, {"c", "commit"}, {"s", "stash"}}
 	case ok && e.sec == secStaged:

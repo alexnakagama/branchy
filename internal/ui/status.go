@@ -18,13 +18,41 @@ const (
 	secStaged
 	secUnstaged
 	secUntracked
+	// secCommitted lists what local commits change that isn't pushed. It is
+	// read-only: its rows are not work-tree files.
+	secCommitted
 )
+
+// pushable reports whether `P` can work: it refuses a detached HEAD and an
+// upstream that is gone (git reports no counts for it).
+func pushable(st git.Status) bool {
+	return !st.Detached && (st.Upstream == "" || st.UpstreamCounted)
+}
+
+// committedRefusal answers a work-tree key pressed on a committed row.
+func committedRefusal(st git.Status) string {
+	if pushable(st) {
+		return "already committed; P pushes it"
+	}
+	return "already committed; this section is read-only"
+}
 
 // entry is one row of the status list. A file with both staged and unstaged
 // changes appears twice, once per section.
 type entry struct {
-	file git.FileChange
 	sec  section
+	file git.FileChange // every section but secCommitted
+	// change is set only for secCommitted. file stays zero there, so a
+	// work-tree action can never be aimed at a committed row.
+	change git.ChangedFile
+}
+
+// name is the path of the entry's file, whichever section it is in.
+func (e entry) name() string {
+	if e.sec == secCommitted {
+		return e.change.Path
+	}
+	return e.file.Path
 }
 
 type statusView struct {
@@ -32,32 +60,47 @@ type statusView struct {
 	entries []entry
 	cols    []col // measured by set
 	initial bool
-	hunk    hunkState // hunk mode of the diff pane (hunks.go)
-	draft   string    // unfinished commit message (commit.go)
+	up      git.Unpushed // what the secCommitted rows are listed from
+	hunk    hunkState    // hunk mode of the diff pane (hunks.go)
+	draft   string       // unfinished commit message (commit.go)
 }
 
-func (v *statusView) set(st git.Status) {
-	v.initial = st.Initial
+func (v *statusView) set(st git.Status, up git.Unpushed) {
+	prev, hadPrev := v.selected()
+	v.initial, v.up = st.Initial, up
 	v.entries = v.entries[:0]
 	for _, sec := range []section{secConflict, secStaged, secUnstaged, secUntracked} {
 		for _, f := range st.Files {
 			if sectionOf(f, sec) {
-				v.entries = append(v.entries, entry{f, sec})
+				v.entries = append(v.entries, entry{sec: sec, file: f})
 			}
 		}
+	}
+	worktree := len(v.entries)
+	for _, f := range up.Files {
+		v.entries = append(v.entries, entry{sec: secCommitted, change: f})
 	}
 	ids := make([]string, len(v.entries))
 	labels := make([]string, len(v.entries))
 	for i, e := range v.entries {
-		ids[i] = string(rune('0'+e.sec)) + e.file.Path
-		labels[i] = e.file.Path
+		ids[i] = string(rune('0'+e.sec)) + e.name()
+		labels[i] = e.name()
+		if e.change.OldPath != "" {
+			labels[i] = e.change.OldPath + " " + labels[i]
+		}
 	}
 	v.list.set(ids, labels)
+	// When a work-tree row goes (staged, discarded), the cursor must not slide
+	// down onto an unrelated committed file while work-tree rows remain.
+	if e, ok := v.selected(); ok && hadPrev && prev.sec != secCommitted && e.sec == secCommitted {
+		v.list.selectLast(worktree)
+	}
 	n := len(v.entries)
 	v.cols = []col{
 		{width: widest(n, func(i int) string { name, _ := v.entries[i].tag(); return name })},
 		{width: widest(n, func(i int) string { return sanitize(v.entries[i].code()) })},
 		{width: widest(n, func(i int) string { return v.entries[i].path() }), min: 12, flex: true},
+		{width: widest(n, func(i int) string { return v.entries[i].counts() }), right: true, drop: 1},
 	}
 }
 
@@ -89,6 +132,8 @@ func (e entry) tag() (name string, style lipgloss.Style) {
 		return "staged", styleGreen
 	case secUnstaged:
 		return "changed", styleYellow
+	case secCommitted:
+		return "unpushed", styleDim
 	}
 	return "new", styleDim
 }
@@ -102,6 +147,8 @@ func (e entry) code() string {
 		return string(e.file.Y)
 	case secConflict:
 		return string([]byte{e.file.X, e.file.Y})
+	case secCommitted:
+		return e.change.Status
 	}
 	return "?"
 }
@@ -117,22 +164,58 @@ func (v *statusView) render(w int) string {
 	return v.list.render(w, func(i int) string {
 		e := v.entries[i]
 		tag, style := e.tag()
-		return joinCells(widths, v.cols, style.Render(tag), style.Render(sanitize(e.code())), fitPath(e.path(), widths[2]))
+		code := style.Render(sanitize(e.code()))
+		if e.sec == secCommitted {
+			code = statusStyled(sanitize(e.code()))
+		}
+		return joinCells(widths, v.cols, style.Render(tag), code, fitPath(e.path(), widths[2]), e.counts())
 	})
 }
 
 // path is the entry's file as the list shows it.
 func (e entry) path() string {
+	if e.sec == secCommitted {
+		return fileLabel(e.change)
+	}
 	if e.file.OrigPath != "" {
 		return sanitize(e.file.OrigPath) + " → " + sanitize(e.file.Path)
 	}
 	return sanitize(e.file.Path)
 }
 
+// counts is the added and deleted lines of a committed file, else "".
+func (e entry) counts() string {
+	if e.sec != secCommitted {
+		return ""
+	}
+	return fileCounts(e.change)
+}
+
+// committedDetail shows what the unpushed commits do to one file, between the
+// hashes pinned when the list was read.
+func (a *App) committedDetail(f git.ChangedFile) (string, string, detailLoader) {
+	g, up := a.git, a.st.up
+	key := "committed:" + up.MergeBase + ":" + up.TipHash + ":" + f.OldPath + "\x00" + f.Path
+	title := "not pushed · " + refName(up.Base) + "..HEAD"
+	if !up.ViaUpstream {
+		title = "not pushed · (no upstream) vs " + refName(up.Base)
+	}
+	if up.TotalFiles > len(up.Files) {
+		title += fmt.Sprintf(" · first %d of %d files", len(up.Files), up.TotalFiles)
+	}
+	return key, title, func(ctx context.Context) (detailResult, error) {
+		out, err := g.CompareDiff(ctx, up.Comparison, f)
+		return detailResult{text: out, diff: true}, err
+	}
+}
+
 func (a *App) statusDetail() (string, string, detailLoader) {
 	e, ok := a.st.selected()
 	if !ok {
 		return "", "", nil
+	}
+	if e.sec == secCommitted {
+		return a.committedDetail(e.change)
 	}
 	g := a.git
 	key := "status:" + string(rune('0'+e.sec)) + e.file.Path + string([]byte{e.file.X, e.file.Y})
@@ -166,6 +249,13 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kMeld):
 		return a.startFixup()
 	case !ok:
+		return a.navigate(msg)
+	// Before any case that reads e.file, which a committed row doesn't have.
+	case e.sec == secCommitted:
+		if key.Matches(msg, kSpace, kDiscard, kOurs, kTheirs, kEdit) {
+			a.err, a.info = committedRefusal(a.repo), ""
+			return nil
+		}
 		return a.navigate(msg)
 	case e.sec == secConflict && key.Matches(msg, kOurs):
 		return a.takeSide(e.file, git.SideOurs)

@@ -11,6 +11,7 @@ import (
 func (a *App) refresh() tea.Cmd {
 	a.seq++
 	seq, g, ctx := a.seq, a.git, a.ctx
+	prev := a.st.up // read here, not in the Cmd
 	var compare tea.Cmd
 	if a.view == viewCompare {
 		compare = a.loadCompare(false)
@@ -44,6 +45,14 @@ func (a *App) refresh() tea.Cmd {
 			m := statusMsg{seq: seq}
 			if m.status, m.err = g.Status(c); m.err == nil {
 				m.op, m.err = g.InProgress(c)
+			}
+			// A counted upstream that HEAD isn't ahead of has nothing to list.
+			st := m.status
+			if m.err == nil && !(st.Upstream != "" && st.UpstreamCounted && st.Ahead == 0) {
+				// The section is extra: when it can't be read, Status still shows.
+				if up, err := g.Unpushed(c, prev); err == nil {
+					m.unpushed = up
+				}
 			}
 			return m
 		},
@@ -110,7 +119,13 @@ func (a *App) onStatus(m statusMsg) tea.Cmd {
 		return nil
 	}
 	a.repo, a.repoLoaded, a.op = m.status, true, m.op
-	a.st.set(m.status)
+	before := a.st.list.selectedID()
+	a.st.set(m.status, m.unpushed)
+	// A committed row has no patch, so onPatch can't drop the focus when the
+	// selection moves onto one (hunks.go).
+	if e, ok := a.st.selected(); ok && a.view == viewStatus && e.sec == secCommitted && a.st.list.selectedID() != before {
+		a.detailFocus = false
+	}
 	var ask tea.Cmd
 	if o := a.sh.pendingOffer; o != nil {
 		a.sh.pendingOffer = nil

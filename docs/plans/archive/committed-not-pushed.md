@@ -1,3 +1,4 @@
+Status: done 2026-12-08
 # Committed, not pushed (Status section)
 **Goal:** Status lists, below the working-tree sections, the files changed by local commits that aren't pushed yet, with +/− counts. Selecting a file shows its diff for that range. The section is read-only.   **ADR:** none yet (write 0017 at the end). Builds on ADR 0010 (compare) and 0016 (commit/push UX).
 

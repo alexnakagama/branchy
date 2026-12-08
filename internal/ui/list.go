@@ -77,6 +77,18 @@ func (l *listModel) setFilter(f string) {
 	l.clamp()
 }
 
+// selectLast moves the cursor to the last shown item whose original index is
+// below n. It stays put when the filter shows none.
+func (l *listModel) selectLast(n int) {
+	for pos := len(l.idx) - 1; pos >= 0; pos-- {
+		if i := l.idx[pos]; i < n && !l.skipped(i) {
+			l.cursor = pos
+			l.clamp()
+			return
+		}
+	}
+}
+
 // selected returns the original index of the selected item, or -1.
 func (l *listModel) selected() int {
 	if l.cursor < 0 || l.cursor >= len(l.idx) || l.skipped(l.idx[l.cursor]) {
