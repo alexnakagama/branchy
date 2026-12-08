@@ -134,6 +134,7 @@ var (
 	styleRed, styleYellow, styleCyan, styleBold, styleAccent            lipgloss.Style
 	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn        lipgloss.Style
 	styleBorderTitle                                                    lipgloss.Style
+	styleRefLocal, styleRefRemote, styleRefTag                          lipgloss.Style
 
 	theme components.Theme
 
@@ -183,6 +184,16 @@ func lightInputStyles(p palette) (*textinput.Styles, *textarea.Styles) {
 	return &in, &area
 }
 
+// laneStyle colors lane i of the log graph. Without colors the graph
+// characters say it all.
+func laneStyle(i int) lipgloss.Style {
+	if monochrome {
+		return lipgloss.NewStyle()
+	}
+	lanes := [...]color.Color{colAccent, colGreen, colYellow, colCyan, colRed}
+	return lipgloss.NewStyle().Foreground(lanes[i%len(lanes)])
+}
+
 // applyPalette rebuilds every color and style from p.
 func applyPalette(p palette) {
 	colAccent, colDim = p.accent, p.muted
@@ -204,6 +215,7 @@ func applyPalette(p palette) {
 	styleDelWord = bold(colWordFg).Background(colDelWordBg)
 	styleGutter = fg(colGutter)
 	styleRefHead = bold(colAccent)
+	styleRefLocal, styleRefRemote, styleRefTag = fg(colGreen), fg(colRed), fg(colYellow)
 
 	styleHeader = bold(colAccent)
 	styleTab = fg(colDim)

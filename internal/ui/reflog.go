@@ -186,14 +186,20 @@ func (a *App) reflogKey(msg tea.KeyPressMsg) tea.Cmd {
 	return a.navigate(msg)
 }
 
-// branchAtRow asks for a name, then creates a branch at the row's commit
-// without switching to it. Nothing that exists changes, so there is no confirm.
+// branchAtRow is branchAt for a reflog row; a deleted branch keeps its name.
 func (a *App) branchAtRow(r reflogRow) tea.Cmd {
-	hash, initial := r.hash(), ""
+	initial := ""
 	if r.deleted != nil {
 		initial = r.deleted.Name
 	}
-	return a.openPrompt("New branch at "+rowLabel(r), initial, validateName, func(name string) tea.Cmd {
+	return a.branchAt(rowLabel(r), r.hash(), initial)
+}
+
+// branchAt asks for a name, then creates a branch at the commit without
+// switching to it. Nothing that exists changes, so there is no confirm. label
+// names the commit in the prompt and must be sanitized; hash is the full id.
+func (a *App) branchAt(label, hash, initial string) tea.Cmd {
+	return a.openPrompt("New branch at "+label, initial, validateName, func(name string) tea.Cmd {
 		return a.mutate("create "+sanitize(name), localTimeout, func(ctx context.Context) error {
 			return a.git.CreateBranchAt(ctx, name, hash)
 		})

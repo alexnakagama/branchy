@@ -88,6 +88,9 @@ Status
 
 Log
   enter      toggle patch / stat
+  a          show the history of HEAD / of all branches and tags
+  y          copy the full commit hash (the terminal must allow OSC 52)
+  n          new branch at the commit (no switch)
 
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
@@ -152,6 +155,8 @@ var (
 
 	kNextHunk = key.NewBinding(key.WithKeys("n"))
 	kPrevHunk = key.NewBinding(key.WithKeys("N"))
+
+	kCopy = key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy commit hash"))
 
 	kStash = key.NewBinding(key.WithKeys("s"))
 	kPop   = key.NewBinding(key.WithKeys("o"))

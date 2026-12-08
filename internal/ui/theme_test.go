@@ -46,6 +46,8 @@ func everyStyle() map[string]string {
 		"styleAddLine": styleAddLine, "styleDelLine": styleDelLine,
 		"styleAddWord": styleAddWord, "styleDelWord": styleDelWord,
 		"styleGutter": styleGutter, "styleRefHead": styleRefHead,
+		"styleRefLocal": styleRefLocal, "styleRefRemote": styleRefRemote, "styleRefTag": styleRefTag,
+		"laneStyle(0)": laneStyle(0), "laneStyle(4)": laneStyle(4),
 		"styleHeader": styleHeader, "styleTab": styleTab, "styleTabOn": styleTabOn,
 		"styleTabEdge": styleTabEdge, "styleKey": styleKey,
 		"styleBadgeGone": styleBadgeGone, "styleBadgeMerged": styleBadgeMerged,

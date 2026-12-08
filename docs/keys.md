@@ -86,7 +86,18 @@ Works on plain modifications of tracked files. Untracked, conflicted, binary, ne
 Hunk mode ends by itself when the selection moves to another file or section (for example after staging the last hunk), so a repeated key press can't act on it unseen. Hunks past the display cap (5000 lines) can't be selected; use the whole-file keys.
 
 ## Log
-`enter` toggles patch vs stat in the detail pane. (copying the hash is not implemented.)
+The newest 500 commits with git's `--graph` lanes, one color per lane, and a chip for each branch, remote branch and tag on a commit (the icon tells the kinds apart). The title says whether it lists `HEAD` or `all`.
+
+| Key | Action |
+|---|---|
+| `enter` | Toggle patch / stat in the detail pane |
+| `a` | Show the history of HEAD (default) / of HEAD and all branches, remote branches and tags. Kept across `r`, not across restarts |
+| `y` | Copy the full commit hash |
+| `n` | New branch at the commit (prompt for the name; no switch) |
+
+`y` sends the hash to the terminal with OSC 52. Some terminals ignore it, and tmux needs `set -g set-clipboard on`; branchy gets no answer, so it says "copied" either way.
+
+Rows that only join lanes can't be selected. A filter hides them, so the lanes of the matching commits look broken. A wide graph is cut with `…`. `/` also matches the names on the chips.
 
 ## Stash
 | Key | Action |

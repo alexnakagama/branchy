@@ -101,8 +101,10 @@ func (a *App) viewHints() []hint {
 		return []hint{{"d", "remove"}, {"c", "prune"}}
 	case viewCompare:
 		return []hint{{"j/k", "file"}, {"t", "base/HEAD"}, {"esc", "back"}}
+	case viewLog:
+		return []hint{{"enter", "patch/stat"}, {"a", "HEAD/all"}, {"y", "copy hash"}, {"n", "branch here"}}
 	}
-	return []hint{{"enter", "patch/stat"}}
+	return nil
 }
 
 func (a *App) statusHints() []hint {

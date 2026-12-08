@@ -7,6 +7,7 @@
 - `internal/git`: the only place that runs git.
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
+  - `graph.go`: `ListGraph` (`log --graph` of HEAD or `--all`, NUL fields, one record per line) into `GraphRow`s and `Ref`s; parsers `parseGraph`, `parseDecor`.
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch) and `ResetKeep` (`reset --keep`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation).
   - `compare.go`: `Compare` (hashes pinned once, `merge-base`, `rev-list --left-right --count`, `diff --name-status -z` and `--numstat -z` joined by path; at most 5000 files) and `CompareDiff` (one file between the pinned hashes). Parsers: `parseNameStatus`, `parseNumstat`, `joinChanges`. `unpushed.go`: `Unpushed`, the same comparison of HEAD with its upstream, else the default base.
@@ -65,7 +66,7 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 |---|---|---|---|
 | 1 | Branches (home) | local and remote branches under headings, ahead/behind, last commit | commits in `HEAD..branch`, else recent log |
 | 2 | Status | conflicted / staged / unstaged / untracked files, then files of unpushed commits (read-only) | diff of selected file |
-| 3 | Log | commits on HEAD | `git show --stat` + patch |
+| 3 | Log | commit graph of HEAD or all refs, with ref chips (newest 500) | `git show --stat` + patch |
 | 4 | Stash | stashes, newest first | diff of the stash + its untracked files |
 | 5 | Reflog | branches deleted this session, then HEAD's reflog (newest 500) | `git show --stat` + patch |
 | 6 | Worktrees | main worktree, then linked ones | path, HEAD and recent commits |
@@ -119,6 +120,9 @@ The right pane is filled in two steps. The loader Cmd runs git once and returns 
 `renderDiff` (`diffview.go`, row layout in `diffrows.go`, header bar in `diffhead.go`, changed words in `worddiff.go`; the Cmds are in `detail_load.go`) returns `rows` and `rowOf`, the row of every source line. Hunk mode maps `Hunk.Start` through `rowOf`. Commit, branch, worktree and stash headers are drawn by `kvBlock` (`kv.go`); the commit one (`commit_head.go`, shared by Log, Reflog and Rebase) is filled by `git.CommitInfo`, while `git.Show` returns only the stat and patch.
 
 Syntax colors (M24, [ADR 0018](decisions/0018-syntax-highlighting.md)) come from `syntax.go`, which turns a hunk into byte spans with `github.com/alecthomas/chroma/v2` (the one dependency outside Charm, used only for lexing). `paintSpans` (`diffrows.go`) merges them with the changed words.
+
+## Log graph (M21)
+See [ADR 0020](decisions/0020-log-graph.md). `loadLog` runs `ListGraph` in a Cmd, on every refresh and on `a`. `logMsg` carries `logView.seq`, its own generation, so `a` doesn't drop the rest of a refresh still running. Rows that only join lanes are `listModel.skip` rows.
 
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

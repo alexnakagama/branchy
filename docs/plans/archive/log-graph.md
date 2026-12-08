@@ -1,3 +1,5 @@
+Status: done 2026-12-08
+
 # Log graph (M21)
 **Goal:** Log shows git's `--graph` lanes, colored per lane, with ref chips on commits. `a` switches between HEAD and `--all`, `y` copies the hash, and `n` creates a branch at the selected commit.   **ADR:** to write (0020)
 

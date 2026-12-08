@@ -35,11 +35,13 @@ type statusMsg struct {
 	err      error
 }
 
-// logMsg carries the commits on HEAD.
+// logMsg carries the Log view's rows. seq is logView.seq, not App.seq, and all
+// is the scope the rows were read with.
 type logMsg struct {
-	seq     int
-	commits []git.Commit
-	err     error
+	seq  int
+	all  bool
+	rows []git.GraphRow
+	err  error
 }
 
 // stashMsg carries the stash list.

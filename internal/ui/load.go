@@ -6,6 +6,29 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// logLimit is how many commits the Log view lists.
+const logLimit = 500
+
+// loadLog reads the Log view's rows. It has a generation of its own: `a`
+// reloads only these, and must not drop the rest of a refresh still running.
+// `--graph` can walk the whole history, so a superseded load is stopped.
+func (a *App) loadLog() tea.Cmd {
+	a.lg.seq++
+	if a.lg.cancel != nil {
+		a.lg.cancel()
+	}
+	ctx, stop := context.WithCancel(a.ctx)
+	a.lg.cancel = stop
+	seq, all, g := a.lg.seq, a.lg.all, a.git
+	return func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, readTimeout)
+		defer cancel()
+		m := logMsg{seq: seq, all: all}
+		m.rows, m.err = g.ListGraph(c, all, logLimit)
+		return m
+	}
+}
+
 // refresh re-reads branches, status, log, stashes, reflog and worktrees. Results carry a.seq, so a slow
 // older refresh can't overwrite a newer one.
 func (a *App) refresh() tea.Cmd {
@@ -56,18 +79,7 @@ func (a *App) refresh() tea.Cmd {
 			}
 			return m
 		},
-		func() tea.Msg {
-			c, cancel := context.WithTimeout(ctx, readTimeout)
-			defer cancel()
-			m := logMsg{seq: seq}
-			has, err := g.HasCommits(c)
-			if err != nil {
-				m.err = err
-			} else if has {
-				m.commits, m.err = g.ListCommits(c, "HEAD", 500)
-			}
-			return m
-		},
+		a.loadLog(),
 		func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
@@ -143,14 +155,18 @@ func (a *App) onStatus(m statusMsg) tea.Cmd {
 }
 
 func (a *App) onLog(m logMsg) tea.Cmd {
-	if m.seq != a.seq {
+	if m.seq != a.lg.seq {
 		return nil
 	}
 	if m.err != nil {
+		// Back to the scope on screen: a scope that fails (a timeout on a big
+		// repository) would otherwise be retried by every refresh.
+		a.lg.all = a.lg.shownAll
 		a.err = errLine(m.err)
 		return nil
 	}
-	a.lg.set(m.commits)
+	a.lg.set(m.rows)
+	a.lg.shownAll = m.all
 	if a.view == viewLog {
 		return a.syncDetail(true)
 	}

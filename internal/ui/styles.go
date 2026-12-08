@@ -14,6 +14,7 @@ type iconSet struct {
 	clean, stash, worktree   string
 	commit, history, deleted string
 	search, compare, focus   string
+	tag                      string
 	pillLeft, pillRight      string
 }
 
@@ -25,6 +26,7 @@ var (
 		commit: "\uf417", history: "\uf1da", deleted: "\uf1f8",
 		search: "\uf002", compare: "\uf0ec", focus: "▸",
 		pillLeft: "\ue0b6", pillRight: "\ue0b4",
+		tag: "\uf02b",
 	}
 	unicodeIcons = iconSet{
 		branch: "○", remote: "◌", current: "●",
@@ -33,6 +35,7 @@ var (
 		commit: "◆", history: "↺", deleted: "✗",
 		search: "⌕", compare: "⇄", focus: "▸",
 		pillLeft: "▐", pillRight: "▌",
+		tag: "◇",
 	}
 	icons = nerdIcons
 )

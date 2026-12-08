@@ -180,8 +180,12 @@ Diffs with a line-number gutter, tinted lines, highlighted words and one header 
 
 Out of scope for M20: side-by-side diffs, wrapping long lines. (Syntax highlighting moved to M24.)
 
-## M21: Log graph (planned)
-A `--graph` column in Log. It needs a parser change and its own plan.
+## M21: Log graph (implemented, see [ADR 0020](decisions/0020-log-graph.md))
+The detailed plan is [plans/archive/log-graph.md](plans/archive/log-graph.md).
+
+Log draws git's `--graph` lanes with ref chips, switches between HEAD and all refs (`a`), copies a hash (`y`) and creates a branch at a commit (`n`).
+
+Out of scope for M21: cherry-picking a single commit (`K`) and comparing it (`v`) from Log, box-drawing graph glyphs.
 
 ## M22: Commit and push UX (implemented, see [ADR 0016](decisions/0016-commit-push-ux.md))
 The detailed plan is [plans/archive/commit-push-ux.md](plans/archive/commit-push-ux.md).

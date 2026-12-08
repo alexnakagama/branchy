@@ -100,7 +100,7 @@ func (a *App) leftTitle() string {
 	case viewStatus:
 		name = "Changes"
 	case viewLog:
-		name = "Commits"
+		name = a.lg.title()
 	case viewStash:
 		name = "Stashes"
 	case viewReflog:
