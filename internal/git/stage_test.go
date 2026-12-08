@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -151,4 +152,55 @@ func findFile(st Status, path string) FileChange {
 		}
 	}
 	return FileChange{}
+}
+
+func TestStagedChanges(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	write(t, r, "first.txt", "1\n")
+	g(t, r, "add", "--", "first.txt")
+	// An unborn repository already has staged changes to show.
+	got, err := r.StagedChanges(ctx)
+	if err != nil || len(got) != 1 || got[0] != (ChangedFile{Path: "first.txt", Added: 1}) {
+		t.Fatalf("unborn: %+v, %v", got, err)
+	}
+	commit(t, r, "mod.txt", "a\nb\n", "base")
+	commit(t, r, "old name.txt", "one\ntwo\nthree\n", "to rename")
+	if got, err = r.StagedChanges(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("clean: %+v, %v", got, err)
+	}
+	write(t, r, "added.txt", "x\ny\n")
+	write(t, r, "mod.txt", "a\nc\n")
+	write(t, r, "bin", "\x00\x01")
+	g(t, r, "mv", "old name.txt", "new name.txt")
+	g(t, r, "add", "--all")
+	write(t, r, "mod.txt", "unstaged\n") // not part of the commit
+
+	got, err = r.StagedChanges(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ChangedFile{
+		{Path: "added.txt", Added: 2},
+		{Path: "bin", Binary: true},
+		{Path: "mod.txt", Added: 1, Deleted: 1},
+		{Path: "new name.txt"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestStagedChangesShowsHiddenSubmodule(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	commit(t, r, "a.txt", "1", "first")
+	head := strings.TrimSpace(g(t, r, "rev-parse", "HEAD"))
+	// A gitlink needs no real submodule to be staged.
+	g(t, r, "update-index", "--add", "--cacheinfo", "160000,"+head+",sub")
+	g(t, r, "config", "diff.ignoreSubmodules", "all")
+	got, err := r.StagedChanges(ctx)
+	if err != nil || len(got) != 1 || got[0].Path != "sub" {
+		t.Errorf("got %+v, %v", got, err)
+	}
 }

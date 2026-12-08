@@ -21,19 +21,19 @@
   - `cleanup.go`: `CleanupCandidates` (merged, squash/rebase-merged, gone) and `DeleteBranches` (re-checks each hash). `squash.go`: the squash/rebase-merge check via `git cherry` and `patch-id` (parsers `parseCherry`, `parsePatchIDs`).
   - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
   - `branch_actions.go`: switch/create/rename/delete branch (delete returns the hash it removed). Every user-supplied branch name goes through `ValidateBranchName`.
-  - `stage.go`: stage/unstage/discard and commit/amend. `remote.go`: fetch, pull `--ff-only`, `Push`/`PushTo` (`ErrAmbiguousRemote`), `SetUpstream`/`UnsetUpstream` and `DeleteRemoteBranch` (leased; refspecs checked by `checkTracking`).
+  - `stage.go`: stage/unstage/discard and commit/amend. `remote.go`: fetch, pull `--ff-only`, `Push`/`PushTo` (`ErrAmbiguousRemote`; they return what was sent). `push.go`: the `push --porcelain` parser, `PushRejectedError` and the summaries. `push_target.go`: where a branch pushes (`pushDest`) and `pushArgs`. `force.go`: `ForcePreview`/`ForcePush`, `SetUpstream`/`UnsetUpstream` and `DeleteRemoteBranch` (leased; refspecs checked by `checkTracking`).
 - `internal/ui`: Bubble Tea models.
   - `app.go`: the `App` root model, `New`, and `update`, which only routes each message to an `on…` handler. Shared machinery around it, one concern per file:
     - `keys.go`: key bindings and `handleKey` (global keys, then the active view's).
     - `load.go`: `refresh` and the `on…` handlers for its results.
     - `detail.go`: the right-hand viewport, `syncDetail`/`dropDetail` and `onDetail`.
-    - `ops.go`: `mutate`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
+    - `ops.go`: `mutate`/`mutateInfo`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
     - `modal.go`: confirm, prompt, editor and checklist dialogs.
     - `render.go`: `View`, layout, panes (titles on the top border) and empty states. `header.go`: tabs and repository summary. `footer.go`: the one bottom line and its key hints. `help.go`: the scrolling `?` overlay.
   - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
-  - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker.
+  - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker and the rebase offer after a rejection (`branchesView.rebaseOnto`). `force.go`: the `F` preview and confirm. `commit.go`: the `c`/`A` editor and the draft (`statusView.draft`).
   - `irebase.go`: the interactive rebase view (`viewRebase`, `App.rb`) and its keys; `irebase_reword.go`: the message editor; `irebase_confirm.go`: the `enter` confirm.
   - `fixup.go`: `M` in Status: refusal, the keys of the view's fixup mode, and the confirm.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.

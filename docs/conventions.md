@@ -7,7 +7,10 @@
 - Branch names from user input are validated (`ValidateBranchName`: no leading `-`, no whitespace/control chars, `check-ref-format --branch`, output must equal input). Names of branches that already exist (switch, rename source, delete) skip the Unicode-whitespace check, since git allows it and passed as separate args after `--`. Revisions go after `--end-of-options`; commit hashes are matched against a hex regexp.
 - Paths are passed after `--`, and the runner sets `GIT_LITERAL_PATHSPECS=1` so names like `*.txt` or `:(top)x` are literal. Diffs run with `--no-ext-diff --no-textconv`.
 - Push refuses to re-create a branch whose configured upstream was deleted on the remote.
-- Pull is `--ff-only`; force push is `--force-with-lease` behind a confirm.
+- Pull is `--ff-only`.
+- Every push names its remote and a single refspec (`pushArgs`); never a bare `git push`, which lets config force, delete or send other branches.
+- Push runs with `--porcelain`; the outcome comes from its per-ref lines (`parsePushPorcelain`), which are read only after the `To` line since a `pre-push` hook shares stdout.
+- A force push is behind a confirm that lists what is overwritten, and sends exactly the previewed hash, leased on the full previewed remote hash (never a bare `--force-with-lease`). It is allowed only when `%(push)` equals the upstream.
 - A remote delete is always leased on the full hash of what was shown (`--force-with-lease=<ref>:<hash>`), behind a destructive confirm, and only for the branch the remote's fetch refspecs map to that tracking ref.
 - A remote name reaches `push` only if it is in `Remotes()`: git reads any other string as a path or URL.
 
@@ -74,6 +77,8 @@
 
 ## Errors
 - Git functions return `error` wrapping git's trimmed stderr (or its last stdout line when stderr is empty, as for merge conflicts). The UI shows it in the footer (`errLine`: the first three lines, splitting on `\r` too, since git progress output rewrites a line with it); it never panics or exits on a git error.
+- `RunAllow` sets `Result.ExitCode` for an accepted non-zero exit. A caller that accepts a code used for more than one thing must tell them apart, as push does: exit 1 without a rejected ref is still an error.
+- A refused push is a `*PushRejectedError`; its `Upstream` is set only when a rebase would fix it.
 
 ## Code layout
 - Keep files small and about one thing: aim for under ~300 lines (tests may run longer). When a file grows past that, split it by concern within the same package, named after the concern (`worktree_remove.go`, `branch_actions.go`), with tests split to match (`worktree_remove_test.go`).

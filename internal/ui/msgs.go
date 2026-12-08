@@ -100,9 +100,25 @@ type resizeSettledMsg struct{ seq int }
 type opDoneMsg struct {
 	name string
 	err  error
+	// info says what a successful operation did; "" shows "name: done".
+	info string
 	// deleted are the branches the operation really deleted, even when err is
 	// set; they are remembered for the Reflog view.
 	deleted []git.Candidate
+}
+
+// forcePreviewMsg carries what a force push (`F`) would do, or why it can't.
+type forcePreviewMsg struct {
+	plan git.ForcePlan
+	err  error
+}
+
+// stagedMsg carries the staged changes listed under the commit editor (`c`).
+// into is the dialog that asked, so a late answer can't land in another one.
+type stagedMsg struct {
+	into  *modal
+	files []git.ChangedFile
+	err   error
 }
 
 // amendMsg carries the message of the commit being amended.

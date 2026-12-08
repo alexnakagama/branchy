@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"charm.land/bubbles/v2/key"
@@ -34,6 +33,7 @@ type statusView struct {
 	cols    []col // measured by set
 	initial bool
 	hunk    hunkState // hunk mode of the diff pane (hunks.go)
+	draft   string    // unfinished commit message (commit.go)
 }
 
 func (v *statusView) set(st git.Status) {
@@ -214,51 +214,4 @@ func (a *App) discard(f git.FileChange) tea.Cmd {
 	return a.confirm(text, true, func() tea.Cmd {
 		return a.mutate("discard", localTimeout, func(ctx context.Context) error { return a.git.Discard(ctx, f) })
 	})
-}
-
-func (a *App) startCommit() tea.Cmd {
-	if a.guardBusy() {
-		return nil
-	}
-	staged := false
-	for _, f := range a.repo.Files {
-		staged = staged || f.Staged()
-	}
-	if !staged && a.op == git.OpNone {
-		a.err = "nothing staged to commit"
-		return nil
-	}
-	return a.openEditor("Commit message", "", false)
-}
-
-// startAmend loads the last message, then opens the editor with it.
-func (a *App) startAmend() tea.Cmd {
-	if a.guardBusy() {
-		return nil
-	}
-	if a.repo.Initial {
-		a.err = "nothing to amend yet"
-		return nil
-	}
-	a.busy, a.err, a.info = "reading last commit", "", ""
-	g, ctx := a.git, a.ctx
-	return tea.Batch(a.spin.Tick, func() tea.Msg {
-		c, cancel := context.WithTimeout(ctx, readTimeout)
-		defer cancel()
-		msg, err := g.LastMessage(c)
-		if err == nil && msg == "" {
-			err = errors.New("no commit to amend")
-		}
-		return amendMsg{message: msg, err: err}
-	})
-}
-
-// onAmend opens the editor on the message of the commit being amended.
-func (a *App) onAmend(msg amendMsg) tea.Cmd {
-	a.busy = ""
-	if msg.err != nil {
-		a.err = errLine(msg.err)
-		return nil
-	}
-	return a.openEditor("Amend commit", msg.message, true)
 }

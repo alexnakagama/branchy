@@ -110,6 +110,7 @@ var (
 		Text:         lipgloss.NewStyle(),
 		Dim:          styleDim,
 		Error:        styleErr,
+		Warn:         styleYellow,
 		Button:       lipgloss.NewStyle().Foreground(colDim),
 		ButtonActive: lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(colAccent),
 		Danger:       lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(colRed),

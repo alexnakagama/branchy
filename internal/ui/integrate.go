@@ -161,6 +161,14 @@ func (a *App) startIntegrate(kind string, b git.Branch) tea.Cmd {
 // onIntegrate shows the preview confirm, or why there is nothing to confirm.
 func (a *App) onIntegrate(m integrateMsg) tea.Cmd {
 	a.busy = ""
+	rejected := a.br.rejected
+	a.br.rejected = ""
+	if rejected != "" {
+		if why := rejectedRefusal(rejected, m); why != "" {
+			a.err, a.info = why, ""
+			return a.refresh()
+		}
+	}
 	switch {
 	case m.err != nil:
 		a.err = errLine(m.err)

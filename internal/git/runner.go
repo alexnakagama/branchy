@@ -59,6 +59,8 @@ func (c *capBuffer) Write(p []byte) (int, error) {
 type Result struct {
 	Stdout string
 	Stderr string
+	// ExitCode is non-zero only for an exit that RunAllow was told to accept.
+	ExitCode int
 }
 
 // Run executes `git -C <Dir> args...` and returns its output. On failure the
@@ -118,6 +120,7 @@ func (r Runner) runEnv(ctx context.Context, stdin []byte, okCodes []int, env, ar
 		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && slices.Contains(okCodes, exitErr.ExitCode()) {
+			res.ExitCode = exitErr.ExitCode()
 			return res, nil
 		}
 

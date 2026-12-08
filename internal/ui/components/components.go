@@ -10,6 +10,7 @@ import (
 // Theme is the set of styles components render with.
 type Theme struct {
 	Box, Title, Text, Dim, Error lipgloss.Style
+	Warn                         lipgloss.Style
 	Button, ButtonActive, Danger lipgloss.Style
 }
 

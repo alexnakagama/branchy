@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"context"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/ui/components"
@@ -16,6 +14,8 @@ type modal struct {
 	checklist *components.Checklist
 	// accept runs when the dialog is accepted; value is the prompt or editor text.
 	accept func(value string) tea.Cmd
+	// onCancel, if set, gets the text of a cancelled prompt or editor.
+	onCancel func(value string)
 	// acceptSel runs when a checklist is accepted, with the ticked rows.
 	acceptSel func(selected []int) tea.Cmd
 }
@@ -35,17 +35,6 @@ func (a *App) openPrompt(title, initial string, validate func(string) error, onO
 	}
 	p, cmd := components.NewPrompt(title, initial, validate)
 	a.modal = &modal{prompt: &p, accept: onOK}
-	return cmd
-}
-
-func (a *App) openEditor(title, initial string, amend bool) tea.Cmd {
-	if a.guardBusy() {
-		return nil
-	}
-	e, cmd := components.NewEditor(title, initial)
-	a.modal = &modal{editor: &e, accept: func(msg string) tea.Cmd {
-		return a.mutate("commit", localTimeout, func(ctx context.Context) error { return a.git.Commit(ctx, msg, amend) })
-	}}
 	return cmd
 }
 
@@ -94,6 +83,9 @@ func (a *App) modalUpdate(msg tea.Msg) tea.Cmd {
 		return m.accept(text)
 	case components.Cancelled:
 		a.modal = nil
+		if m.onCancel != nil {
+			m.onCancel(text)
+		}
 		return nil
 	}
 	return cmd

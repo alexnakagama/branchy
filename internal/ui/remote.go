@@ -14,8 +14,8 @@ import (
 	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
-// The Branches view's remote actions: upstream (`u`), deleting a branch on its
-// remote (`d`) and choosing where a first push goes (`P`).
+// Remote actions: upstream (`u`), deleting a branch on its remote (`d`) and
+// push (`P`), including what happens when it needs a remote or is rejected.
 
 // deleteRemoteBranch confirms, then deletes b on its remote. The confirm and
 // the done message both carry the hash, so the branch can be recreated.
@@ -92,9 +92,9 @@ func (a *App) editUpstream(b git.Branch) tea.Cmd {
 }
 
 // push pushes the current branch and remembers that it may have to ask which
-// remote to use (see onOpDone).
+// remote to use or offer a rebase (see onOpDone).
 func (a *App) push() tea.Cmd {
-	cmd := a.mutate("push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, false) })
+	cmd := a.mutateInfo("push", remoteTimeout, a.git.Push)
 	if cmd != nil {
 		a.br.askRemote = true
 	}
@@ -114,7 +114,57 @@ func (a *App) pickRemote(amb *git.AmbiguousRemoteError) tea.Cmd {
 	}
 	title := fmt.Sprintf("Push %s to which remote? (%s)", name, sanitize(strings.Join(remotes, ", ")))
 	return a.openPrompt(title, "", validate, func(remote string) tea.Cmd {
-		return a.mutate("push "+name+" to "+sanitize(remote), remoteTimeout,
-			func(ctx context.Context) error { return a.git.PushTo(ctx, branch, remote) })
+		return a.mutateInfo("push "+name+" to "+sanitize(remote), remoteTimeout,
+			func(ctx context.Context) (string, error) { return a.git.PushTo(ctx, branch, remote) })
 	})
+}
+
+// rejectedPrefix starts every message about a rejected push that could not be
+// followed by the rebase offer, so it is clear nothing was sent.
+const rejectedPrefix = "push rejected, the remote is ahead: "
+
+// fetchRejected fetches after a push of branch was refused because the remote
+// is ahead, remembering to offer a rebase onto the upstream ref onto.
+func (a *App) fetchRejected(branch, onto string) tea.Cmd {
+	cmd := a.mutate("fetch after rejected push", remoteTimeout, a.git.Fetch)
+	if cmd != nil {
+		a.br.rebaseOnto, a.br.rejected = onto, branch
+	}
+	return cmd
+}
+
+// offerRebase opens the `b` preview and confirm against the upstream. Nothing
+// is pushed afterwards: the user presses `P` again.
+func (a *App) offerRebase(branch, onto string) tea.Cmd {
+	name := strings.TrimPrefix(onto, "refs/remotes/")
+	// A dialog must not appear under the keys of someone typing a filter.
+	if a.modal != nil || a.list().filtering {
+		a.err = rejectedPrefix + "rebase onto " + sanitize(name) + " (b in Branches), then push again"
+		return nil
+	}
+	a.help = false
+	cmd := a.startIntegrate(kindRebase, git.Branch{Name: name, Ref: onto})
+	if cmd == nil {
+		a.err = rejectedPrefix + a.err
+		return nil
+	}
+	a.br.rejected = branch
+	a.info = "push rejected: the remote is ahead; nothing was pushed"
+	return cmd
+}
+
+// rejectedRefusal says why the preview m, taken after a rejected push of
+// branch, must not become a confirm, or returns "".
+func rejectedRefusal(branch string, m integrateMsg) string {
+	switch {
+	case m.err != nil:
+		return rejectedPrefix + errLine(m.err)
+	case m.refusal != "":
+		return rejectedPrefix + m.refusal
+	case m.head != branch:
+		return rejectedPrefix + sanitize(branch) + " is no longer checked out"
+	case m.in.UpToDate():
+		return "push rejected, but fetching showed nothing new: check the remote's push URL"
+	}
+	return ""
 }

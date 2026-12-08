@@ -80,3 +80,11 @@ func findBranch(t *testing.T, r Runner, name string) Branch {
 	t.Fatalf("branch %s not listed: %+v", name, bs)
 	return Branch{}
 }
+
+// chmodX makes a file in the repo executable, for hooks.
+func chmodX(t *testing.T, r Runner, name string) {
+	t.Helper()
+	if err := os.Chmod(filepath.Join(r.Dir, name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}

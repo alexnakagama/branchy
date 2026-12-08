@@ -68,7 +68,7 @@ func drain(t *testing.T, a *App, cmd tea.Cmd) {
 		case nil:
 		case tea.BatchMsg:
 			queue = append(queue, m...)
-		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg, detailMsg, renderedMsg, resizeSettledMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg:
+		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg, detailMsg, renderedMsg, resizeSettledMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg, stagedMsg, forcePreviewMsg:
 			_, next := a.Update(m)
 			queue = append(queue, next)
 		default:
@@ -156,4 +156,11 @@ func readFile(t *testing.T, dir, name string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func writeHook(t *testing.T, dir, name, script string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", name), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 }

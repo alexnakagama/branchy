@@ -14,7 +14,7 @@ func TestSwitchTrackAndRemoteOps(t *testing.T) {
 	addRemote(t, r)
 
 	// Push with no upstream and a single remote sets the upstream.
-	if err := r.Push(ctx, false); err != nil {
+	if _, err := r.Push(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := r.Status(ctx)
@@ -24,7 +24,7 @@ func TestSwitchTrackAndRemoteOps(t *testing.T) {
 
 	g(t, r, "switch", "-q", "-c", "topic")
 	commit(t, r, "t.txt", "t", "topic work")
-	if err := r.Push(ctx, false); err != nil {
+	if _, err := r.Push(ctx); err != nil {
 		t.Fatal(err)
 	}
 	g(t, r, "switch", "-q", "main")
@@ -60,12 +60,9 @@ func TestSwitchTrackAndRemoteOps(t *testing.T) {
 	if err := r.Pull(ctx); err == nil {
 		t.Error("pull of diverged branch should fail with --ff-only")
 	}
-	// Force push uses a lease; plain push of the diverged branch is rejected.
-	if err := r.Push(ctx, false); err == nil {
+	// A plain push of the diverged branch is rejected (see force_test.go).
+	if _, err := r.Push(ctx); err == nil {
 		t.Error("non-fast-forward push should be rejected")
-	}
-	if err := r.Push(ctx, true); err != nil {
-		t.Errorf("force-with-lease push: %v", err)
 	}
 }
 
@@ -73,23 +70,21 @@ func TestPushNoUpstreamAmbiguous(t *testing.T) {
 	ctx := context.Background()
 	r := newRepo(t)
 	commit(t, r, "a.txt", "1", "first")
-	if err := r.Push(ctx, false); err == nil || errors.Is(err, ErrAmbiguousRemote) {
+	if _, err := r.Push(ctx); err == nil || errors.Is(err, ErrAmbiguousRemote) {
 		t.Errorf("no remotes: err = %v", err)
 	}
 	addRemote(t, r)
 	addNamedRemote(t, r, "upstream")
-	for _, force := range []bool{false, true} {
-		err := r.Push(ctx, force)
-		var amb *AmbiguousRemoteError
-		if !errors.Is(err, ErrAmbiguousRemote) || !errors.As(err, &amb) {
-			t.Fatalf("two remotes: err = %v", err)
-		}
-		if amb.Branch != "main" || !slices.Equal(amb.Remotes, []string{"origin", "upstream"}) {
-			t.Errorf("error = %+v", amb)
-		}
+	_, err := r.Push(ctx)
+	var amb *AmbiguousRemoteError
+	if !errors.Is(err, ErrAmbiguousRemote) || !errors.As(err, &amb) {
+		t.Fatalf("two remotes: err = %v", err)
+	}
+	if amb.Branch != "main" || !slices.Equal(amb.Remotes, []string{"origin", "upstream"}) {
+		t.Errorf("error = %+v", amb)
 	}
 	g(t, r, "switch", "-q", "--detach")
-	if err := r.Push(ctx, false); err == nil || errors.Is(err, ErrAmbiguousRemote) {
+	if _, err := r.Push(ctx); err == nil || errors.Is(err, ErrAmbiguousRemote) {
 		t.Errorf("detached: err = %v", err)
 	}
 }
@@ -107,14 +102,14 @@ func TestPushTo(t *testing.T) {
 	g(t, r, "switch", "-q", "main")
 
 	for _, bad := range []string{"", "nope", "--mirror", up.Dir} {
-		if err := r.PushTo(ctx, "topic", bad); err == nil {
+		if _, err := r.PushTo(ctx, "topic", bad); err == nil {
 			t.Errorf("PushTo remote %q: want error", bad)
 		}
 	}
-	if err := r.PushTo(ctx, "missing", "upstream"); err == nil {
+	if _, err := r.PushTo(ctx, "missing", "upstream"); err == nil {
 		t.Error("missing branch: want error")
 	}
-	if err := r.PushTo(ctx, "topic", "upstream"); err != nil {
+	if _, err := r.PushTo(ctx, "topic", "upstream"); err != nil {
 		t.Fatal(err)
 	}
 	if got := g(t, up, "rev-parse", "refs/heads/topic"); got != want {
@@ -126,7 +121,7 @@ func TestPushTo(t *testing.T) {
 	if got := findBranch(t, r, "topic").Upstream; got != "upstream/topic" {
 		t.Errorf("upstream = %q", got)
 	}
-	if err := r.PushTo(ctx, "topic", "origin"); err == nil {
+	if _, err := r.PushTo(ctx, "topic", "origin"); err == nil {
 		t.Error("branch with an upstream: want error")
 	}
 }
@@ -306,17 +301,17 @@ func TestPushWithTagNamedLikeBranch(t *testing.T) {
 	addNamedRemote(t, r, "upstream")
 
 	var amb *AmbiguousRemoteError
-	if err := r.Push(ctx, false); !errors.As(err, &amb) || amb.Branch != "main" {
+	if _, err := r.Push(ctx); !errors.As(err, &amb) || amb.Branch != "main" {
 		t.Fatalf("err = %v, %+v", err, amb)
 	}
-	if err := r.PushTo(ctx, amb.Branch, "origin"); err != nil {
+	if _, err := r.PushTo(ctx, amb.Branch, "origin"); err != nil {
 		t.Fatal(err)
 	}
 	// With the upstream gone, push must not re-create the branch.
 	g(t, origin, "update-ref", "-d", "refs/heads/main")
 	g(t, r, "fetch", "-q", "--prune", "origin")
 	g(t, r, "remote", "remove", "upstream")
-	if err := r.Push(ctx, false); err == nil {
+	if _, err := r.Push(ctx); err == nil {
 		t.Error("gone upstream: want error")
 	}
 	if got := g(t, origin, "for-each-ref", "refs/heads"); got != "" {

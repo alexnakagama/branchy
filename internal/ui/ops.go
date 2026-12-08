@@ -15,12 +15,29 @@ import (
 // mutate runs a mutating git operation off the UI goroutine. Only one runs at
 // a time; a second request is refused rather than queued.
 func (a *App) mutate(name string, timeout time.Duration, fn func(context.Context) error) tea.Cmd {
-	return a.mutateDeleting(name, timeout, func(ctx context.Context) ([]git.Candidate, error) { return nil, fn(ctx) })
+	return a.runOp(name, timeout, func(ctx context.Context) opDoneMsg { return opDoneMsg{err: fn(ctx)} })
+}
+
+// mutateInfo is mutate for an operation that says what it did: the text is
+// shown instead of "name: done" when it succeeds.
+func (a *App) mutateInfo(name string, timeout time.Duration, fn func(context.Context) (string, error)) tea.Cmd {
+	return a.runOp(name, timeout, func(ctx context.Context) opDoneMsg {
+		info, err := fn(ctx)
+		return opDoneMsg{info: info, err: err}
+	})
 }
 
 // mutateDeleting is mutate for an operation that deletes branches: fn returns
 // the ones it deleted, which are recorded for the Reflog view.
 func (a *App) mutateDeleting(name string, timeout time.Duration, fn func(context.Context) ([]git.Candidate, error)) tea.Cmd {
+	return a.runOp(name, timeout, func(ctx context.Context) opDoneMsg {
+		deleted, err := fn(ctx)
+		return opDoneMsg{deleted: deleted, err: err}
+	})
+}
+
+// runOp is the shared part of the mutate functions.
+func (a *App) runOp(name string, timeout time.Duration, fn func(context.Context) opDoneMsg) tea.Cmd {
 	if a.busy != "" {
 		a.err = "busy: " + a.busy + " is still running"
 		return nil
@@ -35,8 +52,9 @@ func (a *App) mutateDeleting(name string, timeout time.Duration, fn func(context
 		}()
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		deleted, err := fn(c)
-		return opDoneMsg{name: name, err: err, deleted: deleted}
+		done := fn(c)
+		done.name = name
+		return done
 	}
 	return tea.Batch(a.spin.Tick, run)
 }
@@ -101,16 +119,34 @@ func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	a.sh.pendingOffer = nil
 	ask := a.br.askRemote
 	a.br.askRemote = false
+	onto, rejectedBranch := a.br.rebaseOnto, a.br.rejected
+	a.br.rebaseOnto, a.br.rejected = "", ""
+	if msg.name == opCommit && msg.err == nil {
+		a.st.draft = ""
+	}
 	var amb *git.AmbiguousRemoteError
 	if ask && errors.As(msg.err, &amb) && a.modal == nil {
 		a.help = false
 		return tea.Batch(a.refresh(), a.pickRemote(amb))
+	}
+	var rejected *git.PushRejectedError
+	if ask && errors.As(msg.err, &rejected) && rejected.Upstream != "" && a.modal == nil {
+		return tea.Batch(left, a.fetchRejected(rejected.Branch, rejected.Upstream))
+	}
+	if onto != "" && msg.err == nil {
+		return tea.Batch(left, a.refresh(), a.offerRebase(rejectedBranch, onto))
+	}
+	if onto != "" {
+		a.err = rejectedPrefix + errLine(msg.err)
+		return tea.Batch(left, a.refresh())
 	}
 	if msg.err != nil {
 		a.err = errLine(msg.err)
 		if offer != nil && !errors.Is(msg.err, context.Canceled) && !errors.Is(msg.err, context.DeadlineExceeded) {
 			a.sh.pendingOffer = offer // decided on the status loaded after the failure
 		}
+	} else if msg.info != "" {
+		a.info = sanitize(msg.info)
 	} else {
 		a.info = msg.name + ": done"
 	}

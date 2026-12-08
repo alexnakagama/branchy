@@ -36,12 +36,15 @@ type Status struct {
 	Branch   string
 	Detached bool
 	// Initial is true before the first commit.
-	Initial     bool
-	Upstream    string
-	Ahead       int
-	Behind      int
-	Files       []FileChange
-	HasConflict bool
+	Initial  bool
+	Upstream string
+	// UpstreamCounted is set when git reported Ahead and Behind. It is not for
+	// an upstream whose branch is gone, where both are meaningless zeros.
+	UpstreamCounted bool
+	Ahead           int
+	Behind          int
+	Files           []FileChange
+	HasConflict     bool
 }
 
 // HasTrackedChanges reports whether any tracked file is staged, modified or
@@ -134,7 +137,7 @@ func parseStatusHeader(st *Status, rec string) error {
 		if err1 != nil || err2 != nil {
 			return fmt.Errorf("parse status: bad branch.ab %q", val)
 		}
-		st.Ahead, st.Behind = ahead, behind
+		st.Ahead, st.Behind, st.UpstreamCounted = ahead, behind, true
 	}
 	return nil
 }

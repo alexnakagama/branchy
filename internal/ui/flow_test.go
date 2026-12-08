@@ -138,7 +138,9 @@ func TestDiscardNeedsConfirm(t *testing.T) {
 }
 
 func TestForcePushAndAbortNeedConfirm(t *testing.T) {
-	a, _ := startApp(t)
+	a, dir, _ := remoteApp(t)
+	gitIn(t, dir, "branch", "-q", "--set-upstream-to=origin/main", "main")
+	gitIn(t, dir, "commit", "-q", "--amend", "-m", "reworded")
 	press(t, a, "F")
 	if a.modal == nil || a.modal.confirm == nil || !a.modal.confirm.Destructive {
 		t.Fatal("F must open a destructive confirm")

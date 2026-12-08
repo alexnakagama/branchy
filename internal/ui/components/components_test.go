@@ -1,6 +1,9 @@
 package components
 
 import (
+	"charm.land/lipgloss/v2"
+	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
 
@@ -203,3 +206,66 @@ func TestChecklistViewScrolls(t *testing.T) {
 
 // testTheme is the zero theme: unstyled, which is enough to check the text.
 var testTheme = Theme{}
+
+func TestEditorSubjectAndFooter(t *testing.T) {
+	view := func(value string, footer []string, height int) string {
+		e, _ := NewEditor("Commit message", value)
+		e.Footer = footer
+		return ansi.Strip(e.View(Theme{Box: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2)}, 100, height))
+	}
+	for value, want := range map[string]string{
+		"":                        "subject 0/72",
+		strings.Repeat("é", 50):   "subject 50/72",
+		strings.Repeat("a", 73):   "subject 73/72",
+		"short\n\nlong body here": "subject 5/72",
+	} {
+		out := view(value, nil, 30)
+		if !strings.Contains(out, want) || strings.Contains(out, "leave line 2 blank") {
+			t.Errorf("%q:\n%s", value, out)
+		}
+	}
+	if out := view("subject\nbody", nil, 30); !strings.Contains(out, "leave line 2 blank") {
+		t.Errorf("no hint:\n%s", out)
+	}
+
+	var footer []string
+	for i := range 100 {
+		footer = append(footer, fmt.Sprintf("+1 -0 file%03d %s", i, strings.Repeat("x", 200)))
+	}
+	for _, height := range []int{13, 18, 28, 60} {
+		out := view("s\nb", footer, height)
+		if !strings.Contains(out, "file000") || !strings.Contains(out, "more") || !strings.Contains(out, "ctrl+s") {
+			t.Errorf("height %d:\n%s", height, out)
+		}
+		if h := lipgloss.Height(out); h > height {
+			t.Errorf("height %d: box is %d rows:\n%s", height, h, out)
+		}
+		if w := lipgloss.Width(out); w > 100 {
+			t.Errorf("height %d: box is %d wide", height, w)
+		}
+	}
+	if out := view("s", footer[:2], 30); strings.Contains(out, "more") || !strings.Contains(out, "file001") {
+		t.Errorf("short footer:\n%s", out)
+	}
+}
+
+// The "more" line counts the items hidden, not the rows.
+func TestEditorFooterCount(t *testing.T) {
+	e := Editor{FooterTitle: "1000 files staged", FooterTotal: 1000}
+	for range 200 {
+		e.Footer = append(e.Footer, "f")
+	}
+	for n, want := range map[int]string{3: "…and 999 more", 2: "…and 1000 more", 500: "…and 800 more"} {
+		rows := e.footerRows(n)
+		if got := rows[len(rows)-1]; got != want {
+			t.Errorf("%d rows: %q, want %q", n, got, want)
+		}
+	}
+	one := Editor{FooterTitle: "1 file staged", Footer: []string{"f"}}
+	if got := one.footerRows(1); len(got) != 1 || got[0] != "1 file staged" {
+		t.Errorf("one row: %q", got)
+	}
+	if got := one.footerRows(2); len(got) != 2 || got[1] != "f" {
+		t.Errorf("two rows: %q", got)
+	}
+}

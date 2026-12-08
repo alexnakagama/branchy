@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"context"
-
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 )
@@ -44,8 +42,9 @@ const helpText = `Global
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
   f          fetch            p  pull (fast-forward only)
-  P          push             F  force push (with lease, confirm)
-             (asks for a remote if there are several and no upstream)
+  P          push             F  force push (confirm lists what is overwritten)
+             (asks for a remote if there are several and no upstream; if the
+             remote is ahead it fetches and offers a rebase)
   C          continue a merge, rebase or cherry-pick once conflicts are staged
   S          skip the commit a rebase or cherry-pick stopped on (confirm)
   X          abort an in-progress merge, rebase or cherry-pick (confirm)
@@ -76,6 +75,7 @@ Status
   space      stage / unstage           a  stage all (confirm if conflicted)
   x          discard changes (confirm)
   c          commit                    A  amend last commit
+             (the editor lists the staged files; esc keeps your draft)
   M          fold the staged changes into an earlier commit (confirm)
   s          stash all changes (optional message)
   O T        conflicted file: take ours / theirs whole (confirm)
@@ -214,10 +214,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kPush):
 		return a.push()
 	case key.Matches(msg, kForce):
-		return a.confirm("Force push the current branch to its remote?\n(--force-with-lease: refuses if the remote has commits you haven't fetched.)", true,
-			func() tea.Cmd {
-				return a.mutate("force push", remoteTimeout, func(ctx context.Context) error { return a.git.Push(ctx, true) })
-			})
+		return a.startForcePush()
 	case key.Matches(msg, kAbort):
 		return a.abortOp()
 	case key.Matches(msg, kContinue):

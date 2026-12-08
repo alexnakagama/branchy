@@ -1,3 +1,7 @@
+Status: done 2026-12-08
+
+Shipped as M22; see [ADR 0016](../../decisions/0016-commit-push-ux.md), which records where it differs from this plan: no `--force-if-includes` (a no-op with a pinned lease), `F` only where a plain push goes, `P` always names one refspec, the draft lives on `statusView`, and `c` opens the editor before the staged list loads.
+
 # Commit and push UX (M20)
 **Goal:** Pushes say what they did and handle a rejection. Force push shows what it overwrites and pins its lease. The commit editor shows what's staged, helps with the subject line, and keeps a cancelled draft.   **ADR:** write `docs/decisions/0016-commit-push-ux.md` (task 11)
 

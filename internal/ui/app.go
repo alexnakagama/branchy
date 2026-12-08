@@ -167,6 +167,10 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onPick(msg)
 	case amendMsg:
 		return a.onAmend(msg)
+	case stagedMsg:
+		return a.onStaged(msg)
+	case forcePreviewMsg:
+		return a.onForcePreview(msg)
 	}
 	// Anything else (cursor blink, ...) belongs to the active modal.
 	return a.modalUpdate(msg)

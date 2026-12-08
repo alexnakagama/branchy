@@ -37,74 +37,92 @@ func (r Runner) Pull(ctx context.Context) error {
 	return err
 }
 
-// Push pushes the current branch. With force it uses --force-with-lease, which
-// refuses to overwrite remote work you haven't seen. A branch without an
-// upstream is pushed to the only configured remote; with several it returns an
-// *AmbiguousRemoteError.
-func (r Runner) Push(ctx context.Context, force bool) error {
-	args := append(r.batchSSH(ctx), "push", "--quiet")
-	if force {
-		args = append(args, "--force-with-lease")
+// Push pushes the current branch, never forcing, and says what was sent. The
+// remote and the one refspec are always spelled out, so config such as a
+// mirror remote or a "+" push refspec can't force or delete anything. A
+// branch without an upstream is pushed to the only configured remote; with
+// several it returns an *AmbiguousRemoteError. A ref the remote refused is a
+// *PushRejectedError.
+func (r Runner) Push(ctx context.Context) (string, error) {
+	name, detached, err := r.CurrentBranch(ctx)
+	if err != nil {
+		return "", err
 	}
 	// Any failure here (typically exit 128) just means "no upstream configured";
 	// push itself reports real problems.
 	res, err := r.Run(ctx, nil, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
 	hasUpstream := err == nil && strings.TrimSpace(res.Stdout) != ""
-	if !hasUpstream {
-		name, detached, err := r.CurrentBranch(ctx)
-		if err != nil {
-			return err
+	var target pushTarget
+	var set []string // --set-upstream, for a first push
+	var dest string
+	if hasUpstream {
+		if target, err = r.branchTarget(ctx, name); err != nil {
+			return "", err
 		}
+		if dest, err = r.pushDest(ctx, name, target); err != nil {
+			return "", err
+		}
+	} else {
 		if detached {
-			return errors.New("push: HEAD is detached; switch to a branch first")
+			return "", errors.New("push: HEAD is detached; switch to a branch first")
 		}
 		// An upstream that is configured but whose remote branch is gone must
 		// not be silently re-created by push.
 		configured, err := r.upstreamConfigured(ctx, name)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if configured {
-			return errors.New("push: the upstream branch no longer exists on the remote; set a new upstream first")
+			return "", errors.New("push: the upstream branch no longer exists on the remote; set a new upstream first")
 		}
 		remotes, err := r.Remotes(ctx)
 		if err != nil {
-			return err
+			return "", err
 		}
 		switch {
 		case len(remotes) > 1:
-			return &AmbiguousRemoteError{Branch: name, Remotes: remotes}
+			return "", &AmbiguousRemoteError{Branch: name, Remotes: remotes}
 		case len(remotes) == 0 || strings.HasPrefix(remotes[0], "-"):
-			return errors.New("push: branch has no upstream and there is no remote to push to")
+			return "", errors.New("push: branch has no upstream and there is no remote to push to")
 		}
-		args = append(args, "--set-upstream", remotes[0], "HEAD")
+		target.remote = remotes[0]
+		set, dest = []string{"--set-upstream"}, "refs/heads/"+name
 	}
-	_, err = r.Run(ctx, nil, args...)
-	return err
+	results, err := r.runPush(ctx, r.pushArgs(ctx, target.remote, "refs/heads/"+name+":"+dest, set...))
+	if err != nil {
+		var rejected *PushRejectedError
+		if errors.As(err, &rejected) && !rejected.Partial {
+			rejected.Branch, rejected.Upstream = name, target.rebaseOnto(name, rejected.Refs)
+		}
+		return "", err
+	}
+	return r.pushSummary(ctx, target.remote, results), nil
 }
 
 // PushTo pushes a local branch that has no upstream to the branch of the same
-// name on remote and makes that its upstream. It never forces. The branch is
-// named rather than HEAD, so a checkout made meanwhile can't change what is
-// pushed.
-func (r Runner) PushTo(ctx context.Context, branch, remote string) error {
+// name on remote, makes that its upstream and says what was sent. It never
+// forces. The branch is named rather than HEAD, so a checkout made meanwhile
+// can't change what is pushed.
+func (r Runner) PushTo(ctx context.Context, branch, remote string) (string, error) {
 	if err := r.validateExisting(ctx, branch); err != nil {
-		return err
+		return "", err
 	}
 	if err := r.checkRemote(ctx, remote); err != nil {
-		return err
+		return "", err
 	}
 	configured, err := r.upstreamConfigured(ctx, branch)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if configured {
-		return fmt.Errorf("push: %s already has an upstream configured", branch)
+		return "", fmt.Errorf("push: %s already has an upstream configured", branch)
 	}
 	ref := "refs/heads/" + branch
-	_, err = r.Run(ctx, nil, append(r.batchSSH(ctx),
-		"push", "--quiet", "--set-upstream", "--end-of-options", remote, ref+":"+ref)...)
-	return err
+	results, err := r.runPush(ctx, r.pushArgs(ctx, remote, ref+":"+ref, "--set-upstream"))
+	if err != nil {
+		return "", err
+	}
+	return r.pushSummary(ctx, remote, results), nil
 }
 
 // SetUpstream makes the remote-tracking branch remoteRef ("refs/remotes/…")

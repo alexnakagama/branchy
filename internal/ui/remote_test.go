@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/alexnakagama/branchy/internal/git"
 )
 
 // bareRemote adds an empty bare repository to dir as the remote name.
@@ -151,8 +153,8 @@ func TestForcePushDoesNotPickRemote(t *testing.T) {
 	a, dir := startIsolated(t)
 	bareRemote(t, dir, "origin")
 	bareRemote(t, dir, "upstream")
-	press(t, a, "F", "y")
-	if a.modal != nil || !strings.Contains(a.err, "several remotes") {
+	press(t, a, "F")
+	if a.modal != nil || !strings.Contains(a.err, "no upstream") {
 		t.Errorf("modal=%v err=%q", a.modal, a.err)
 	}
 }
@@ -168,5 +170,181 @@ func TestPromptSafe(t *testing.T) {
 		if got := promptSafe(in); got != want {
 			t.Errorf("promptSafe(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// tracked is remoteApp with origin/main as the upstream of main.
+func tracked(t *testing.T) (a *App, dir, bare string) {
+	t.Helper()
+	a, dir, bare = remoteApp(t)
+	gitIn(t, dir, "branch", "-q", "--set-upstream-to=origin/main", "main")
+	gitIn(t, dir, "config", "core.hooksPath", "/dev/null")
+	press(t, a, "r")
+	return a, dir, bare
+}
+
+// pushFromElsewhere adds a commit to the bare remote from a second clone.
+func pushFromElsewhere(t *testing.T, bare, msg string) {
+	t.Helper()
+	other := t.TempDir()
+	gitIn(t, other, "clone", "-q", bare, ".")
+	gitIn(t, other, "config", "user.name", "Other")
+	gitIn(t, other, "config", "user.email", "o@example.com")
+	commitIn(t, other, "theirs.txt", "theirs.txt\n", msg)
+	gitIn(t, other, "push", "-q", "origin", "main")
+}
+
+func TestPushSaysWhatItSent(t *testing.T) {
+	a, dir, _ := tracked(t)
+	commitIn(t, dir, "b.txt", "b.txt\n", "second")
+	press(t, a, "P")
+	if a.info != "pushed 1 commit to origin/main" || a.err != "" {
+		t.Errorf("info=%q err=%q", a.info, a.err)
+	}
+	mustContain(t, a, "pushed 1 commit to origin/main")
+	press(t, a, "P")
+	if a.info != "already up to date" {
+		t.Errorf("info=%q", a.info)
+	}
+}
+
+func TestRejectedPushOffersRebase(t *testing.T) {
+	a, dir, bare := tracked(t)
+	pushFromElsewhere(t, bare, "their work")
+	commitIn(t, dir, "mine.txt", "mine.txt\n", "my work")
+	press(t, a, "r", "P")
+	if a.modal == nil || a.modal.confirm == nil {
+		t.Fatalf("no confirm: err=%q info=%q", a.err, a.info)
+	}
+	mustContain(t, a, "Rebase main onto origin/main?")
+	press(t, a, "n")
+	if a.modal != nil || a.br.rebaseOnto != "" || a.br.askRemote {
+		t.Errorf("flags left: onto=%q ask=%v", a.br.rebaseOnto, a.br.askRemote)
+	}
+	// A later fetch must not bring the confirm back.
+	press(t, a, "f")
+	if a.modal != nil {
+		t.Fatal("fetch reopened the rebase confirm")
+	}
+	press(t, a, "P", "y")
+	if a.err != "" {
+		t.Fatalf("rebase: %s", a.err)
+	}
+	if got := gitIn(t, bare, "log", "-1", "--format=%s", "main"); strings.TrimSpace(got) != "their work" {
+		t.Errorf("rebase must not push: remote at %q", got)
+	}
+	press(t, a, "P")
+	if a.info != "pushed 1 commit to origin/main" {
+		t.Errorf("info=%q err=%q", a.info, a.err)
+	}
+}
+
+func TestRejectedPushWithLocalChanges(t *testing.T) {
+	a, dir, bare := tracked(t)
+	pushFromElsewhere(t, bare, "their work")
+	commitIn(t, dir, "mine.txt", "mine.txt\n", "my work")
+	if err := writeFile(dir, "a.txt", "dirty\n"); err != nil {
+		t.Fatal(err)
+	}
+	press(t, a, "r", "P")
+	if a.modal != nil || !strings.Contains(a.err, "push rejected") || !strings.Contains(a.err, "stash") {
+		t.Errorf("modal=%v err=%q", a.modal, a.err)
+	}
+}
+
+func TestForcePushConfirmListsCommits(t *testing.T) {
+	a, dir, bare := tracked(t)
+	pushFromElsewhere(t, bare, "their work")
+	commitIn(t, dir, "mine.txt", "mine.txt\n", "my work")
+	press(t, a, "f", "F")
+	if a.modal == nil || a.modal.confirm == nil || !a.modal.confirm.Destructive {
+		t.Fatalf("no destructive confirm: err=%q", a.err)
+	}
+	mustContain(t, a, "Force push main", "to origin/main?", "OVERWRITES 1 commit", "Other: their work", "my work")
+	press(t, a, "enter") // default focus is Cancel
+	if got := gitIn(t, bare, "log", "-1", "--format=%s", "main"); strings.TrimSpace(got) != "their work" {
+		t.Fatalf("enter must cancel: remote at %q", got)
+	}
+	press(t, a, "F", "y")
+	if got := gitIn(t, bare, "log", "-1", "--format=%s", "main"); strings.TrimSpace(got) != "my work" {
+		t.Errorf("remote at %q (err %q)", got, a.err)
+	}
+	if !strings.Contains(a.info, "overwrote 1 commit") {
+		t.Errorf("info=%q", a.info)
+	}
+}
+
+func TestForceTextFitsSmallScreens(t *testing.T) {
+	var commits []git.Commit
+	for range 20 {
+		commits = append(commits, git.Commit{Short: "abc1234", Author: "A\x1b[2J", Subject: strings.Repeat("long ", 40)})
+	}
+	plan := git.ForcePlan{Branch: "main", Tracking: "refs/remotes/origin/main",
+		Overwritten: commits, OverwrittenTotal: 60, Outgoing: commits, OutgoingTotal: 20}
+	for _, size := range [][2]int{{minWidth, minHeight}, {100, 30}, {200, 60}} {
+		text := forceText(plan, size[0], size[1])
+		// Box border, padding, buttons and the app's header and footer.
+		if n := strings.Count(text, "\n") + 1; n+8 > size[1] {
+			t.Errorf("%v: %d lines:\n%s", size, n, text)
+		}
+		if strings.Contains(text, "\x1b[2J") || !strings.Contains(text, "more") {
+			t.Errorf("%v:\n%s", size, text)
+		}
+		for _, l := range strings.Split(text, "\n") {
+			if displayWidth(l) > 64 {
+				t.Errorf("%v: line too wide: %q", size, l)
+			}
+		}
+	}
+}
+
+// The target of a force push is never cut off, even on the smallest screen.
+func TestForceTextKeepsLongNames(t *testing.T) {
+	branch := "feature/" + strings.Repeat("x", 40) + "-end"
+	commits := []git.Commit{{Short: "abc1234", Author: "A", Subject: "s"}}
+	plan := git.ForcePlan{Branch: branch, Tracking: "refs/remotes/origin/" + branch,
+		Overwritten: commits, OverwrittenTotal: 9, Outgoing: commits, OutgoingTotal: 9}
+	text := forceText(plan, minWidth, minHeight)
+	flat := strings.ReplaceAll(text, "\n", "")
+	if strings.Count(flat, branch) != 2 || !strings.Contains(flat, "to origin/"+branch+"?") {
+		t.Errorf("names cut:\n%s", text)
+	}
+	if n := strings.Count(text, "\n") + 1; n+8 > minHeight {
+		t.Errorf("%d lines:\n%s", n, text)
+	}
+	// Absurd names keep both ends.
+	got := strings.Join(wrapName("head"+strings.Repeat("y", 500)+"tail", 40), "")
+	if displayWidth(got) > 80 || !strings.HasPrefix(got, "head") || !strings.HasSuffix(got, "tail") {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRejectedRefusal(t *testing.T) {
+	ok := integrateMsg{head: "main", in: git.Integration{Incoming: 1}}
+	if got := rejectedRefusal("main", ok); got != "" {
+		t.Errorf("good preview refused: %q", got)
+	}
+	for want, m := range map[string]integrateMsg{
+		"no longer checked out": {head: "topic", in: git.Integration{Incoming: 1}},
+		"push URL":              {head: "main"},
+		"stash first":           {refusal: "stash first"},
+	} {
+		if got := rejectedRefusal("main", m); !strings.Contains(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRejectedPushWithFailedFetch(t *testing.T) {
+	a, dir, bare := tracked(t)
+	pushFromElsewhere(t, bare, "their work")
+	commitIn(t, dir, "mine.txt", "mine\n", "my work")
+	gitIn(t, dir, "remote", "add", "broken", t.TempDir()+"/missing")
+	press(t, a, "r", "P")
+	if a.modal != nil || !strings.HasPrefix(a.err, rejectedPrefix) {
+		t.Errorf("modal=%v err=%q", a.modal, a.err)
+	}
+	if a.br.rebaseOnto != "" || a.br.rejected != "" {
+		t.Errorf("flags left: %q %q", a.br.rebaseOnto, a.br.rejected)
 	}
 }

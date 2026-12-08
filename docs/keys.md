@@ -11,8 +11,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 | `tab` | Move focus between list and detail pane |
 | `?` | Help. `j`/`k`, `ctrl+d`/`ctrl+u` and `g`/`G` scroll it; any other key closes it |
 | `r` | Refresh |
-| `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. |
-| `F` | Force push with `--force-with-lease` (confirm) |
+| `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. `P` needs no confirm and says what it sent. If the remote is ahead it fetches and offers the `b` rebase onto the upstream (confirm); nothing is pushed until you press `P` again. |
+| `F` | Force push. The confirm (default Cancel) lists the commits overwritten on the remote and the ones sent, as of the last fetch; the push is leased on that remote commit. Refused with no upstream, or when a plain push of the branch would not go to its upstream. |
 | `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
 | `S` | Skip the commit a rebase or cherry-pick stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
 | `X` | Abort an in-progress merge, rebase or cherry-pick (confirm); for a cherry-pick it undoes every commit picked in that run |
@@ -53,8 +53,8 @@ While a merge, rebase or cherry-pick is in progress the banner says what is left
 | `space` | Stage / unstage selected file |
 | `a` | Stage all. With conflicts left it confirms first (default Cancel): they are all marked resolved as they are. |
 | `x` | Discard changes to selected file (confirm) |
-| `c` | Commit (message modal) |
-| `A` | Amend last commit (message modal prefilled) |
+| `c` | Commit (message modal): counts the subject (warns past 72), hints when line 2 is not blank and lists the staged files. `ctrl+s` commits; `esc` closes and keeps the text for the next `c`, as does a failed commit. |
+| `A` | Amend last commit (message modal prefilled). The title warns when that commit is already pushed. |
 | `M` | Fix the staged changes into an earlier commit: open the commit picker ([fixup mode](#fixup-mode)). Refused with nothing staged, with unstaged changes to tracked files (untracked files are fine), with conflicts or an operation in progress, or with a detached HEAD. |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
 | `tab` | Focus the diff pane: hunk mode |

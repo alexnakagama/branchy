@@ -183,6 +183,13 @@ Out of scope for M20: syntax highlighting, side-by-side diffs, wrapping long lin
 ## M21: Log graph (planned)
 A `--graph` column in Log. It needs a parser change and its own plan.
 
+## M22: Commit and push UX (implemented, see [ADR 0016](decisions/0016-commit-push-ux.md))
+The detailed plan is [plans/archive/commit-push-ux.md](plans/archive/commit-push-ux.md).
+
+Push says what it sent and offers a rebase when the remote is ahead; force push lists what it overwrites; the commit editor shows the staged files and keeps drafts.
+
+Out of scope for M22: saving drafts to disk, commit templates, pushing tags, force pushing a branch whose push target is not its upstream.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

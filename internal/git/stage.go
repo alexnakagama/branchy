@@ -79,3 +79,23 @@ func (r Runner) Commit(ctx context.Context, message string, amend bool) error {
 	_, err := r.Run(ctx, []byte(message), args...)
 	return err
 }
+
+// StagedChanges lists what a commit would record, with line counts. Only Path
+// (the new path of a rename), Added, Deleted and Binary are set.
+func (r Runner) StagedChanges(ctx context.Context) ([]ChangedFile, error) {
+	// Config or .gitmodules must not hide a staged submodule from the list.
+	args := append([]string{"diff", "--cached", "--numstat", "-z", "--ignore-submodules=none"}, compareFlags...)
+	res, err := r.Run(ctx, nil, append(args, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	stats, err := parseNumstat(res.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]ChangedFile, len(stats))
+	for i, s := range stats {
+		files[i] = ChangedFile{Path: s.path, Added: s.added, Deleted: s.deleted, Binary: s.binary}
+	}
+	return files, nil
+}

@@ -31,6 +31,11 @@ type branchesView struct {
 	remotes []string
 	// askRemote is set while a `P` push runs, which may need a remote chosen.
 	askRemote bool
+	// rebaseOnto is set while the fetch after a rejected push runs: the
+	// upstream ref to offer a rebase onto when it ends. rejected is the branch
+	// that push was of, until the rebase preview answers.
+	rebaseOnto string
+	rejected   string
 }
 
 func (v *branchesView) set(m branchesMsg) {

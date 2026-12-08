@@ -49,7 +49,7 @@ func TestPushRefusesGoneUpstream(t *testing.T) {
 	g(t, r, "push", "-q", "-u", "origin", "main")
 	g(t, bare, "update-ref", "-d", "refs/heads/main")
 	g(t, r, "fetch", "--prune", "-q")
-	if err := r.Push(context.Background(), false); err == nil {
+	if _, err := r.Push(context.Background()); err == nil {
 		t.Fatal("push must not re-create a branch deleted on the remote")
 	}
 	if out := g(t, bare, "branch", "--list"); strings.TrimSpace(out) != "" {
