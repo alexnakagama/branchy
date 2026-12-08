@@ -1,0 +1,248 @@
+package ui
+
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
+
+	"github.com/alexnakagama/branchy/internal/ui/components"
+)
+
+// The color palettes and the styles built from them. Like the glyphs in
+// styles.go, no color is chosen anywhere else (see docs/conventions.md).
+
+// palette is every color the UI draws with, by what it is for.
+type palette struct {
+	accent color.Color // titles, keys, the focused pane
+	muted  color.Color // secondary text
+	faint  color.Color // borders of the panes without focus
+	// onAccent is text on an accent or yellow background.
+	onAccent color.Color
+
+	green, red, yellow, cyan color.Color
+
+	// Diff panes: a subtle background on added and removed lines, a stronger
+	// one on the words that changed, and the line numbers.
+	addBg, delBg, addWordBg, delWordBg, wordFg, gutter color.Color
+
+	// syntax is the foreground of every token class, readable on the add and
+	// delete tints. tokNone has none.
+	syntax [tokCount]color.Color
+	// plainDiffs turns syntax colors off, for a palette with too few colors
+	// to tell tokens from added and removed lines.
+	plainDiffs bool
+}
+
+// darkPalette uses 256-color indexes, so terminals draw it with their own
+// idea of those colors.
+var darkPalette = palette{
+	accent:   lipgloss.Color("39"),
+	muted:    lipgloss.Color("244"),
+	faint:    lipgloss.Color("244"),
+	onAccent: lipgloss.Color("0"),
+
+	green:  lipgloss.Color("42"),
+	red:    lipgloss.Color("203"),
+	yellow: lipgloss.Color("220"),
+	cyan:   lipgloss.Color("81"),
+
+	addBg:     lipgloss.Color("22"),
+	delBg:     lipgloss.Color("52"),
+	addWordBg: lipgloss.Color("28"),
+	delWordBg: lipgloss.Color("124"),
+	wordFg:    lipgloss.Color("231"),
+	gutter:    lipgloss.Color("240"),
+
+	syntax: [tokCount]color.Color{
+		tokKeyword:  lipgloss.Color("176"),
+		tokString:   lipgloss.Color("186"),
+		tokComment:  lipgloss.Color("249"),
+		tokNumber:   lipgloss.Color("215"),
+		tokType:     lipgloss.Color("79"),
+		tokFunction: lipgloss.Color("111"),
+		tokOperator: lipgloss.Color("152"),
+		tokLiteral:  lipgloss.Color("209"),
+	},
+}
+
+// lightPalette is truecolor; Bubble Tea downsamples it for lesser terminals.
+var lightPalette = palette{
+	accent:   lipgloss.Color("#005fb8"),
+	muted:    lipgloss.Color("#5f6368"),
+	faint:    lipgloss.Color("#8a8f98"),
+	onAccent: lipgloss.Color("#ffffff"),
+
+	green:  lipgloss.Color("#006100"),
+	red:    lipgloss.Color("#af0000"),
+	yellow: lipgloss.Color("#875300"),
+	cyan:   lipgloss.Color("#005f73"),
+
+	addBg:     lipgloss.Color("#d7ffd7"),
+	delBg:     lipgloss.Color("#ffd7d7"),
+	addWordBg: lipgloss.Color("#afeeaf"),
+	delWordBg: lipgloss.Color("#ffafaf"),
+	wordFg:    lipgloss.Color("#000000"),
+	gutter:    lipgloss.Color("#767676"),
+
+	syntax: [tokCount]color.Color{
+		tokKeyword:  lipgloss.Color("#8700af"),
+		tokString:   lipgloss.Color("#00005f"),
+		tokComment:  lipgloss.Color("#4e4e4e"),
+		tokNumber:   lipgloss.Color("#5f3f00"),
+		tokType:     lipgloss.Color("#005f5f"),
+		tokFunction: lipgloss.Color("#0000af"),
+		tokOperator: lipgloss.Color("#303030"),
+		tokLiteral:  lipgloss.Color("#87005f"),
+	},
+}
+
+// basicLightPalette is for 16-color terminals with a light background, where
+// downsampling lightPalette would put green text on a green tint. It keeps the
+// terminal's own colors, tints only the changed words and avoids the yellow and
+// cyan that vanish on white.
+var basicLightPalette = func() palette {
+	blue, red, green := lipgloss.Color("4"), lipgloss.Color("1"), lipgloss.Color("2")
+	gray, magenta := lipgloss.Color("8"), lipgloss.Color("5")
+	none := color.Color(lipgloss.NoColor{})
+	p := palette{
+		accent: blue, muted: gray, faint: gray, onAccent: lipgloss.Color("15"),
+		green: green, red: red, yellow: magenta, cyan: blue,
+		addBg: none, delBg: none,
+		addWordBg: green, delWordBg: lipgloss.Color("9"), wordFg: lipgloss.Color("0"),
+		gutter:     gray,
+		plainDiffs: true,
+	}
+	for c := tokNone + 1; c < tokCount; c++ {
+		p.syntax[c] = none // unused, see plainDiffs
+	}
+	return p
+}()
+
+// The styles the views draw with. applyPalette sets every one of them.
+var (
+	colAccent, colDim, colGreen, colRed, colYellow, colCyan              color.Color
+	colAddBg, colDelBg, colAddWordBg, colDelWordBg, colWordFg, colGutter color.Color
+	syntaxFg                                                             [tokCount]color.Color
+
+	styleAddLine, styleDelLine, styleAddWord, styleDelWord, styleGutter lipgloss.Style
+	styleRefHead, styleHeader, styleTab, styleTabOn, styleTabEdge       lipgloss.Style
+	styleKey, styleBadgeGone, styleBadgeMerged, styleBadgeWT, styleDim  lipgloss.Style
+	styleSelected, styleErr, styleInfo, styleBanner, styleGreen         lipgloss.Style
+	styleRed, styleYellow, styleCyan, styleBold, styleAccent            lipgloss.Style
+	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn        lipgloss.Style
+	styleBorderTitle                                                    lipgloss.Style
+
+	theme components.Theme
+
+	plainDiffs bool
+)
+
+// monochrome is set when colors are off: what only a color says then needs a
+// second cue.
+var monochrome bool
+
+func init() { applyPalette(darkPalette) }
+
+// SetTheme picks the palette: "light" or "dark" force one, anything else goes
+// by whether the terminal's background is dark. noColor turns on the cues that
+// stand in for color; dropping the colors themselves is the program's color
+// profile. basic says the terminal has only 16 colors. It rewrites package variables that drawing reads, so call it only
+// before the program starts.
+func SetTheme(name string, dark, noColor, basic bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "light":
+		dark = false
+	case "dark":
+		dark = true
+	}
+	monochrome = noColor
+	if dark {
+		applyPalette(darkPalette)
+		return
+	}
+	p := lightPalette
+	if basic {
+		p = basicLightPalette
+	}
+	applyPalette(p)
+	theme.Input, theme.Area = lightInputStyles(p)
+}
+
+// lightInputStyles are the styles of the prompt and the editor on a light
+// background. Bubbles draws both for a dark one unless told otherwise, and even
+// its light styles use a prompt and cursor too pale to see.
+func lightInputStyles(p palette) (*textinput.Styles, *textarea.Styles) {
+	in, area := textinput.DefaultLightStyles(), textarea.DefaultLightStyles()
+	prompt := lipgloss.NewStyle().Foreground(p.muted)
+	in.Focused.Prompt, in.Blurred.Prompt = prompt, prompt
+	area.Focused.Prompt, area.Blurred.Prompt = prompt, prompt
+	in.Cursor.Color, area.Cursor.Color = p.accent, p.accent
+	return &in, &area
+}
+
+// applyPalette rebuilds every color and style from p.
+func applyPalette(p palette) {
+	colAccent, colDim = p.accent, p.muted
+	colGreen, colRed, colYellow, colCyan = p.green, p.red, p.yellow, p.cyan
+	colAddBg, colDelBg = p.addBg, p.delBg
+	colAddWordBg, colDelWordBg = p.addWordBg, p.delWordBg
+	colWordFg, colGutter = p.wordFg, p.gutter
+	syntaxFg, plainDiffs = p.syntax, p.plainDiffs
+
+	fg := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+	bold := func(c color.Color) lipgloss.Style { return fg(c).Bold(true) }
+	boxed := func(c color.Color) lipgloss.Style {
+		return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(c)
+	}
+
+	styleAddLine = fg(colGreen).Background(colAddBg)
+	styleDelLine = fg(colRed).Background(colDelBg)
+	styleAddWord = bold(colWordFg).Background(colAddWordBg)
+	styleDelWord = bold(colWordFg).Background(colDelWordBg)
+	styleGutter = fg(colGutter)
+	styleRefHead = bold(colAccent)
+
+	styleHeader = bold(colAccent)
+	styleTab = fg(colDim)
+	styleTabOn = bold(p.onAccent).Background(colAccent)
+	styleTabEdge = fg(colAccent)
+	styleKey = bold(colAccent)
+
+	styleBadgeGone = fg(colRed)
+	styleBadgeMerged = fg(colDim)
+	styleBadgeWT = fg(colCyan)
+	styleDim = fg(colDim)
+	styleSelected = lipgloss.NewStyle().Bold(true).Reverse(true)
+	styleErr = bold(colRed)
+	styleInfo = fg(colGreen)
+	styleBanner = bold(p.onAccent).Background(colYellow)
+	styleGreen = fg(colGreen)
+	styleRed = fg(colRed)
+	styleYellow = fg(colYellow)
+	styleCyan = fg(colCyan)
+	styleBold = lipgloss.NewStyle().Bold(true)
+	styleAccent = bold(colAccent)
+	styleSection = bold(colAccent)
+
+	stylePane = boxed(p.faint)
+	stylePaneOn = boxed(colAccent)
+	// The top edge of a pane is drawn by hand so the title can sit on it.
+	styleEdge = fg(p.faint)
+	styleEdgeOn = fg(colAccent)
+	styleBorderTitle = lipgloss.NewStyle().Bold(true)
+
+	theme = components.Theme{
+		Box:          boxed(colAccent).Padding(1, 2),
+		Title:        bold(colAccent),
+		Text:         lipgloss.NewStyle(),
+		Dim:          styleDim,
+		Error:        styleErr,
+		Warn:         styleYellow,
+		Button:       fg(colDim),
+		ButtonActive: bold(colAccent).Reverse(true),
+		Danger:       bold(colRed).Reverse(true),
+	}
+}

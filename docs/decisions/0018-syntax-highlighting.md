@@ -30,5 +30,5 @@ The text being lexed is whatever the repository holds, and chroma's lexers are b
 - About 8ms more at startup (chroma loads its lexer list) and a larger binary.
 - A very large diff is only partly colored, and `.raku` files not at all.
 - A hunk that starts inside a comment or string is lexed as code, and chroma's Go lexer does not color a block comment whose end is outside the hunk.
-- The palette is meant for dark terminals, as the rest of the colors are.
+- The palette was meant for dark terminals; [ADR 0019](0019-adaptive-theme.md) added a light one.
 - A resize lexes again; there is no token cache.

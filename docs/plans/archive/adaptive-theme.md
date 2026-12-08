@@ -1,3 +1,7 @@
+Status: done 2026-12-08
+
+Deviations: the dark palette keeps 256-color indexes (not hex), so its output is unchanged; colors moved to `internal/ui/theme.go`; the prompt and editor needed light styles; review added a 16-color light palette and `SetTheme`'s `basic` argument. Task 6 needed only a test. **Not done:** the by-eye check in real light and dark terminals (task 8); a pseudo-terminal run stood in for it.
+
 # Adaptive theme (M25)
 **Goal:** Readable, good-looking colors on both dark and light terminals, picked automatically; `BRANCHY_THEME` overrides it; `NO_COLOR` gives a usable monochrome UI.   **ADR:** to write, `docs/decisions/0019-adaptive-theme.md` (task 9)
 

@@ -33,7 +33,7 @@ func (a *App) openPrompt(title, initial string, validate func(string) error, onO
 	if a.guardBusy() {
 		return nil
 	}
-	p, cmd := components.NewPrompt(title, initial, validate)
+	p, cmd := components.NewPrompt(theme, title, initial, validate)
 	a.modal = &modal{prompt: &p, accept: onOK}
 	return cmd
 }

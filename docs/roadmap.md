@@ -198,6 +198,13 @@ The detailed plan is [plans/archive/syntax-highlighting.md](plans/archive/syntax
 
 Code tokens colored in every diff pane, keeping the line tints and changed words; `BRANCHY_SYNTAX=off` turns it off.
 
+## M25: Adaptive theme (implemented, see [ADR 0019](decisions/0019-adaptive-theme.md))
+The detailed plan is [plans/archive/adaptive-theme.md](plans/archive/adaptive-theme.md).
+
+Dark or light colors to match the terminal, `BRANCHY_THEME` to override, and a usable monochrome UI with `NO_COLOR`.
+
+Out of scope for M25: user-defined palettes, following a background change while running.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

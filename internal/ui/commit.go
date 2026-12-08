@@ -29,7 +29,7 @@ func (a *App) openEditor(title, initial string, amend bool) tea.Cmd {
 	if a.guardBusy() {
 		return nil
 	}
-	e, cmd := components.NewEditor(title, initial)
+	e, cmd := components.NewEditor(theme, title, initial)
 	op := opCommit
 	if amend {
 		op = opAmend

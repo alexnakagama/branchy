@@ -21,8 +21,11 @@ type Prompt struct {
 }
 
 // NewPrompt builds a prompt with an initial value.
-func NewPrompt(title, initial string, validate func(string) error) (Prompt, tea.Cmd) {
+func NewPrompt(t Theme, title, initial string, validate func(string) error) (Prompt, tea.Cmd) {
 	in := textinput.New()
+	if t.Input != nil {
+		in.SetStyles(*t.Input)
+	}
 	in.CharLimit = PromptLimit
 	in.SetValue(initial)
 	cmd := in.Focus()

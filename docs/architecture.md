@@ -3,7 +3,7 @@
 > M0–M19 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
-- `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
+- `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), applies the `BRANCHY_*` settings and, in `theme.go`, picks the theme (`BRANCHY_THEME`, `NO_COLOR`, else a background query to the terminal, ADR 0019), then starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
 - `internal/git`: the only place that runs git.
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
@@ -43,7 +43,7 @@
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
   - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
-  - `keys.go`, `styles.go`, `msgs.go`, `text.go` (sanitizing).
+  - `keys.go`, `styles.go` (glyphs, token classes), `theme.go` (palettes, styles, `SetTheme`), `msgs.go`, `text.go` (sanitizing).
 
 ## Screen layout
 Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.

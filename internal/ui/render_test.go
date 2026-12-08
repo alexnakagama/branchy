@@ -244,3 +244,42 @@ func TestWrapHelp(t *testing.T) {
 		t.Error("wrapping changed the words")
 	}
 }
+
+func TestPaneFocusCueWithoutColor(t *testing.T) {
+	restoreTheme(t)
+	top := func(title string, w int, focused bool) string {
+		line, _, _ := strings.Cut(ansi.Strip(pane(title, "row", w, 4, focused)), "\n")
+		if got := ansi.StringWidth(line); got != w {
+			t.Errorf("%q: width %d, want %d: %q", title, got, w, line)
+		}
+		return line
+	}
+	SetTheme("dark", true, false, false)
+	if got := top("Branches", 24, true); strings.Contains(got, icons.focus) {
+		t.Errorf("a colored pane needs no mark: %q", got)
+	}
+	SetTheme("dark", true, true, false)
+	if got := top("Branches", 24, true); !strings.Contains(got, "─ "+icons.focus+" Branches ─") {
+		t.Errorf("focused = %q", got)
+	}
+	if got := top("Branches", 24, false); strings.Contains(got, icons.focus) {
+		t.Errorf("unfocused = %q", got)
+	}
+	if got := top("", 24, true); !strings.Contains(got, "─ "+icons.focus+" ─") {
+		t.Errorf("untitled = %q", got)
+	}
+	top(strings.Repeat("分支", 20), 20, true)
+}
+
+func TestFooterNamesErrorsWithoutColor(t *testing.T) {
+	restoreTheme(t)
+	a := New(t.TempDir())
+	a.width, a.height = 100, 30
+	a.err = "push failed"
+	for mono, want := range map[bool]bool{false: false, true: true} {
+		SetTheme("dark", true, mono, false)
+		if got := ansi.Strip(a.footer()); strings.HasPrefix(got, "error: ") != want {
+			t.Errorf("monochrome %v: %q", mono, got)
+		}
+	}
+}

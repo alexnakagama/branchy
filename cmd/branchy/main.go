@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/alexnakagama/branchy/internal/git"
 	"github.com/alexnakagama/branchy/internal/ui"
@@ -46,6 +47,24 @@ func run() error {
 	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
 	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
 	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX")) // "off" turns highlighting off
-	_, err = tea.NewProgram(ui.NewWithContext(appCtx, root)).Run()
+
+	theme, query, mono := themeEnv(os.Getenv("BRANCHY_THEME"), os.Getenv("NO_COLOR"))
+	// Without colors the palette doesn't matter, so don't ask.
+	dark := !query || mono || darkBackground()
+	// A signal during the query only cancels appCtx: leave rather than open an
+	// app that can't run git.
+	if appCtx.Err() != nil {
+		return nil
+	}
+	// The same detection Bubble Tea downsamples colors by.
+	basic := !mono && colorprofile.Detect(os.Stdout, os.Environ()) == colorprofile.ANSI
+	ui.SetTheme(theme, dark, mono, basic)
+	var opts []tea.ProgramOption
+	if mono {
+		// Bubble Tea itself only honours NO_COLOR values that parse as true.
+		opts = append(opts, tea.WithColorProfile(colorprofile.Ascii))
+	}
+
+	_, err = tea.NewProgram(ui.NewWithContext(appCtx, root), opts...).Run()
 	return err
 }

@@ -109,7 +109,7 @@ func TestCleanupListsCandidates(t *testing.T) {
 	a, _ := cleanupApp(t)
 	press(t, a, "c")
 	mustContain(t, a, "Clean up branches (2 of 3 ticked)",
-		"[x] feature", "[x] sq", "[ ] gonebr", "squash- or rebase-merged into origin/main", "NOT merged")
+		"[x] feature", "[x] sq", "[ ] ! gonebr", "squash- or rebase-merged into origin/main", "NOT merged")
 	if strings.Contains(screen(a), "wip  (") {
 		t.Errorf("an unmerged branch must not be listed:\n%s", screen(a))
 	}

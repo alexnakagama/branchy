@@ -49,7 +49,7 @@ func TestConfirmKeys(t *testing.T) {
 }
 
 func TestPromptValidateAndSubmit(t *testing.T) {
-	p, _ := NewPrompt("name", "", func(s string) error {
+	p, _ := NewPrompt(Theme{}, "name", "", func(s string) error {
 		if s == "" {
 			return errEmpty
 		}
@@ -79,7 +79,7 @@ func (e constErr) Error() string { return string(e) }
 const errEmpty = constErr("empty")
 
 func TestEditorRejectsEmpty(t *testing.T) {
-	e, _ := NewEditor("msg", "")
+	e, _ := NewEditor(Theme{}, "msg", "")
 	e, _, res := e.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if res != Pending || e.err == "" {
 		t.Fatalf("empty message must not submit: %v", res)
@@ -209,7 +209,7 @@ var testTheme = Theme{}
 
 func TestEditorSubjectAndFooter(t *testing.T) {
 	view := func(value string, footer []string, height int) string {
-		e, _ := NewEditor("Commit message", value)
+		e, _ := NewEditor(Theme{}, "Commit message", value)
 		e.Footer = footer
 		return ansi.Strip(e.View(Theme{Box: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2)}, 100, height))
 	}
@@ -267,5 +267,17 @@ func TestEditorFooterCount(t *testing.T) {
 	}
 	if got := one.footerRows(2); len(got) != 2 || got[1] != "f" {
 		t.Errorf("two rows: %q", got)
+	}
+}
+
+// The mark must survive the cursor and the cut of a long label.
+func TestChecklistMarksDangerInText(t *testing.T) {
+	c := NewChecklist("t", []ChecklistItem{
+		{Label: strings.Repeat("x", 200), Danger: true},
+		{Label: "safe"},
+	})
+	got := ansi.Strip(c.View(Theme{}, 60, 20))
+	if !strings.Contains(got, "[ ] ! xxx") || !strings.Contains(got, "[ ] safe") {
+		t.Errorf("view:\n%s", got)
 	}
 }

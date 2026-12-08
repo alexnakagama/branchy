@@ -9,6 +9,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// dangerMark flags a risky row in text: the color is lost on the cursor row and
+// without colors, and the end of a long label is cut.
+const dangerMark = "! "
+
 // ChecklistItem is one row of a Checklist. Label must already be sanitized.
 type ChecklistItem struct {
 	Label   string
@@ -96,6 +100,9 @@ func (c Checklist) View(t Theme, width, height int) string {
 		mark := "[ ] "
 		if it.Checked {
 			mark = "[x] "
+		}
+		if it.Danger {
+			mark += dangerMark
 		}
 		row := ansi.Truncate(mark+it.Label, w, "…")
 		switch {

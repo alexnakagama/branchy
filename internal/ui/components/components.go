@@ -4,6 +4,8 @@
 package components
 
 import (
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 )
 
@@ -12,6 +14,10 @@ type Theme struct {
 	Box, Title, Text, Dim, Error lipgloss.Style
 	Warn                         lipgloss.Style
 	Button, ButtonActive, Danger lipgloss.Style
+	// Input and Area restyle the prompt and the editor when they are built;
+	// nil keeps Bubbles' own styles, which are made for a dark background.
+	Input *textinput.Styles
+	Area  *textarea.Styles
 }
 
 // Result is the outcome of feeding a key to a modal.

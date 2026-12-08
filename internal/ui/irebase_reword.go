@@ -46,14 +46,14 @@ func (a *App) onRebaseMessage(m rebaseMessageMsg) tea.Cmd {
 		return nil
 	}
 	// The editor normalizes tabs and the like; compare against its version.
-	e, _ := components.NewEditor("", unixLines(m.message))
+	e, _ := components.NewEditor(theme, "", unixLines(m.message))
 	a.rb.originals[m.commit.Hash] = e.Value()
 	return a.editReword(m.commit, m.message)
 }
 
 func (a *App) editReword(c git.Commit, message string) tea.Cmd {
 	message = unixLines(message)
-	e, cmd := components.NewEditor("Reword "+sanitize(c.Short), message)
+	e, cmd := components.NewEditor(theme, "Reword "+sanitize(c.Short), message)
 	e.Submit = "keep message"
 	hash := c.Hash
 	a.modal = &modal{editor: &e, accept: func(text string) tea.Cmd {

@@ -379,3 +379,18 @@ func TestRenderDiffKeepsTrailingSpacesInNames(t *testing.T) {
 		t.Errorf("bar = %q", got)
 	}
 }
+
+// Without color the sign is all that tells added from removed lines.
+func TestRenderDiffKeepsSignsWithoutColor(t *testing.T) {
+	restoreTheme(t)
+	SetTheme("dark", true, true, false)
+	diff := "diff --git a/f.go b/f.go\n--- a/f.go\n+++ b/f.go\n@@ -1,2 +1,2 @@\n same\n-old := 1\n+new := 2"
+	for _, width := range []int{30, 60, 100} {
+		rows, rowOf := renderDiff(diff, width)
+		for line, want := range map[int]string{5: "-old := 1", 6: "+new := 2"} {
+			if got := ansi.Strip(rows[rowOf[line]]); !strings.Contains(got, want) {
+				t.Errorf("width %d: row %q does not show %q", width, got, want)
+			}
+		}
+	}
+}

@@ -6,6 +6,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 
 Diffs are syntax highlighted; start with `BRANCHY_SYNTAX=off branchy` to turn that off.
 
+Colors follow the terminal's background. If branchy guesses wrong (this can happen under tmux), or starts slowly because the terminal does not answer, set `BRANCHY_THEME=light` or `BRANCHY_THEME=dark`. `NO_COLOR=1` (any non-empty value) turns colors off; the focused pane is then marked with `▸`.
+
 ## Global
 | Key | Action |
 |---|---|

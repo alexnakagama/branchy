@@ -42,7 +42,11 @@ func (a *App) footer() string {
 	case a.busy != "":
 		msg = a.spin.View() + " " + styleBold.Render(sanitize(a.busy)) + "…"
 	case a.err != "":
-		msg = styleErr.Render(sanitize(a.err))
+		text := sanitize(a.err)
+		if monochrome {
+			text = "error: " + text // bold alone does not say so
+		}
+		msg = styleErr.Render(text)
 	case a.info != "":
 		msg = styleInfo.Render(sanitize(a.info))
 	}

@@ -32,8 +32,11 @@ type Editor struct {
 const SubjectLimit = 72
 
 // NewEditor builds an editor with an initial value.
-func NewEditor(title, initial string) (Editor, tea.Cmd) {
+func NewEditor(t Theme, title, initial string) (Editor, tea.Cmd) {
 	a := textarea.New()
+	if t.Area != nil {
+		a.SetStyles(*t.Area)
+	}
 	a.ShowLineNumbers = false
 	a.CharLimit = 0
 	a.SetValue(initial)

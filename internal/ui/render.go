@@ -152,8 +152,20 @@ func pane(title, content string, w, h int, focused bool) string {
 	box, edge := stylePane, styleEdge
 	if focused {
 		box, edge = stylePaneOn, styleEdgeOn
+		if monochrome {
+			title = focusTitle(title)
+		}
 	}
 	return paneTop(title, w, edge) + "\n" + box.BorderTop(false).Width(w).Height(h-1).Render(content)
+}
+
+// focusTitle marks the title of the focused pane when its colored border can't.
+func focusTitle(title string) string {
+	mark := styleBold.Render(icons.focus)
+	if title == "" {
+		return mark
+	}
+	return mark + " " + title
 }
 
 // paneTop is "╭─ title ───╮", w cells wide.

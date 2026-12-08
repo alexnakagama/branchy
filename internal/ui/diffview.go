@@ -67,7 +67,7 @@ func newPainter(s lipgloss.Style) painter {
 // plain text, its foreground replaced for every token class.
 func tokenPainters(base lipgloss.Style, plain painter) (out [tokCount]painter) {
 	out[tokNone] = plain
-	if !syntaxOn {
+	if !syntaxOn || plainDiffs {
 		return out
 	}
 	for c := tokNone + 1; c < tokCount; c++ {
@@ -247,7 +247,7 @@ func (r *diffRenderer) highlight(start, end int) [][]tokSpan {
 // lexer is that of the file being drawn, nil for no highlighting. It is only
 // looked up for a hunk, and not once the time for lexing is over.
 func (r *diffRenderer) lexer() chroma.Lexer {
-	if !syntaxOn || late(r.deadline) {
+	if !syntaxOn || plainDiffs || late(r.deadline) {
 		return nil
 	}
 	name := filepath.Base(r.path)
