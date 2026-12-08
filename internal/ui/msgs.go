@@ -33,6 +33,27 @@ type statusMsg struct {
 	// unpushed is empty when there is nothing to push or it couldn't be read.
 	unpushed git.Unpushed
 	err      error
+	// The rest is for auto-refresh. full says this is part of a whole refresh,
+	// whose watch and stamp were taken before any of it read, so a change during
+	// it is seen by the next poll. files and fileStamp are the listed files,
+	// which are only known after status ran.
+	full      bool
+	watch     []string
+	stamp     git.Stamp
+	files     []string
+	fileStamp git.Stamp
+}
+
+// autoTickMsg asks for a poll; gen drops all but the pending tick.
+type autoTickMsg struct{ gen int }
+
+// pollMsg carries what a poll saw. seq is the refresh it is to be compared
+// with. status is nil unless polledStatus ran `git status` and it worked.
+type pollMsg struct {
+	seq              int
+	stamp, fileStamp git.Stamp
+	polledStatus     bool
+	status           *git.Status
 }
 
 // logMsg carries the Log view's rows. seq is logView.seq, not App.seq, and all

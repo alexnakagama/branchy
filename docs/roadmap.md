@@ -209,6 +209,13 @@ Dark or light colors to match the terminal, `BRANCHY_THEME` to override, and a u
 
 Out of scope for M25: user-defined palettes, following a background change while running.
 
+## M26: Auto-refresh (implemented, see [ADR 0021](decisions/0021-auto-refresh.md))
+The detailed plan is [plans/archive/auto-refresh.md](plans/archive/auto-refresh.md).
+
+Outside changes appear without `r`; `BRANCHY_AUTOREFRESH=off` turns it off.
+
+Out of scope for M26: fsnotify, watching untracked directories recursively, a configurable interval.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

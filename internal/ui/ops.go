@@ -112,6 +112,7 @@ func errLine(err error) string {
 func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
 	a.busy = ""
 	a.dropDetail()
+	a.st.hunk.actionDone(msg.err)
 	left := a.finishRebase(msg.err)
 	a.recordDeleted(msg.deleted)
 	offer := a.sh.offer

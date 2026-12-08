@@ -1,3 +1,5 @@
+Status: done 2026-12-08
+
 # Auto-refresh
 **Goal:** branchy notices outside changes (editor saves, git in another terminal) without `r`.   **ADR:** to write (task 8)
 

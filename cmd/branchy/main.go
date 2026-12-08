@@ -46,7 +46,8 @@ func run() error {
 	defer stop()
 	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
 	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
-	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX")) // "off" turns highlighting off
+	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX"))           // "off" turns highlighting off
+	ui.SetAutoRefresh(os.Getenv("BRANCHY_AUTOREFRESH")) // "off" leaves refreshing to `r`
 
 	theme, query, mono := themeEnv(os.Getenv("BRANCHY_THEME"), os.Getenv("NO_COLOR"))
 	// Without colors the palette doesn't matter, so don't ask.

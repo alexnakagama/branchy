@@ -19,6 +19,7 @@ type detail struct {
 	key   string // key of the request this pane is waiting for or showing
 	title string
 	shown string // key of the content currently in the viewport
+	text  string // loaded text of that content, to tell a reload from a change
 
 	// cache is the latest load, nil while there is none to draw.
 	cache *detailCache
@@ -55,7 +56,7 @@ func (d *detail) resize(w, h int) {
 }
 
 func (d *detail) clear() {
-	d.key, d.shown = "", ""
+	d.key, d.shown, d.text = "", "", ""
 	d.cache, d.rows, d.rowOf = nil, nil, nil
 	d.vp.SetContent("")
 }

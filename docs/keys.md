@@ -6,6 +6,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 
 Diffs are syntax highlighted; start with `BRANCHY_SYNTAX=off branchy` to turn that off.
 
+Changes made outside branchy (an editor, git in another terminal) appear on their own: when the terminal regains focus, and within a few seconds otherwise. Start with `BRANCHY_AUTOREFRESH=off branchy` to refresh only with `r`.
+
 Colors follow the terminal's background. If branchy guesses wrong (this can happen under tmux), or starts slowly because the terminal does not answer, set `BRANCHY_THEME=light` or `BRANCHY_THEME=dark`. `NO_COLOR=1` (any non-empty value) turns colors off; the focused pane is then marked with `▸`.
 
 ## Global

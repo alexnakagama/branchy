@@ -14,6 +14,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// TestMain turns auto-refresh off: its tick would make every drain wait out
+// runWithTimeout. Its own tests turn it on.
+func TestMain(m *testing.M) {
+	autoRefresh = false
+	os.Exit(m.Run())
+}
+
 // testRepo creates a repo on "main" with one commit and returns its path.
 func testRepo(t *testing.T) string {
 	t.Helper()

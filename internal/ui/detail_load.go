@@ -123,7 +123,7 @@ func (a *App) onDetail(msg detailMsg) tea.Cmd {
 // The patch goes with the rows it was drawn from: no hunk action may run on a
 // diff that is not on screen.
 func (a *App) showDetailError(key string, err error) {
-	a.dt.cache, a.st.hunk.patch = nil, nil
+	a.dt.cache, a.st.hunk.patch, a.dt.text = nil, nil, ""
 	a.dt.show(key, []string{"error: " + sanitize(errLine(err))}, nil, false)
 }
 
@@ -181,10 +181,12 @@ func (a *App) onRendered(msg renderedMsg) tea.Cmd {
 		a.showDetailError(msg.key, msg.err)
 		return nil
 	}
+	same := a.dt.shown == msg.key && a.dt.text == c.res.text
 	a.dt.show(msg.key, msg.rows, msg.rowOf, c.res.marked())
+	a.dt.text = c.res.text
 	if !c.drawn {
 		c.drawn = true
-		a.onPatch(msg.key, c.res.patch)
+		a.onPatch(msg.key, c.res.patch, !same)
 	}
 	return nil
 }

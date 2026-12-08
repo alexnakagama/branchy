@@ -28,10 +28,13 @@ func (v *stashView) set(stashes []git.Stash) {
 	v.stashes = stashes
 	ids := make([]string, len(stashes))
 	labels := make([]string, len(stashes))
+	// Identical state stashed twice in one second gives the same hash; number
+	// the repeats so ids stay unique. Not by position: a stash pushed outside
+	// would move the selection, and `enter` and `o` don't confirm.
+	seen := map[string]int{}
 	for i, s := range stashes {
-		// Identical state stashed twice in one second gives the same hash; keep
-		// list ids unique so selection and filtering stay sane.
-		ids[i], labels[i] = fmt.Sprintf("%s#%d", s.Hash, i), s.Branch+" "+s.Message
+		ids[i], labels[i] = fmt.Sprintf("%s#%d", s.Hash, seen[s.Hash]), s.Branch+" "+s.Message
+		seen[s.Hash]++
 	}
 	v.list.set(ids, labels)
 	v.loaded = time.Now()

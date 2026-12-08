@@ -3,6 +3,7 @@
 ## Talking to git
 - Always via `internal/git`'s runner. Pass `context.Context` so long ops can be cancelled.
 - Machine-readable output only: `status --porcelain=v2 -z --branch`, and `for-each-ref`/`log` with `--format`. Every format field is terminated by NUL (`%00` for `for-each-ref`, `%x00` for `log`), which cannot occur in refs, subjects or author names; records are recovered by counting fields (`splitFields`), so untrusted text can't shift fields. The one other framing is `log --graph` (`parseGraph`), where git's graph characters precede each record: fields are still NUL-separated and a record is one line, which holds because no field of its format can contain a newline. Don't add one that can (`%B`, `%N`).
+- Reads must not write: auto-refresh runs them unprompted, and a rewritten index can collide with the user's git on `index.lock` and look like a change. `cleanEnv` sets `GIT_OPTIONAL_LOCKS=0`; a work-tree `diff` also needs `-c diff.autoRefreshIndex=false`, which the variable doesn't cover (`TestFingerprintStableAcrossStatus`).
 - Commit messages go through stdin (`git commit --cleanup=whitespace -F -`, so `#` lines survive), never interpolated into args.
 - Branch names from user input are validated (`ValidateBranchName`: no leading `-`, no whitespace/control chars, `check-ref-format --branch`, output must equal input). Names of branches that already exist (switch, rename source, delete) skip the Unicode-whitespace check, since git allows it and passed as separate args after `--`. Revisions go after `--end-of-options`; commit hashes are matched against a hex regexp.
 - Paths are passed after `--`, and the runner sets `GIT_LITERAL_PATHSPECS=1` so names like `*.txt` or `:(top)x` are literal. Diffs run with `--no-ext-diff --no-textconv`.
@@ -83,6 +84,8 @@
 ## Code layout
 - Keep files small and about one thing: aim for under ~300 lines (tests may run longer). When a file grows past that, split it by concern within the same package, named after the concern (`worktree_remove.go`, `branch_actions.go`), with tests split to match (`worktree_remove_test.go`).
 - Don't add sub-packages just to group files: a Go folder is a package boundary. `internal/ui/components` exists because it doesn't depend on the app.
+- A new refresh load counts itself in `App.auto.inflight`, and its message is listed in `update` where the count goes down.
+- List ids must not depend on position where the list can change from outside (see `stashView.set`): auto-refresh would move the selection under the user.
 - State belongs to the view that uses it (`statusView.hunk`, `reflogView.deleted`, `stashView.offer`), not to `App`. `App` keeps only what is shared: context, size, active view, detail pane, repo status, modal, busy lock, messages.
 - `App.update` only routes: each message type gets an `on…` handler next to the code it concerns.
 

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -25,6 +26,37 @@ type hunkState struct {
 	// when another file or section is selected and clamped otherwise.
 	sel  int
 	file string
+	// body is the selected hunk without its `@@` line, whose numbers shift. A
+	// reload finds the hunk by it: an outside edit must not leave the selection
+	// on another hunk. "" selects by position.
+	body string
+	// acted is set while a hunk action runs. After one that worked, the next
+	// hunk takes the selected one's place.
+	acted bool
+}
+
+func hunkBody(h git.Hunk) string { return strings.Join(h.Lines[min(1, len(h.Lines)):], "\n") }
+
+// find returns the hunk with the remembered body, the closest to sel if there
+// are several, or -1.
+func (s *hunkState) find(hunks []git.Hunk) int {
+	best := -1
+	for i, h := range hunks {
+		if hunkBody(h) == s.body && (best < 0 || abs(i-s.sel) < abs(best-s.sel)) {
+			best = i
+		}
+	}
+	return best
+}
+
+func abs(n int) int { return max(n, -n) }
+
+// actionDone ends a hunk action.
+func (s *hunkState) actionDone(err error) {
+	if s.acted && err == nil {
+		s.body = ""
+	}
+	s.acted = false
 }
 
 // hunkFileID identifies the file and section a hunk selection belongs to. It
@@ -33,7 +65,9 @@ type hunkState struct {
 func hunkFileID(e entry) string { return string(rune('0'+e.sec)) + e.name() }
 
 // onPatch adopts the patch that arrived with the diff of the selected entry.
-func (a *App) onPatch(key string, patch *git.Patch) {
+// scroll brings the selected hunk into view; it is false for a reload of the
+// same diff, which must not move what the user is reading.
+func (a *App) onPatch(key string, patch *git.Patch, scroll bool) {
 	e, ok := a.st.selected()
 	if patch == nil || !ok || a.view != viewStatus {
 		return
@@ -42,14 +76,33 @@ func (a *App) onPatch(key string, patch *git.Patch) {
 	if id := hunkFileID(e); id != a.st.hunk.file {
 		// The selection moved to another file or section (the last hunk was
 		// staged, say). Don't let a repeated key press act on it unseen.
-		a.st.hunk.file, a.st.hunk.sel = id, 0
+		a.st.hunk.file, a.st.hunk.sel, a.st.hunk.body = id, 0, ""
 		a.detailFocus = false
 	}
-	// After a mutation the next hunk takes the selected one's place.
+	if a.st.hunk.body != "" {
+		if i := a.st.hunk.find(patch.Hunks); i >= 0 {
+			scroll = scroll || i != a.st.hunk.sel
+			a.st.hunk.sel = i
+		} else {
+			// The selected hunk changed or went: leave hunk mode rather than
+			// aim the next key at another one.
+			a.detailFocus = false
+		}
+	}
+	// After a hunk action the next hunk takes the selected one's place.
 	a.st.hunk.sel = max(min(a.st.hunk.sel, len(patch.Hunks)-1), 0)
+	a.st.hunk.remember()
 	a.paintHunks() // the viewport must hold the new content before scrolling
-	if a.hunkMode() {
+	if scroll && a.hunkMode() {
 		a.scrollToHunk()
+	}
+}
+
+// remember records the content of the selected hunk.
+func (s *hunkState) remember() {
+	s.body = ""
+	if s.patch != nil && s.sel >= 0 && s.sel < len(s.patch.Hunks) {
+		s.body = hunkBody(s.patch.Hunks[s.sel])
 	}
 }
 
@@ -59,7 +112,7 @@ func (a *App) enterDetail() {
 	a.detailFocus = true
 	if e, ok := a.st.selected(); ok && a.view == viewStatus {
 		if id := hunkFileID(e); id != a.st.hunk.file {
-			a.st.hunk.file, a.st.hunk.sel = id, 0
+			a.st.hunk.file, a.st.hunk.sel, a.st.hunk.body = id, 0, ""
 		}
 	}
 	a.scrollToHunk()
@@ -155,6 +208,7 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	if move != 0 {
 		a.err = ""
 		a.st.hunk.sel = max(min(i+move, visibleHunks(p)-1), 0)
+		a.st.hunk.remember()
 		a.scrollToHunk()
 		return nil, true
 	}
@@ -171,9 +225,11 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 			return nil, true
 		}
 		return a.confirm("Discard "+label+" of "+sanitize(f.Path)+"?\nThis cannot be undone.", true, func() tea.Cmd {
+			a.st.hunk.acted = true
 			return a.mutate("discard "+label, localTimeout, func(ctx context.Context) error { return g.DiscardHunk(ctx, p, i) })
 		}), true
 	}
+	a.st.hunk.acted = a.busy == ""
 	if e.sec == secStaged {
 		return a.mutate("unstage "+label, localTimeout, func(ctx context.Context) error { return g.UnstageHunk(ctx, p, i) }), true
 	}

@@ -8,6 +8,7 @@
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
   - `graph.go`: `ListGraph` (`log --graph` of HEAD or `--all`, NUL fields, one record per line) into `GraphRow`s and `Ref`s; parsers `parseGraph`, `parseDecor`.
+  - `watch.go`: `WatchPaths` (the files git writes) and `Fingerprint` (their mtimes and sizes; stats only, no git process).
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch) and `ResetKeep` (`reset --keep`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation).
   - `compare.go`: `Compare` (hashes pinned once, `merge-base`, `rev-list --left-right --count`, `diff --name-status -z` and `--numstat -z` joined by path; at most 5000 files) and `CompareDiff` (one file between the pinned hashes). Parsers: `parseNameStatus`, `parseNumstat`, `joinChanges`. `unpushed.go`: `Unpushed`, the same comparison of HEAD with its upstream, else the default base.
@@ -27,6 +28,7 @@
   - `app.go`: the `App` root model, `New`, and `update`, which only routes each message to an `on…` handler. Shared machinery around it, one concern per file:
     - `keys.go`: key bindings and `handleKey` (global keys, then the active view's).
     - `load.go`: `refresh` and the `on…` handlers for its results.
+    - `autorefresh.go`: the tick, poll and focus handlers (`App.auto`).
     - `detail.go`: the right-hand viewport, `syncDetail`/`dropDetail` and `onDetail`.
     - `ops.go`: `mutate`/`mutateInfo`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
     - `modal.go`: confirm, prompt, editor and checklist dialogs.
@@ -58,6 +60,7 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 ```
 - Refresh results carry a sequence number; results from an older refresh are dropped. Detail results carry a request key and are dropped if the selection moved on.
 - One mutating op at a time: while `busy` is set, further mutating keys are refused (not queued). Fetch/pull/push show a spinner and the UI stays responsive.
+- Changes made outside branchy are noticed by a 2s tick (`autorefresh.go`, M26, [ADR 0021](decisions/0021-auto-refresh.md)): `tick -> poll Cmd (git.Fingerprint of .git state and listed files; git status every 5s in a focused Status view) -> pollMsg -> refresh if anything differs -> next tick`. Regaining terminal focus refreshes at once. Neither happens under a dialog, help, the interactive rebase view, a running operation or a refresh still loading.
 - Quitting cancels the app context, which terminates running git processes (SIGTERM, then SIGKILL). A superseded detail load is cancelled when a new one starts.
 - All text from git (paths, branch names, subjects, diffs, errors) is sanitized before display: control characters and bidi overrides become `?`.
 

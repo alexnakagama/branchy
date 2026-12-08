@@ -210,6 +210,7 @@ func (a *App) loadCompare(reset bool) tea.Cmd {
 		v.failed = false
 	}
 	v.loading = true
+	a.auto.inflight++
 	seq, base, target, g, ctx := v.seq, v.base, v.target, a.git, a.ctx
 	return func() (msg tea.Msg) {
 		m := compareMsg{seq: seq, base: base, target: target}

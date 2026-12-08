@@ -67,6 +67,8 @@ type App struct {
 	repoLoaded bool
 	op         git.Operation
 
+	auto autoState // autorefresh.go
+
 	modal *modal
 	busy  string // name of the running mutating operation, "" when idle
 	spin  spinner.Model
@@ -90,11 +92,18 @@ func NewWithContext(parent context.Context, root string) *App {
 		root: root,
 		dt:   newDetail(),
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot)),
+		// Terminals without focus reporting never say they are focused.
+		auto: autoState{focused: true},
 	}
 }
 
 // Init implements tea.Model.
-func (a *App) Init() tea.Cmd { return a.refresh() }
+func (a *App) Init() tea.Cmd {
+	if !autoRefresh {
+		return a.refresh()
+	}
+	return tea.Batch(a.refresh(), a.tick())
+}
 
 // quit cancels running git commands and exits.
 func (a *App) quit() tea.Cmd {
@@ -111,6 +120,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) update(msg tea.Msg) tea.Cmd {
+	switch msg.(type) {
+	case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg:
+		a.auto.landed()
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
@@ -171,6 +184,15 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onStaged(msg)
 	case forcePreviewMsg:
 		return a.onForcePreview(msg)
+	case autoTickMsg:
+		return a.onAutoTick(msg)
+	case pollMsg:
+		return a.onPoll(msg)
+	case tea.FocusMsg:
+		return a.onFocus()
+	case tea.BlurMsg:
+		a.auto.focused = false
+		return nil
 	}
 	// Anything else (cursor blink, ...) belongs to the active modal.
 	return a.modalUpdate(msg)

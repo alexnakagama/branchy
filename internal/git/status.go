@@ -211,9 +211,11 @@ func (r Runner) InProgress(ctx context.Context) (Operation, error) {
 // External diff drivers and textconv filters are disabled, and the output is
 // pinned against user config (`diff.noprefix`, `diff.mnemonicPrefix`,
 // `diff.context`, `diff.relative`) so ParsePatch and `git apply` always see
-// the same `a/` `b/` format with three lines of context.
+// the same `a/` `b/` format with three lines of context. autoRefreshIndex is
+// off because `diff` would otherwise rewrite the index, even with
+// GIT_OPTIONAL_LOCKS=0: a read must not take index.lock or look like a change.
 func (r Runner) FileDiff(ctx context.Context, f FileChange, staged bool) (string, error) {
-	base := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv",
+	base := []string{"-c", "diff.autoRefreshIndex=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 		"-U3", "--src-prefix=a/", "--dst-prefix=b/", "--no-relative"}
 	var (
 		res Result

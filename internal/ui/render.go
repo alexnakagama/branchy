@@ -61,6 +61,7 @@ func (a *App) View() tea.View {
 	}
 	v := tea.NewView(s)
 	v.AltScreen = true
+	v.ReportFocus = autoRefresh
 	return v
 }
 

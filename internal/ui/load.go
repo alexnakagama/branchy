@@ -2,8 +2,11 @@ package ui
 
 import (
 	"context"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/alexnakagama/branchy/internal/git"
 )
 
 // logLimit is how many commits the Log view lists.
@@ -20,6 +23,7 @@ func (a *App) loadLog() tea.Cmd {
 	ctx, stop := context.WithCancel(a.ctx)
 	a.lg.cancel = stop
 	seq, all, g := a.lg.seq, a.lg.all, a.git
+	a.auto.inflight++
 	return func() tea.Msg {
 		c, cancel := context.WithTimeout(ctx, readTimeout)
 		defer cancel()
@@ -29,19 +33,84 @@ func (a *App) loadLog() tea.Cmd {
 	}
 }
 
+// baseline stamps the files git writes, once, however many loads ask. The
+// result is zero when auto-refresh is off.
+func (a *App) baseline() func() ([]string, git.Stamp) {
+	g, ctx, root, watch := a.git, a.ctx, a.root, a.auto.watch
+	return sync.OnceValues(func() ([]string, git.Stamp) {
+		if !autoRefresh {
+			return nil, ""
+		}
+		if watch == nil {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			// On failure only the listed files are watched until a later
+			// refresh manages to resolve these.
+			watch, _ = g.WatchPaths(c)
+		}
+		return watch, git.Fingerprint(watch, root, nil)
+	})
+}
+
+// loadStatus reads the work-tree status. On its own it leaves the stamp of the
+// git files alone, as the other views are not re-read with it.
+func (a *App) loadStatus() tea.Cmd {
+	seq, g, ctx, root, files := a.seq, a.git, a.ctx, a.root, a.auto.files
+	prev := a.st.up // read here, not in the Cmd
+	a.auto.inflight++
+	return func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, readTimeout)
+		defer cancel()
+		m := statusMsg{seq: seq}
+		if m.status, m.err = g.Status(c); m.err == nil {
+			m.op, m.err = g.InProgress(c)
+		}
+		if autoRefresh {
+			// Stamped even after a failure, or every poll would retry it.
+			m.files = files
+			if m.err == nil {
+				m.files = statusPaths(m.status)
+			}
+			m.fileStamp = git.Fingerprint(nil, root, m.files)
+		}
+		// A counted upstream that HEAD isn't ahead of has nothing to list.
+		st := m.status
+		if m.err == nil && !(st.Upstream != "" && st.UpstreamCounted && st.Ahead == 0) {
+			// The section is extra: when it can't be read, Status still shows.
+			if up, err := g.Unpushed(c, prev); err == nil {
+				m.unpushed = up
+			}
+		}
+		return m
+	}
+}
+
 // refresh re-reads branches, status, log, stashes, reflog and worktrees. Results carry a.seq, so a slow
 // older refresh can't overwrite a newer one.
 func (a *App) refresh() tea.Cmd {
 	a.seq++
 	seq, g, ctx := a.seq, a.git, a.ctx
-	prev := a.st.up // read here, not in the Cmd
+	a.auto.inflight += 4 // the Cmds below; the load… functions count their own
 	var compare tea.Cmd
 	if a.view == viewCompare {
 		compare = a.loadCompare(false)
 	}
+	baseline := a.baseline()
+	// after makes a load wait for the stamp, so that no read can be older than
+	// the baseline a later poll compares with.
+	after := func(load tea.Cmd) tea.Cmd {
+		if load == nil {
+			return nil
+		}
+		return func() tea.Msg {
+			baseline()
+			return load()
+		}
+	}
+	status := a.loadStatus()
 	return tea.Batch(
-		compare,
-		func() tea.Msg {
+		after(compare),
+		after(func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
 			m := branchesMsg{seq: seq}
@@ -61,46 +130,35 @@ func (a *App) refresh() tea.Cmd {
 				}
 			}
 			return m
-		},
-		func() tea.Msg {
-			c, cancel := context.WithTimeout(ctx, readTimeout)
-			defer cancel()
-			m := statusMsg{seq: seq}
-			if m.status, m.err = g.Status(c); m.err == nil {
-				m.op, m.err = g.InProgress(c)
-			}
-			// A counted upstream that HEAD isn't ahead of has nothing to list.
-			st := m.status
-			if m.err == nil && !(st.Upstream != "" && st.UpstreamCounted && st.Ahead == 0) {
-				// The section is extra: when it can't be read, Status still shows.
-				if up, err := g.Unpushed(c, prev); err == nil {
-					m.unpushed = up
-				}
-			}
+		}),
+		after(func() tea.Msg {
+			m := status().(statusMsg)
+			m.full = true
+			m.watch, m.stamp = baseline()
 			return m
-		},
-		a.loadLog(),
-		func() tea.Msg {
+		}),
+		after(a.loadLog()),
+		after(func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
 			m := stashMsg{seq: seq}
 			m.stashes, m.err = g.ListStashes(c)
 			return m
-		},
-		func() tea.Msg {
+		}),
+		after(func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
 			m := reflogMsg{seq: seq}
 			m.entries, m.err = g.ListReflog(c)
 			return m
-		},
-		func() tea.Msg {
+		}),
+		after(func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()
 			m := worktreesMsg{seq: seq}
 			m.worktrees, m.err = g.ListWorktrees(c)
 			return m
-		},
+		}),
 	)
 }
 
@@ -125,6 +183,10 @@ func (a *App) onStatus(m statusMsg) tea.Cmd {
 	if m.seq != a.seq {
 		return nil
 	}
+	if m.full {
+		a.auto.watch, a.auto.stamp = m.watch, m.stamp
+	}
+	a.auto.files, a.auto.fileStamp = m.files, m.fileStamp
 	if m.err != nil {
 		a.sh.pendingOffer = nil
 		a.err = errLine(m.err)
