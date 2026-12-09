@@ -223,6 +223,13 @@ The detailed plan is [plans/archive/command-palette.md](plans/archive/command-pa
 
 Out of scope for M27: the hunk keys of the diff pane, recently used actions, user-defined commands, pasting into the search.
 
+## M28: Mouse support (implemented, see [ADR 0023](decisions/0023-mouse-support.md))
+The detailed plan is [plans/archive/mouse-support.md](plans/archive/mouse-support.md).
+
+Click to select and focus, double-click for `enter`, wheel to scroll; `ctrl+o` or `BRANCHY_MOUSE=off` turns it off.
+
+Out of scope for M28: the mouse in dialogs and the palette, dragging, hover, right-click menus, clicking hunks.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

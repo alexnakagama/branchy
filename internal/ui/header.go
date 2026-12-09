@@ -18,6 +18,36 @@ func (a *App) header() string {
 }
 
 func (a *App) headerLine(compact bool) string {
+	h := headerName() + strings.Join(a.tabs(compact), "")
+	if a.repoLoaded {
+		h += " " + a.repoSummary()
+	}
+	return h
+}
+
+// headerName is what precedes the tabs.
+func headerName() string { return styleHeader.Render("branchy") + " " }
+
+// tabAt is the view of the tab drawn at column x of the header, if any. A tab
+// the window cuts off counts only where it shows.
+func (a *App) tabAt(x int) (viewID, bool) {
+	if x < 0 || x >= lipgloss.Width(a.header()) {
+		return 0, false
+	}
+	compact := lipgloss.Width(a.headerLine(false)) > a.width
+	left := lipgloss.Width(headerName())
+	for i, tab := range a.tabs(compact) {
+		right := left + lipgloss.Width(tab)
+		if x >= left && x < right {
+			return viewID(i), true
+		}
+		left = right
+	}
+	return 0, false
+}
+
+// tabs are the rendered tabs, in viewID order.
+func (a *App) tabs(compact bool) []string {
 	stash := " 4 Stash "
 	if n := len(a.sh.stashes); n > 0 {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
@@ -43,11 +73,7 @@ func (a *App) headerLine(compact bool) string {
 			tabs[i] = styleTab.Render(tabs[i])
 		}
 	}
-	h := styleHeader.Render("branchy") + " " + strings.Join(tabs, "")
-	if a.repoLoaded {
-		h += " " + a.repoSummary()
-	}
-	return h
+	return tabs
 }
 
 func (a *App) repoSummary() string {

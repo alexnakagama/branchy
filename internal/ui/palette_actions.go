@@ -234,6 +234,7 @@ func (a *App) globalActions() []action {
 		add("Go to Worktrees", kView6)
 	}
 	add("Switch pane", kTab)
+	add("Toggle mouse", kMouse)
 	// The plan editor takes f, p and r, and refuses P and F.
 	if !rebasing {
 		add("Refresh", kRefresh)

@@ -190,3 +190,58 @@ func TestListSettlesUpwardsAfterRefresh(t *testing.T) {
 		t.Errorf("selected %q, want the item above", l.selectedID())
 	}
 }
+
+func TestListClickRow(t *testing.T) {
+	l := newList(10)
+	l.step(5) // offset 3, cursor 5
+	if !l.clickRow(0) || l.cursor != 3 || l.offset != 3 {
+		t.Errorf("click top: cursor=%d offset=%d", l.cursor, l.offset)
+	}
+	for _, row := range []int{0, -1, 3, 100} { // same row, above, below
+		if l.clickRow(row) || l.cursor != 3 {
+			t.Errorf("clickRow(%d): cursor=%d", row, l.cursor)
+		}
+	}
+	short := newList(2)
+	if short.clickRow(2) || short.cursor != 0 {
+		t.Errorf("past the last item: cursor=%d", short.cursor)
+	}
+	if newList(0).clickRow(0) {
+		t.Error("empty list took a click")
+	}
+	g := groupedList(10)
+	for i := range g.idx {
+		if g.skipped(g.idx[i]) && g.clickRow(i) {
+			t.Errorf("heading on row %d selected", i)
+		}
+	}
+}
+
+func TestListStep(t *testing.T) {
+	l := newList(3)
+	if l.step(-1) {
+		t.Error("moved above the top")
+	}
+	if !l.step(1) || l.cursor != 1 {
+		t.Errorf("down: %d", l.cursor)
+	}
+	if !l.step(10) || l.cursor != 2 || l.step(1) {
+		t.Errorf("bottom: %d", l.cursor)
+	}
+	if newList(0).step(1) {
+		t.Error("empty list moved")
+	}
+	g := groupedList(10)
+	for range len(g.idx) {
+		g.step(1)
+		if g.selected() < 0 {
+			t.Fatalf("stopped on a heading at %d", g.cursor)
+		}
+	}
+	for range len(g.idx) {
+		g.step(-1)
+		if g.selected() < 0 {
+			t.Fatalf("stopped on a heading at %d", g.cursor)
+		}
+	}
+}

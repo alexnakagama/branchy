@@ -69,6 +69,9 @@ type App struct {
 
 	auto autoState // autorefresh.go
 
+	mouse     bool  // mouse support is on (mouse.go)
+	lastClick click // the click a second one would double
+
 	modal *modal
 	busy  string // name of the running mutating operation, "" when idle
 	spin  spinner.Model
@@ -94,7 +97,8 @@ func NewWithContext(parent context.Context, root string) *App {
 		dt:   newDetail(),
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		// Terminals without focus reporting never say they are focused.
-		auto: autoState{focused: true},
+		auto:  autoState{focused: true},
+		mouse: mouseDefault,
 	}
 }
 
@@ -136,7 +140,12 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		}
 		return a.redrawLater()
 	case tea.KeyPressMsg:
+		a.lastClick = click{} // a key between two clicks is no double click
 		return a.handleKey(msg)
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return a.handleMouse(msg.(tea.MouseMsg))
+	case tea.MouseReleaseMsg, tea.MouseMotionMsg:
+		return nil // nothing drags, and a modal must not see them
 	case spinner.TickMsg:
 		if a.busy == "" {
 			return nil

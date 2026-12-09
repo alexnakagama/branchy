@@ -33,6 +33,7 @@
     - `ops.go`: `mutate`/`mutateInfo`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
     - `modal.go`: confirm, prompt, editor and checklist dialogs.
     - `palette.go`: the command palette (`App.pal`). `palette_actions.go`: its action registry and availability checks. `fuzzy.go`: its matcher. `keymsg.go`: the key press for a binding's name.
+    - `mouse.go`: hit-testing and what a click or the wheel does (`App.mouse`).
     - `render.go`: `View`, layout, panes (titles on the top border) and empty states. `header.go`: tabs and repository summary. `footer.go`: the one bottom line and its key hints. `help.go`: the scrolling `?` overlay.
   - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
@@ -51,6 +52,15 @@
 
 ## Screen layout
 Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
+
+## Mouse (M28)
+See [ADR 0023](decisions/0023-mouse-support.md). While `App.mouse` is on, `View` asks for `MouseModeCellMotion`.
+```
+MouseClickMsg / MouseWheelMsg -> handleMouse (mouse.go) -> nothing under a dialog or the palette
+  tab click -> tabAt -> handleKey("1".."6")      list click -> listModel.clickRow -> syncDetail
+  double click -> handleKey("enter")             wheel -> listModel.step or a viewport
+```
+Hit-testing is computed from `geometry()`, the view's list heading and the header's rendered tabs on each event. A change to the screen layout must keep `bodyRow`, `clickList` and `tabAt` in step.
 
 ## Command palette (M27)
 See [ADR 0022](decisions/0022-command-palette.md). `actions()` names the keys of the current view plus the global ones; `enter` closes the palette and calls `handleKey` with `keyMsg` of the action's key, so no action logic is copied. A new or renamed key must be updated in the registry too (tests check it against `helpText`). `settlePalette` runs after every message: it recomputes availability and drops a dialog that finished loading underneath. Auto-refresh waits while the palette is open.

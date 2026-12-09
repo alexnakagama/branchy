@@ -199,6 +199,31 @@ func (l *listModel) move(msg tea.KeyPressMsg) bool {
 	return true
 }
 
+// clickRow selects the item drawn on row (0 is the first visible one). It
+// reports whether the selection moved; empty rows and headings are ignored.
+// It does not scroll (the next layout may, to bring a heading into view).
+func (l *listModel) clickRow(row int) bool {
+	pos := l.offset + row
+	if row < 0 || row >= l.height || pos >= len(l.idx) || pos == l.cursor || l.skipped(l.idx[pos]) {
+		return false
+	}
+	l.cursor = pos
+	return true
+}
+
+// step moves the cursor n positions, up when n is negative. It reports whether
+// the selection moved.
+func (l *listModel) step(n int) bool {
+	prev, dir := l.cursor, 1
+	if n < 0 {
+		dir = -1
+	}
+	l.cursor += n
+	l.settle(dir)
+	l.clamp()
+	return l.cursor != prev
+}
+
 // render draws up to height rows. row returns the styled text of an item; the
 // selected row drops the styles so they don't fight with the highlight.
 func (l *listModel) render(width int, row func(i int) string) string {

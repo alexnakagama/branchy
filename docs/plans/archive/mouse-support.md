@@ -1,3 +1,4 @@
+Status: done 2026-12-09
 # Mouse support
 **Goal:** Click to select list rows and focus panes, wheel to scroll lists, diffs and help, click header tabs to switch views, double-click = Enter. On by default; `BRANCHY_MOUSE=off` or `ctrl+o` turns it off.   **ADR:** `docs/decisions/0023-mouse-support.md` (written last)
 ## Decisions

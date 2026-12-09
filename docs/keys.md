@@ -10,6 +10,20 @@ Changes made outside branchy (an editor, git in another terminal) appear on thei
 
 Colors follow the terminal's background. If branchy guesses wrong (this can happen under tmux), or starts slowly because the terminal does not answer, set `BRANCHY_THEME=light` or `BRANCHY_THEME=dark`. `NO_COLOR=1` (any non-empty value) turns colors off; the focused pane is then marked with `▸`.
 
+## Mouse
+| Mouse | Action |
+|---|---|
+| Click a header tab | Switch to that view (a filter being typed is accepted first) |
+| Click a list row | Select it |
+| Double-click a list row | Same as `enter` |
+| Click the right pane | Focus it, like `tab` (a filter being typed is accepted first) |
+| Wheel over the list | Move the selection one row |
+| Wheel over the right pane or the help | Scroll three lines |
+
+Dialogs and the command palette ignore the mouse, so a confirm is only answered from the keyboard. While an interactive rebase or fixup runs, the list and the tabs ignore it too.
+
+`ctrl+o` turns the mouse off and on (also over the help and while typing a filter, not over a dialog or the palette); start with `BRANCHY_MOUSE=off branchy` to keep it off. While it is on, hold `Shift` to select text with the terminal (some terminals use another key, e.g. `Option` in iTerm2). Under tmux, events arrive only with `set -g mouse on`.
+
 ## Command palette
 `:` or `ctrl+p` lists the actions of the current view and the global ones, each with its key. Type to search (fuzzy), `up`/`down` (or `ctrl+p`/`ctrl+n`) move, `enter` runs, `esc` closes. Running an action is the same as pressing its key, so confirms and refusals work as usual. A dimmed action says why it can't run, and `enter` does nothing on it.
 
@@ -23,6 +37,7 @@ Colors follow the terminal's background. If branchy guesses wrong (this can happ
 | `?` | Help. `j`/`k`, `ctrl+d`/`ctrl+u` and `g`/`G` scroll it; any other key closes it |
 | `r` | Refresh |
 | `:` `ctrl+p` | Command palette (see below) |
+| `ctrl+o` | Mouse on / off (see Mouse) |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. `P` needs no confirm and says what it sent. If the remote is ahead it fetches and offers the `b` rebase onto the upstream (confirm); nothing is pushed until you press `P` again. |
 | `F` | Force push. The confirm (default Cancel) lists the commits overwritten on the remote and the ones sent, as of the last fetch; the push is leased on that remote commit. Refused with no upstream, or when a plain push of the branch would not go to its upstream. |
 | `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |

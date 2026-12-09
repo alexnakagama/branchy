@@ -65,6 +65,10 @@ func (a *App) View() tea.View {
 	v := tea.NewView(s)
 	v.AltScreen = true
 	v.ReportFocus = autoRefresh
+	if a.mouse {
+		// Clicks and the wheel; no events for mere movement.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

@@ -79,7 +79,8 @@ func TestActionsSurviveRebaseKeys(t *testing.T) {
 			continue
 		}
 		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
-			if x.section != sectionGlobal {
+			// handleKey takes ctrl+o before the view sees it.
+			if x.section != sectionGlobal || x.key() == "ctrl+o" {
 				continue
 			}
 			if _, used := paletteState(s.view, s.fixup, s.running).rebaseKey(keyMsg(x.key())); used {
@@ -148,7 +149,7 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 		"Go to Reflog": "5", "Go to Worktrees": "6", "Switch pane": "tab", "Refresh": "r",
 		"Fetch": "f", "Pull (fast-forward only)": "p", "Push": "P", "Force push (with lease)": "F",
 		"Continue operation": "C", "Skip commit": "S", "Abort operation": "X",
-		"Show help": "?", "Quit": "q",
+		"Show help": "?", "Quit": "q", "Toggle mouse": "ctrl+o",
 	}
 	views := map[string]map[string]string{
 		"branches": {"Switch to branch": "enter", "New branch from HEAD": "n", "Rename branch": "R",

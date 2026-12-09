@@ -17,6 +17,7 @@ var (
 	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
 	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
 	kPalette  = key.NewBinding(key.WithKeys("ctrl+p", ":"), key.WithHelp(":", "commands"))
+	kMouse    = key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "toggle mouse"))
 	kRefresh  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
 	kFetch    = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
 	kPull     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
@@ -43,6 +44,8 @@ const helpText = `Global
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
   : ctrl+p   command palette: search the actions of this view and run one
+  ctrl+o     mouse on / off (off: the terminal selects text as usual)
+             (click selects, double click is enter, the wheel scrolls)
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (confirm lists what is overwritten)
              (asks for a remote if there are several and no upstream; if the
@@ -177,6 +180,11 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	// Unlike `:`, ctrl+p is never text, so it also works from help and filters.
 	if msg.String() == "ctrl+p" {
 		a.openPalette()
+		return nil
+	}
+	// Nor is ctrl+o: it must also free the terminal's selection over those.
+	if key.Matches(msg, kMouse) {
+		a.toggleMouse()
 		return nil
 	}
 	if a.help {
