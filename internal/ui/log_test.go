@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -50,7 +53,7 @@ func selectedSubject(t *testing.T, a *App) string {
 func TestLogGraphRows(t *testing.T) {
 	a, _ := logApp(t)
 	a.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
-	mustContain(t, a, `|\`, "|/", "["+icons.current+" main]", "["+icons.tag+" v1]", "["+icons.branch+" feature]", "Log · HEAD (4)")
+	mustContain(t, a, "├─╮", "├─╯", "◉", icons.current+" main", icons.tag+" v1", icons.branch+" feature", "Today", "Log · HEAD (4)")
 
 	// j and k go from commit to commit, over the rows that only join them.
 	seen := []string{selectedSubject(t, a)}
@@ -72,10 +75,10 @@ func TestLogGraphRows(t *testing.T) {
 		t.Errorf("G: on %q", got)
 	}
 
-	// A filter hides the joining rows.
+	// A filter hides the joining rows and the day separators.
 	press(t, a, "/", "o", "n", "enter")
-	if s := screen(a); strings.Contains(s, `|\`) || strings.Contains(s, "|/") {
-		t.Errorf("filtered log still has joining rows:\n%s", s)
+	if s := screen(a); strings.Contains(s, "├─") || strings.Contains(s, "Today") {
+		t.Errorf("filtered log still has joining rows or separators:\n%s", s)
 	}
 }
 
@@ -205,7 +208,99 @@ func TestLogRowsAreSafeAndBounded(t *testing.T) {
 		t.Errorf("row is %d cells wide, want at most 60", w)
 	}
 	mustContain(t, a, "…", "aaaaaaa", "evil")
-	if n := strings.Count(refChips(refs), "["+icons.tag); n != maxChips {
+	if n := strings.Count(refChips(refs), icons.pillLeft); n != maxChips {
 		t.Errorf("%d chips, want %d", n, maxChips)
+	}
+}
+
+func TestLogSeparators(t *testing.T) {
+	a := New(t.TempDir())
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	a.view = viewLog
+	now := time.Now()
+	commit := func(h string, ago time.Duration, parents int) git.GraphRow {
+		return git.GraphRow{Graph: "*", IsCommit: true, Parents: parents,
+			Commit: git.Commit{Hash: h, Short: h[:1], Subject: "s " + h, Author: "Ada Lovelace", Date: now.Add(-ago)}}
+	}
+	a.lg.set([]git.GraphRow{
+		commit("a", 0, 2),
+		commit("b", time.Minute, 1),
+		commit("c", 72*time.Hour, 1),
+		commit("d", 71*time.Hour, 1), // out of order: no second separator
+	})
+	var days []string
+	for _, r := range a.lg.rows {
+		if r.day != "" {
+			days = append(days, r.day)
+		}
+	}
+	if len(days) < 1 || len(days) > 2 || days[0] != "Today" {
+		t.Fatalf("separators = %q", days)
+	}
+	if got := a.lg.rows[1].glyphs; got != "○" {
+		t.Errorf("merge dot = %q", got)
+	}
+	// The cursor never lands on a separator, however it moves.
+	for _, k := range []string{"g", "j", "j", "j", "k", "k", "G", "k"} {
+		press(t, a, k)
+		if _, ok := a.lg.selected(); !ok {
+			t.Fatalf("no commit selected after %q", k)
+		}
+	}
+	for _, line := range strings.Split(a.lg.render(60), "\n") {
+		if w := displayWidth(line); w > 60 {
+			t.Errorf("row is %d cells wide: %q", w, line)
+		}
+	}
+	// A filter hides them.
+	a.lg.list.setFilter("s a")
+	if out := a.lg.render(60); strings.Contains(out, "Today") {
+		t.Errorf("filtered log has a separator:\n%s", out)
+	}
+}
+
+func TestLogMonochromeKeepsBrackets(t *testing.T) {
+	was := monochrome
+	monochrome = true
+	applyPalette(darkPalette)
+	defer func() { monochrome = was; applyPalette(darkPalette) }()
+	got := ansi.Strip(refChips([]git.Ref{{Name: "main", Kind: git.RefHead}}))
+	if got != "["+icons.current+" main]" {
+		t.Errorf("chip = %q", got)
+	}
+	if g := graphCell("├─╮", 3); g != "├─╮" {
+		t.Errorf("graph = %q", g)
+	}
+}
+
+func TestRefChipsFitClosesPill(t *testing.T) {
+	refs := []git.Ref{{Name: "main", Kind: git.RefHead}, {Name: "origin/a-very-long-branch-name", Kind: git.RefRemote}}
+	for w := 0; w < 60; w++ {
+		got := refChipsFit(refs, w)
+		if displayWidth(got) > w {
+			t.Fatalf("w=%d: chips are %d wide: %q", w, displayWidth(got), ansi.Strip(got))
+		}
+		if p := ansi.Strip(got); strings.Count(p, icons.pillLeft) != strings.Count(p, icons.pillRight) {
+			t.Errorf("w=%d: unbalanced pill in %q", w, p)
+		}
+	}
+	if got := ansi.Strip(refChipsFit(refs, 30)); !strings.Contains(got, "…"+icons.pillRight) {
+		t.Errorf("cut chip = %q", got)
+	}
+}
+
+func TestLogSelectedRowKeepsColors(t *testing.T) {
+	a := New(t.TempDir())
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	a.view = viewLog
+	a.lg.set([]git.GraphRow{{Graph: "*", IsCommit: true, Refs: []git.Ref{{Name: "main", Kind: git.RefHead}},
+		Commit: git.Commit{Hash: strings.Repeat("a", 40), Short: "aaaaaaa", Subject: "s", Author: "A", Date: time.Now()}}})
+	a.lg.list.height = 5
+	line := strings.Split(a.lg.render(60), "\n")[1] // row 0 is the separator
+	if !strings.Contains(line, "\x1b[") || line == lipgloss.NewStyle().Render(ansi.Strip(line)) {
+		t.Fatalf("no colors on the selected row: %q", line)
+	}
+	if ansi.Strip(line) == "" || displayWidth(line) != 60 {
+		t.Errorf("selected row is %d cells: %q", displayWidth(line), ansi.Strip(line))
 	}
 }

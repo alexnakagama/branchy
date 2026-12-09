@@ -237,6 +237,13 @@ Inner pane padding, dialogs over the dimmed view, tinted selection, a pill for t
 
 Out of scope for M29: content-aware pane split, redesigned Log rows, dividers in the detail panes, section headings in Status.
 
+## M30: Log redesign (implemented, see [ADR 0025](decisions/0025-log-redesign.md))
+The detailed plan is [plans/archive/log-redesign.md](plans/archive/log-redesign.md).
+
+Box-drawing graph with commit dots, pill ref chips, dimmed short author and age, and day separators.
+
+Out of scope for M30: a layout of our own, collapsing merged branches, an author color per person.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

@@ -35,14 +35,15 @@ type GraphRow struct {
 	Commit   Commit
 	Refs     []Ref
 	IsCommit bool
+	Parents  int // number of parents; set only when IsCommit
 }
 
 // Fields are separated by NUL, which cannot occur in a ref name, author or
 // subject, so untrusted text can't shift them. None of them holds a newline,
 // so a record is one line, behind git's graph characters.
 const (
-	graphFields = 6
-	graphFormat = "--format=%x00%H%x00%h%x00%an%x00%at%x00%D%x00%s%x00"
+	graphFields = 7
+	graphFormat = "--format=%x00%H%x00%h%x00%an%x00%at%x00%D%x00%s%x00%P%x00"
 )
 
 // ListGraph lists up to limit commits with their graph, from HEAD or, when all
@@ -107,6 +108,7 @@ func parseGraph(out string) ([]GraphRow, error) {
 				date = time.Unix(ts, 0)
 			}
 			row.IsCommit = true
+			row.Parents = len(strings.Fields(f[7]))
 			row.Commit = Commit{Hash: hash, Short: short, Author: f[3], Date: date, Subject: f[6]}
 			row.Refs = parseDecor(f[5])
 		}

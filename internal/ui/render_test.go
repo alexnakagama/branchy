@@ -365,3 +365,10 @@ func TestEmptyListTakesWholeWidth(t *testing.T) {
 		t.Error("click focused a detail pane that is not drawn")
 	}
 }
+
+func TestSectionRuleWithoutCount(t *testing.T) {
+	got := ansi.Strip(sectionRule("Today", -1, 12))
+	if got != "Today ──────" {
+		t.Errorf("sectionRule = %q", got)
+	}
+}

@@ -5,6 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -21,6 +22,9 @@ type listModel struct {
 	// skip marks rows that are headings: they are drawn but never selected,
 	// and a filter hides them. nil when every row is an item.
 	skip func(i int) bool
+	// keepColors draws the selected row with its own colors over the selection
+	// background, instead of in the selection's single color.
+	keepColors bool
 	// blurred is set while the detail pane has focus: the selection is drawn
 	// fainter.
 	blurred bool
@@ -239,7 +243,11 @@ func (l *listModel) render(width int, row func(i int) string) string {
 			if l.blurred {
 				st = styleSelectedBlur
 			}
-			b.WriteString(st.Render(padTo(fit(ansi.Strip(line), width), width)))
+			if l.keepColors && !monochrome {
+				b.WriteString(onSelection(padTo(fit(line, width), width), l.blurred))
+			} else {
+				b.WriteString(st.Render(padTo(fit(ansi.Strip(line), width), width)))
+			}
 		} else {
 			b.WriteString(fit(line, width))
 		}
@@ -256,4 +264,19 @@ func padTo(s string, w int) string {
 		return s + strings.Repeat(" ", n)
 	}
 	return s
+}
+
+// onSelection puts the selection background behind line, keeping its colors:
+// every reset inside it switches the background back on.
+func onSelection(line string, blurred bool) string {
+	bg := colSelBg
+	if blurred {
+		bg = colSelBgBlur
+	}
+	const mark = "\x00"
+	st := lipgloss.NewStyle().Background(bg).Bold(!blurred)
+	on, _, _ := strings.Cut(st.Render(mark), mark)
+	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+on)
+	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+on)
+	return on + line + "\x1b[m"
 }

@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Log redesign (M30)
 **Goal:** Make the Log view look modern: box-drawing graph with commit dots, pill ref chips, dimmed short author and relative date, and `── Today ──` day separators.
 **ADR:** amends [0020](../../decisions/0020-log-graph.md) (git still does the layout; branchy only swaps glyphs). The new ADR is 0025.

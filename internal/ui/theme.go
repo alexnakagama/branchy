@@ -147,6 +147,10 @@ var (
 	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn                              lipgloss.Style
 	styleBorderTitle                                                                          lipgloss.Style
 	styleRefLocal, styleRefRemote, styleRefTag                                                lipgloss.Style
+	// Pill chips: the body is filled with the kind's color, the edge is the
+	// kind's color on the pane background.
+	styleChipHead, styleChipLocal, styleChipRemote, styleChipTag                 lipgloss.Style
+	styleChipEdgeHead, styleChipEdgeLocal, styleChipEdgeRemote, styleChipEdgeTag lipgloss.Style
 
 	theme components.Theme
 
@@ -229,6 +233,17 @@ func applyPalette(p palette) {
 	styleGutter = fg(colGutter)
 	styleRefHead = bold(colAccent)
 	styleRefLocal, styleRefRemote, styleRefTag = fg(colGreen), fg(colRed), fg(colYellow)
+
+	chip := func(c color.Color) (body, edge lipgloss.Style) {
+		if monochrome {
+			return lipgloss.NewStyle(), lipgloss.NewStyle()
+		}
+		return bold(p.onAccent).Background(c), fg(c)
+	}
+	styleChipHead, styleChipEdgeHead = chip(colAccent)
+	styleChipLocal, styleChipEdgeLocal = chip(colGreen)
+	styleChipRemote, styleChipEdgeRemote = chip(colRed)
+	styleChipTag, styleChipEdgeTag = chip(colYellow)
 
 	styleHeader = bold(colAccent)
 	styleTab = fg(colDim)

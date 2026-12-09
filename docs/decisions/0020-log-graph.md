@@ -16,7 +16,7 @@ Log shows git's own commit graph and the refs on each commit.
 `ListCommits` is unchanged; other views still use it.
 
 ## Rejected
-`%x1f`/`%x1e` separators: commit text can contain them. Drawing our own lanes, or box-drawing glyphs: a second layout of what git already draws.
+`%x1f`/`%x1e` separators: commit text can contain them. Drawing our own lanes: a second layout of what git already draws. Box-drawing glyphs were rejected here too, and later adopted as a glyph swap over git's layout: see [ADR 0025](0025-log-redesign.md).
 
 ## Cost and limits
 - `--graph` implies `--topo-order`, so without a commit-graph file git may walk the whole history, in either scope and on every refresh. It runs under the read timeout, fails with the usual error line, and a newer load stops the older one. `git commit-graph write` makes it fast.
