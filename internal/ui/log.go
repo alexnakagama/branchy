@@ -157,28 +157,36 @@ func refChips(refs []git.Ref) string { return refChipsFit(refs, -1) }
 // doesn't fit has its name cut, so the pill always closes; what comes after it
 // is left out.
 func refChipsFit(refs []git.Ref, w int) string {
-	var chips []string
+	var b strings.Builder
 	left := w
 	for i, ref := range refs {
+		gap := ""
+		if i > 0 {
+			gap = " "
+			if refs[i-1].Kind == git.RefHead && !monochrome {
+				// The blue HEAD pill sits against the next one without this.
+				gap = "  "
+			}
+		}
 		if i == maxChips {
-			chips = append(chips, styleDim.Render("+"+strconv.Itoa(len(refs)-i)))
+			b.WriteString(gap + styleDim.Render("+"+strconv.Itoa(len(refs)-i)))
 			break
 		}
 		name := sanitize(ref.Name)
 		chip := refChip(ref, name)
 		if w >= 0 {
-			if cw := ansi.StringWidth(chip); cw > left {
+			if cw := len(gap) + ansi.StringWidth(chip); cw > left {
 				room := left - (cw - ansi.StringWidth(name))
 				if room >= 3 {
-					chips = append(chips, refChip(ref, fit(name, room)))
+					b.WriteString(gap + refChip(ref, fit(name, room)))
 				}
 				break
 			}
-			left -= ansi.StringWidth(chip) + 1
+			left -= len(gap) + ansi.StringWidth(chip)
 		}
-		chips = append(chips, chip)
+		b.WriteString(gap + chip)
 	}
-	return strings.Join(chips, " ")
+	return b.String()
 }
 
 // refChip draws one ref around name.
