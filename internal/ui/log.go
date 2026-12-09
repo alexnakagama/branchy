@@ -18,6 +18,20 @@ import (
 // starts with it.
 const graphMark = "|"
 
+// dayMark starts the list id of a day separator, which is no commit either.
+const dayMark = "~"
+
+// maxAuthor caps the author column.
+const maxAuthor = 16
+
+// logRow is a row of the list: one of git's graph rows, with its box-drawing
+// glyphs, or a day separator (day set, not a commit) over the commit after it.
+type logRow struct {
+	git.GraphRow
+	glyphs string
+	day    string
+}
+
 // maxChips caps the refs drawn on a row; a release commit can carry hundreds of
 // tags.
 const maxChips = 6
@@ -27,7 +41,7 @@ const minGraph = 6
 
 type logView struct {
 	list   listModel
-	rows   []git.GraphRow
+	rows   []logRow
 	cols   []col     // measured by set
 	loaded time.Time // ages are relative to it
 	patch  bool      // show the full patch instead of only the stat
@@ -39,39 +53,83 @@ type logView struct {
 }
 
 func (v *logView) set(rows []git.GraphRow) {
-	v.rows = rows
-	ids := make([]string, len(rows))
-	labels := make([]string, len(rows))
+	v.loaded = time.Now()
+	graphs := make([]string, len(rows))
+	dots := make([]rune, len(rows))
 	for i, r := range rows {
+		graphs[i] = r.Graph
 		if !r.IsCommit {
-			ids[i] = graphMark + strconv.Itoa(i)
 			continue
 		}
-		c := r.Commit
-		ids[i], labels[i] = c.Hash, c.Short+" "+c.Subject+" "+c.Author
+		dots[i] = '●'
+		if r.Parents > 1 {
+			dots[i] = '○'
+		}
 		for _, ref := range r.Refs {
-			labels[i] += " " + ref.Name
+			if ref.Kind == git.RefHead {
+				dots[i] = '◉'
+			}
 		}
 	}
-	v.list.skip = func(i int) bool { return strings.HasPrefix(v.list.ids[i], graphMark) }
+	glyphs := boxGraph(graphs, dots)
+
+	// A separator goes before the first commit of each day strictly earlier
+	// than the last separator's, so history out of order can't make it flicker.
+	var last time.Time
+	v.rows = v.rows[:0]
+	for i, r := range rows {
+		if r.IsCommit && !r.Commit.Date.IsZero() {
+			d := r.Commit.Date.In(v.loaded.Location())
+			day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
+			if last.IsZero() || day.Before(last) {
+				last = day
+				v.rows = append(v.rows, logRow{
+					GraphRow: git.GraphRow{Graph: lanesOnly(r.Graph)},
+					glyphs:   lanesOnly(r.Graph),
+					day:      dayLabel(d, v.loaded),
+				})
+			}
+		}
+		v.rows = append(v.rows, logRow{GraphRow: r, glyphs: glyphs[i]})
+	}
+
+	ids := make([]string, len(v.rows))
+	labels := make([]string, len(v.rows))
+	for i, r := range v.rows {
+		switch {
+		case r.day != "":
+			ids[i] = dayMark + strconv.Itoa(i)
+		case !r.IsCommit:
+			ids[i] = graphMark + strconv.Itoa(i)
+		default:
+			c := r.Commit
+			ids[i], labels[i] = c.Hash, c.Short+" "+c.Subject+" "+c.Author
+			for _, ref := range r.Refs {
+				labels[i] += " " + ref.Name
+			}
+		}
+	}
+	v.list.keepColors = true
+	v.list.skip = func(i int) bool {
+		return strings.HasPrefix(v.list.ids[i], graphMark) || strings.HasPrefix(v.list.ids[i], dayMark)
+	}
 	v.list.set(ids, labels)
-	v.loaded = time.Now()
 
 	// width is the widest cell of a column that only commit rows fill.
-	width := func(cell func(r git.GraphRow) string) int {
-		return widest(len(rows), func(i int) string {
-			if !rows[i].IsCommit {
+	width := func(cell func(r logRow) string) int {
+		return widest(len(v.rows), func(i int) string {
+			if !v.rows[i].IsCommit {
 				return ""
 			}
-			return cell(rows[i])
+			return cell(v.rows[i])
 		})
 	}
 	v.cols = []col{
-		{width: widest(len(rows), func(i int) string { return sanitize(rows[i].Graph) })},
-		{width: width(func(r git.GraphRow) string { return sanitize(r.Commit.Short) })},
-		{width: width(subjectCell), min: 16, flex: true},
-		{width: width(func(r git.GraphRow) string { return initials(r.Commit.Author) }), right: true, drop: 1},
-		{width: width(func(r git.GraphRow) string { return commitAge(r.Commit, v.loaded) }), right: true, drop: 2},
+		{width: widest(len(v.rows), func(i int) string { return v.rows[i].glyphs })},
+		{width: width(func(r logRow) string { return sanitize(r.Commit.Short) })},
+		{width: width(func(r logRow) string { return subjectCell(r.GraphRow) }), min: 16, flex: true},
+		{width: width(func(r logRow) string { return shortName(r.Commit.Author) }), right: true, drop: 2},
+		{width: width(func(r logRow) string { return commitAge(r.Commit, v.loaded) }), right: true, drop: 1},
 	}
 }
 
@@ -91,27 +149,54 @@ func subjectCell(r git.GraphRow) string {
 	return sanitize(r.Commit.Subject)
 }
 
-// refChips draws the refs of a commit. The icon tells the kinds apart without
-// color.
-func refChips(refs []git.Ref) string {
+// refChips draws the refs of a commit as pills, or as [bracketed] names without
+// colors. The icon tells the kinds apart without color.
+func refChips(refs []git.Ref) string { return refChipsFit(refs, -1) }
+
+// refChipsFit is refChips in at most w cells (any width when w < 0). A chip that
+// doesn't fit has its name cut, so the pill always closes; what comes after it
+// is left out.
+func refChipsFit(refs []git.Ref, w int) string {
 	var chips []string
+	left := w
 	for i, ref := range refs {
 		if i == maxChips {
 			chips = append(chips, styleDim.Render("+"+strconv.Itoa(len(refs)-i)))
 			break
 		}
-		icon, style := icons.branch, styleRefLocal
-		switch ref.Kind {
-		case git.RefHead:
-			icon, style = icons.current, styleRefHead
-		case git.RefRemote:
-			icon, style = icons.remote, styleRefRemote
-		case git.RefTag:
-			icon, style = icons.tag, styleRefTag
+		name := sanitize(ref.Name)
+		chip := refChip(ref, name)
+		if w >= 0 {
+			if cw := ansi.StringWidth(chip); cw > left {
+				room := left - (cw - ansi.StringWidth(name))
+				if room >= 3 {
+					chips = append(chips, refChip(ref, fit(name, room)))
+				}
+				break
+			}
+			left -= ansi.StringWidth(chip) + 1
 		}
-		chips = append(chips, style.Render("["+icon+" "+sanitize(ref.Name)+"]"))
+		chips = append(chips, chip)
 	}
 	return strings.Join(chips, " ")
+}
+
+// refChip draws one ref around name.
+func refChip(ref git.Ref, name string) string {
+	icon, style, body, edge := icons.branch, styleRefLocal, styleChipLocal, styleChipEdgeLocal
+	switch ref.Kind {
+	case git.RefHead:
+		icon, style, body, edge = icons.current, styleRefHead, styleChipHead, styleChipEdgeHead
+	case git.RefRemote:
+		icon, style, body, edge = icons.remote, styleRefRemote, styleChipRemote, styleChipEdgeRemote
+	case git.RefTag:
+		icon, style, body, edge = icons.tag, styleRefTag, styleChipTag, styleChipEdgeTag
+	}
+	label := icon + " " + name
+	if monochrome {
+		return style.Render("[" + label + "]")
+	}
+	return edge.Render(icons.pillLeft) + body.Render(label) + edge.Render(icons.pillRight)
 }
 
 // graphCell draws git's graph characters in at most w cells, each in the color
@@ -167,7 +252,11 @@ func (v *logView) render(w int) string {
 	shown := min(widths[2], w-widths[0]-widths[1]-2*colGap)
 	return v.list.render(w, func(i int) string {
 		r := v.rows[i]
-		graph := graphCell(r.Graph, widths[0])
+		graph := graphCell(r.glyphs, widths[0])
+		if r.day != "" {
+			pad := strings.Repeat(" ", max(widths[0]-ansi.StringWidth(graph), 0)+colGap)
+			return graph + pad + sectionRule(r.day, -1, w-widths[0]-colGap)
+		}
 		if !r.IsCommit {
 			return graph
 		}
@@ -176,25 +265,20 @@ func (v *logView) render(w int) string {
 		if chips := refChips(r.Refs); chips != "" {
 			// The chips take what the subject leaves, and at least half.
 			room := max(shown-ansi.StringWidth(subject)-1, shown/2)
-			subject = fit(chips, room) + " " + subject
+			subject = refChipsFit(r.Refs, room) + " " + subject
 		}
 		return joinCells(widths, cols, graph, styleDim.Render(sanitize(c.Short)), subject,
-			styleCyan.Render(initials(c.Author)), styleDim.Render(commitAge(c, v.loaded)))
+			styleDim.Render(shortName(c.Author)), styleDim.Render(commitAge(c, v.loaded)))
 	})
 }
 
-// initials abbreviates an author to the first letter of the first and last
-// name.
-func initials(author string) string {
+// shortName is the first word of an author's name, cut to maxAuthor cells.
+func shortName(author string) string {
 	words := strings.Fields(sanitize(author))
 	if len(words) == 0 {
 		return ""
 	}
-	out := []rune(words[0])[:1]
-	if len(words) > 1 {
-		out = append(out, []rune(words[len(words)-1])[0])
-	}
-	return strings.ToUpper(string(out))
+	return fit(words[0], maxAuthor)
 }
 
 func (a *App) logDetail() (string, string, detailLoader) {

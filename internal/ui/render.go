@@ -241,10 +241,14 @@ func emptyState(icon, title, hint string, w, h int) string {
 	return joinLines(rows[:min(len(rows), h)])
 }
 
-// sectionRule is a section heading: the title, its count and a faint rule out
-// to w cells.
+// sectionRule is a section heading: the title, its count (left out when n is
+// negative) and a faint rule out to w cells.
 func sectionRule(title string, n, w int) string {
-	head := styleSection.Render(title) + styleDim.Render(" · "+strconv.Itoa(n)) + " "
+	head := styleSection.Render(title)
+	if n >= 0 {
+		head += styleDim.Render(" · " + strconv.Itoa(n))
+	}
+	head += " "
 	rest := w - lipgloss.Width(head)
 	if rest < 0 {
 		return ansi.Truncate(head, max(w, 0), "")

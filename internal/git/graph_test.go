@@ -9,8 +9,8 @@ import (
 )
 
 // graphLine builds a commit line as ListGraph's format prints it.
-func graphLine(graph, hash, author, refs, subject string) string {
-	return graph + "\x00" + strings.Join([]string{hash, hash[:4], author, "1700000000", refs, subject}, "\x00") + "\x00\n"
+func graphLine(graph, hash, author, refs, subject, parents string) string {
+	return graph + "\x00" + strings.Join([]string{hash, hash[:4], author, "1700000000", refs, subject, parents}, "\x00") + "\x00\n"
 }
 
 func TestParseGraph(t *testing.T) {
@@ -31,14 +31,14 @@ func TestParseGraph(t *testing.T) {
 		want     []string
 	}{
 		{"empty", "", nil},
-		{"linear", graphLine("* ", h("a"), "Ada", "", "two") + graphLine("* ", h("b"), "Ada", "", "one"),
+		{"linear", graphLine("* ", h("a"), "Ada", "", "two", h("b")) + graphLine("* ", h("b"), "Ada", "", "one", ""),
 			[]string{"* two", "* one"}},
-		{"merge", graphLine("*   ", h("a"), "Ada", "", "merge") + "|\\  \n" +
-			graphLine("| * ", h("b"), "Ada", "", "side") + graphLine("* | ", h("c"), "Ada", "", "main") +
-			"|/  \n" + graphLine("* ", h("d"), "Ada", "", "base"),
+		{"merge", graphLine("*   ", h("a"), "Ada", "", "merge", h("b")+" "+h("c")) + "|\\  \n" +
+			graphLine("| * ", h("b"), "Ada", "", "side", h("d")) + graphLine("* | ", h("c"), "Ada", "", "main", h("d")) +
+			"|/  \n" + graphLine("* ", h("d"), "Ada", "", "base", ""),
 			[]string{"* merge", `|\`, "| * side", "* | main", "|/", "* base"}},
-		{"octopus and crossing", graphLine("*-.   ", h("a"), "Ada", "", "octopus") + "|\\ \\  \n" + "| | |/  \n" +
-			graphLine("| |/  ", h("b"), "Ada", "", "side"),
+		{"octopus and crossing", graphLine("*-.   ", h("a"), "Ada", "", "octopus", h("b")+" "+h("c")+" "+h("d")) + "|\\ \\  \n" + "| | |/  \n" +
+			graphLine("| |/  ", h("b"), "Ada", "", "side", h("d")),
 			[]string{"*-. octopus", `|\ \`, "| | |/", "| |/ side"}},
 	} {
 		rows, err := parseGraph(tc.in)
@@ -52,7 +52,7 @@ func TestParseGraph(t *testing.T) {
 	}
 
 	// Separators other than NUL are text, whoever typed them.
-	rows, err := parseGraph(graphLine("* ", h("a"), "A\x1fB, C", "", "x\x1fy\x1e"))
+	rows, err := parseGraph(graphLine("* ", h("a"), "A\x1fB, C", "", "x\x1fy\x1e", ""))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("%v %v", rows, err)
 	}
@@ -61,13 +61,19 @@ func TestParseGraph(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 
-	good := graphLine("* ", h("a"), "Ada", "", "s")
+	// Parents are counted from %P: none for a root, two or more for a merge.
+	rows, err = parseGraph(graphLine("* ", h("a"), "Ada", "", "m", h("b")+" "+h("c")) + graphLine("* ", h("b"), "Ada", "", "r", ""))
+	if err != nil || len(rows) != 2 || rows[0].Parents != 2 || rows[1].Parents != 0 {
+		t.Errorf("parents: %+v %v", rows, err)
+	}
+
+	good := graphLine("* ", h("a"), "Ada", "", "s", h("b"))
 	for name, bad := range map[string]string{
 		"truncated":   good[:len(good)-4],
 		"extra field": strings.TrimSuffix(good, "\n") + "x\x00\n",
-		"bad hash":    "* \x00--all\x00abcd\x00a\x001\x00\x00s\x00\n",
-		"bad short":   "* \x00" + h("a") + "\x00-x\x00a\x001\x00\x00s\x00\n",
-		"bad date":    "* \x00" + h("a") + "\x00abcd\x00a\x00soon\x00\x00s\x00\n",
+		"bad hash":    "* \x00--all\x00abcd\x00a\x001\x00\x00s\x00\x00\n",
+		"bad short":   "* \x00" + h("a") + "\x00-x\x00a\x001\x00\x00s\x00\x00\n",
+		"bad date":    "* \x00" + h("a") + "\x00abcd\x00a\x00soon\x00\x00s\x00\x00\n",
 	} {
 		if _, err := parseGraph(bad); err == nil {
 			t.Errorf("%s: want error", name)

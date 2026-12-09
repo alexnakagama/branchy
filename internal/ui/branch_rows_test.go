@@ -114,13 +114,3 @@ func TestBranchHeadingsCountAndRule(t *testing.T) {
 		t.Errorf("narrow sectionRule width = %d", w)
 	}
 }
-
-func TestInitials(t *testing.T) {
-	for in, want := range map[string]string{
-		"": "", "  ": "", "ada": "A", "Ada Lovelace": "AL", "Ada King Lovelace": "AL", "émile zola": "ÉZ",
-	} {
-		if got := initials(in); got != want {
-			t.Errorf("initials(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
