@@ -79,6 +79,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.reflogDetail()
 	case viewWorktrees:
 		return a.worktreeDetail()
+	case viewTags:
+		return a.tagDetail()
 	case viewCompare:
 		return a.compareDetail()
 	case viewRebase:

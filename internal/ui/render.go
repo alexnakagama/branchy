@@ -51,6 +51,7 @@ func (a *App) layout() {
 	a.sh.list.setHeight(listH)
 	a.rl.list.setHeight(listH)
 	a.wt.list.setHeight(listH)
+	a.tg.list.setHeight(listH)
 	a.cv.list.setHeight(listH - len(a.cv.header()))
 	a.rb.list.setHeight(listH - len(a.rb.header()))
 	if rightW == 0 {
@@ -138,6 +139,8 @@ func (a *App) leftTitle() string {
 		name = "Reflog"
 	case viewWorktrees:
 		name = "Worktrees"
+	case viewTags:
+		name = "Tags"
 	case viewCompare:
 		name = "Changed files"
 	case viewRebase:
@@ -169,6 +172,8 @@ func (a *App) leftBody(w int) string {
 		return a.rl.render(w)
 	case viewWorktrees:
 		return a.wt.render(w)
+	case viewTags:
+		return a.tg.render(w)
 	case viewCompare:
 		return a.cv.render(w)
 	case viewRebase:

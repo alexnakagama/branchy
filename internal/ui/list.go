@@ -111,6 +111,25 @@ func (l *listModel) selectedID() string {
 	return ""
 }
 
+// selectID moves the cursor to the row with this id and reports whether there
+// is one. A filter that hides the row is cleared, so the jump always shows it.
+func (l *listModel) selectID(id string) bool {
+	for range 2 {
+		for pos, i := range l.idx {
+			if l.ids[i] == id && !l.skipped(i) {
+				l.cursor = pos
+				l.clamp()
+				return true
+			}
+		}
+		if l.filter == "" {
+			return false
+		}
+		l.setFilter("")
+	}
+	return false
+}
+
 func (l *listModel) setHeight(h int) {
 	l.height = max(h, 1)
 	l.clamp()

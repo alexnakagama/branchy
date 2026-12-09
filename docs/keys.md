@@ -32,7 +32,7 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 ## Global
 | Key | Action |
 |---|---|
-| `1` `2` `3` `4` `5` `6` | Branches / Status / Log / Stash / Reflog / Worktrees view |
+| `1` `2` `3` `4` `5` `6` `7` | Branches / Status / Log / Stash / Reflog / Worktrees / Tags view |
 | `tab` | Move focus between list and detail pane |
 | `?` | Help. `j`/`k`, `ctrl+d`/`ctrl+u` and `g`/`G` scroll it; any other key closes it |
 | `r` | Refresh |
@@ -53,6 +53,7 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 |---|---|
 | `enter` | Checkout selected branch. A remote branch with no local twin creates a tracking branch. |
 | `n` | New branch from HEAD and switch to it (prompt) |
+| `t` | Tag the selected branch's tip (name prompt, then a message editor; see Tags). The detail header shows the latest tag the branch contains. |
 | `R` | Rename (prompt) |
 | `d` | Delete (confirm; `D` force, also confirm). On a remote branch `d` deletes it **on the remote** (confirm, default Cancel, names the remote and hash), leased on that hash: refused if it moved since the last fetch. `D` is refused there. |
 | `u` | Set the upstream of a local branch (prompt, prefilled with the current one or `<first remote>/<branch>`). Empty input unsets it. |
@@ -115,6 +116,7 @@ The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`
 |---|---|
 | `enter` | Toggle patch / stat in the detail pane |
 | `a` | Show the history of HEAD (default) / of HEAD and all branches, remote branches and tags. Kept across `r`, not across restarts |
+| `t` | Tag the selected commit (name prompt, then a message editor; see Tags) |
 | `y` | Copy the full commit hash |
 | `n` | New branch at the commit (prompt for the name; no switch) |
 
@@ -148,6 +150,19 @@ The main worktree first, then the linked ones, each with its directory name, bra
 |---|---|
 | `d` | Remove the selected worktree (confirm, default Cancel). The branch is kept; ignored files in the directory are deleted. Refused for the main, current, locked or prunable one, one with modified or untracked files, one with a merge, rebase, bisect or similar in progress, one that contains another worktree, one with `assume-unchanged` or checked-out `skip-worktree` files, and one whose HEAD changed since the list was read (`r`). |
 | `c` | Prune the entries whose directory is gone (confirm, default Cancel) |
+
+## Tags
+Tags, newest first, each with its name, an `annotated` mark, the short target, the age and the subject. The detail pane has the target, tagger, date, the full message and the commits at the target.
+
+| Key | Action |
+|---|---|
+| `enter` | Jump to the tagged commit in Log (switches Log to all-history if the commit isn't in the loaded scope). Refused for a tag that doesn't point at a commit. |
+| `n` | New annotated tag at HEAD (name prompt, validated, then a message editor; an empty message is refused). An existing name is an error, never overwritten. |
+| `d` | Delete the local tag (confirm, default Cancel) |
+| `D` | Delete the tag locally and on a remote (asks which with several remotes; confirm, default Cancel) |
+| `P` | Push the selected tag (`refs/tags/<name>`); asks which remote with several. "Push all tags" is in the palette. |
+
+Signing, moving a tag (`-f`) and version sorting are not supported. `t` also tags from Branches and Log.
 
 ## Compare
 Opened with `v` on a branch; it has no number key and the Branches tab stays lit. The left pane lists the files the branch changes against its base, from the merge-base like a pull request (`M  path  +12 −3`, `R  old → new`, `bin` for binary files), under a header with the base, the merge-base, ahead/behind and the totals. The right pane shows the selected file's diff. The base is the default base (see Branches); with none, or on the base itself, it is `HEAD` and the header says so. Read-only: nothing here changes the repository.

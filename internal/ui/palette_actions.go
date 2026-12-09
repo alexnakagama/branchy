@@ -137,6 +137,7 @@ func (a *App) actions() []action {
 		add("Clean up old branches", kCleanup, idle)
 		add("New worktree for branch", kWorktree, idle, selection)
 		add("Compare branch with base", kCompare, selection)
+		add("Tag this branch", kTag, idle, selection)
 		filter()
 	case viewStatus:
 		section = "Status"
@@ -157,6 +158,7 @@ func (a *App) actions() []action {
 		add("Show HEAD or all history", kStageAll)
 		add("Copy commit hash", kCopy, selection)
 		add("New branch at commit", kNew, idle, selection)
+		add("Tag this commit", kTag, idle, selection)
 		filter()
 	case viewStash:
 		section = "Stash"
@@ -175,6 +177,15 @@ func (a *App) actions() []action {
 		section = "Worktrees"
 		add("Remove worktree", kDelete, idle, selection)
 		add("Prune missing worktrees", kPrune, idle)
+		filter()
+	case viewTags:
+		section = "Tags"
+		add("New tag at HEAD", kNew, idle)
+		add("Push tag", kPush, idle, selection)
+		add("Push all tags", kPushTags, idle)
+		add("Delete tag", kDelete, idle, selection)
+		add("Delete tag locally and on a remote", kForceDel, idle, selection)
+		add("Go to tagged commit", kEnter, selection)
 		filter()
 	case viewCompare:
 		section = "Compare"
@@ -232,6 +243,7 @@ func (a *App) globalActions() []action {
 		add("Go to Stash", kView4)
 		add("Go to Reflog", kView5)
 		add("Go to Worktrees", kView6)
+		add("Go to Tags", kView7)
 	}
 	add("Switch pane", kTab)
 	add("Toggle mouse", kMouse)
@@ -240,7 +252,9 @@ func (a *App) globalActions() []action {
 		add("Refresh", kRefresh)
 		add("Fetch", kFetch, idle)
 		add("Pull (fast-forward only)", kPull, idle, hasUpstream)
-		add("Push", kPush, idle, canPush)
+		if a.view != viewTags { // P pushes the selected tag there
+			add("Push", kPush, idle, canPush)
+		}
 		add("Force push (with lease)", kForce, idle, hasUpstream)
 	}
 	if !running && !picking {

@@ -22,6 +22,7 @@ var paletteStates = []struct {
 	{name: "stash", view: viewStash, help: []string{"Stash"}},
 	{name: "reflog", view: viewReflog, help: []string{"Reflog"}},
 	{name: "worktrees", view: viewWorktrees, help: []string{"Worktrees"}},
+	{name: "tags", view: viewTags, help: []string{"Tags"}},
 	{name: "compare", view: viewCompare, help: []string{"Compare"}},
 	{name: "rebase", view: viewRebase, help: []string{"Interactive rebase"}},
 	{name: "fixup", view: viewRebase, fixup: true, help: []string{"Interactive rebase"}},
@@ -47,7 +48,7 @@ func TestActionsKeysAreInHelp(t *testing.T) {
 				}
 			}
 		}
-		words = append(words, "2", "3", "4", "5") // written as "1 - 6"
+		words = append(words, "2", "3", "4", "5", "6") // written as "1 - 7"
 		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
 			if !slices.Contains(words, x.key()) {
 				t.Errorf("%s: %q: key %q is not in the help", s.name, x.name, x.key())
@@ -146,7 +147,7 @@ func TestActionsReasons(t *testing.T) {
 func TestActionsRunTheNamedKey(t *testing.T) {
 	global := map[string]string{
 		"Go to Branches": "1", "Go to Status": "2", "Go to Log": "3", "Go to Stash": "4",
-		"Go to Reflog": "5", "Go to Worktrees": "6", "Switch pane": "tab", "Refresh": "r",
+		"Go to Reflog": "5", "Go to Worktrees": "6", "Go to Tags": "7", "Switch pane": "tab", "Refresh": "r",
 		"Fetch": "f", "Pull (fast-forward only)": "p", "Push": "P", "Force push (with lease)": "F",
 		"Continue operation": "C", "Skip commit": "S", "Abort operation": "X",
 		"Show help": "?", "Quit": "q", "Toggle mouse": "ctrl+o",
@@ -156,19 +157,21 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 			"Delete branch": "d", "Force delete branch": "D", "Set upstream": "u", "Merge into HEAD": "m",
 			"Rebase HEAD onto branch": "b", "Interactive rebase": "i", "Cherry-pick commits from branch": "K",
 			"Clean up old branches": "c", "New worktree for branch": "w", "Compare branch with base": "v",
-			"Filter the list": "/"},
+			"Tag this branch": "t", "Filter the list": "/"},
 		"status": {"Stage or unstage file": "space", "Stage all changes": "a", "Discard all changes to file": "x",
 			"Commit": "c", "Amend last commit": "A", "Fix up an earlier commit": "M", "Stash all changes": "s",
 			"Take our side of conflict": "O", "Take their side of conflict": "T", "Open conflict in editor": "e",
 			"Filter the list": "/"},
 		"log": {"Toggle patch or stat": "enter", "Show HEAD or all history": "a", "Copy commit hash": "y",
-			"New branch at commit": "n", "Filter the list": "/"},
+			"New branch at commit": "n", "Tag this commit": "t", "Filter the list": "/"},
 		"stash": {"Apply stash": "enter", "Pop stash": "o", "Drop stash": "d", "Stash all changes": "s",
 			"Filter the list": "/"},
 		"reflog": {"Toggle patch or stat": "enter", "New branch at entry": "n",
 			"Reset current branch to entry": "R", "Filter the list": "/"},
 		"worktrees": {"Remove worktree": "d", "Prune missing worktrees": "c", "Filter the list": "/"},
-		"compare":   {"Toggle compare base": "t", "Back to Branches": "esc", "Filter the list": "/"},
+		"tags": {"New tag at HEAD": "n", "Push tag": "P", "Push all tags": "T", "Delete tag": "d",
+			"Delete tag locally and on a remote": "D", "Go to tagged commit": "enter", "Filter the list": "/"},
+		"compare": {"Toggle compare base": "t", "Back to Branches": "esc", "Filter the list": "/"},
 		"rebase": {"Pick commit": "p", "Squash commit": "s", "Fix up commit": "f", "Drop commit": "d",
 			"Reword commit": "r", "Move commit down": "J", "Move commit up": "K",
 			"Run the rebase plan": "enter", "Discard plan and go back": "esc"},
@@ -190,6 +193,28 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 		}
 		if viewCount != len(views[s.name]) {
 			t.Errorf("%s: %d view actions, want %d", s.name, viewCount, len(views[s.name]))
+		}
+	}
+}
+
+func TestTagActionsAvailability(t *testing.T) {
+	a := paletteState(viewTags, false, false)
+	r := reasons(a)
+	for name, want := range map[string]string{
+		"New tag at HEAD":     "",
+		"Push all tags":       "",
+		"Push tag":            "nothing selected",
+		"Delete tag":          "nothing selected",
+		"Go to tagged commit": "nothing selected",
+		"Go to Tags":          "",
+	} {
+		if got, ok := r[name]; !ok || got != want {
+			t.Errorf("%q: reason %q (listed %v), want %q", name, got, ok, want)
+		}
+	}
+	for view, name := range map[viewID]string{viewLog: "Tag this commit", viewBranches: "Tag this branch"} {
+		if _, ok := reasons(paletteState(view, false, false))[name]; !ok {
+			t.Errorf("view %d: %q is not offered", view, name)
 		}
 	}
 }

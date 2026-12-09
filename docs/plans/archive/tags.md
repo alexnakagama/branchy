@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Tags (M32)
 **Goal:** A 7th view (`7`) that lists tags and lets you create, push and delete them and jump to the commit a tag points to. You can also tag a commit from Log or Branches (`t`), and the Branches detail pane shows the latest tag a branch contains.   **ADR:** to be written as `docs/decisions/0027-tags.md` (task 12)
 

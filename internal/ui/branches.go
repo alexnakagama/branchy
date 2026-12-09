@@ -134,7 +134,7 @@ func trackBar(ahead, behind, w int) string {
 
 // branchHead draws the card of a branch: its name as a pill, the upstream with
 // a track bar, and the change totals against the base.
-func branchHead(b git.Branch, base string, merged bool, stat *git.Comparison) func(width int) []string {
+func branchHead(b git.Branch, base string, merged bool, stat *git.Comparison, latestTag string) func(width int) []string {
 	return func(width int) []string {
 		body, edge, plain := styleChipLocal, styleChipEdgeLocal, styleRefLocal
 		if b.Current {
@@ -150,6 +150,9 @@ func branchHead(b git.Branch, base string, merged bool, stat *git.Comparison) fu
 		}
 		if !b.Date.IsZero() {
 			rows = append(rows, kvRow{key: "latest", val: []piece{{relTime(b.Date) + " ·", styleDim}, {text: b.Subject}}})
+		}
+		if latestTag != "" {
+			rows = append(rows, kvRow{key: "latest tag", val: []piece{{latestTag, styleYellow}}})
 		}
 		if stat != nil && stat.TotalFiles > 0 {
 			rows = append(rows, kvRow{key: "changed", val: []piece{
@@ -235,7 +238,9 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	head := a.br.head
 	baseRef := a.br.base
 	base, merged := baseName(baseRef), a.br.isMerged(b)
-	key := fmt.Sprintf("branch:%s@%s/%s/%s/%t", b.Ref, b.Hash, head, base, merged)
+	// The tags are part of the key: tagging a commit changes the latest tag
+	// of the branches that contain it, though no branch moved.
+	key := fmt.Sprintf("branch:%s@%s/%s/%s/%t/%s", b.Ref, b.Hash, head, base, merged, a.tg.stamp())
 	if b.Elsewhere() {
 		key += "/" + b.Worktree
 	}
@@ -271,7 +276,12 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 				stat = &c
 			}
 		}
-		card := branchHead(b, base, merged, stat)
+		// Like the totals, the latest tag is a bonus: only a cancel is an error.
+		latestTag, err := g.LatestTag(ctx, b.Ref)
+		if errors.Is(err, context.Canceled) {
+			return detailResult{}, err
+		}
+		card := branchHead(b, base, merged, stat, latestTag)
 		return detailResult{head: func(w int) []string {
 			return append(card(w), branchCommits(heading, commits, time.Now(), w)...)
 		}}, nil
@@ -290,6 +300,8 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startCleanup()
 	case !ok:
 		return a.navigate(msg)
+	case key.Matches(msg, kTag):
+		return a.openTagCreate(b.Ref, b.Name)
 	case key.Matches(msg, kEnter):
 		return a.switchTo(b)
 	case key.Matches(msg, kRename):

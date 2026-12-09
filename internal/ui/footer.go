@@ -128,6 +128,8 @@ func (a *App) viewHints() []hint {
 		return []hint{{"enter", "patch/stat"}, {"n", "branch here"}, {"R", "reset here"}}
 	case viewWorktrees:
 		return []hint{{"d", "remove"}, {"c", "prune"}}
+	case viewTags:
+		return []hint{{"enter", "go to commit"}, {"n", "new"}, {"P", "push"}, {"d", "delete"}, {"D", "delete + remote"}}
 	case viewCompare:
 		return []hint{{"j/k", "file"}, {"t", "base/HEAD"}, {"esc", "back"}}
 	case viewLog:

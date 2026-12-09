@@ -10,7 +10,7 @@ import (
 
 // Every column of a tab's label must map to that tab, in both header layouts.
 func TestHeaderTabAt(t *testing.T) {
-	names := []string{"Branches", "Status", "Log", "Stash", "Reflog", "Worktrees"}
+	names := []string{"Branches", "Status", "Log", "Stash", "Reflog", "Worktrees", "Tags"}
 	for _, width := range []int{120, minWidth} {
 		for active := range names {
 			a := New(t.TempDir())

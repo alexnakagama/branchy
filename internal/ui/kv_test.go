@@ -113,7 +113,7 @@ func TestBranchDetailFitsSmallestTerminal(t *testing.T) {
 		Subject: strings.Repeat("subject ", 20), Date: time.Unix(1700000000, 0)}
 	_, cmd := a.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
 	drain(t, a, cmd)
-	for _, r := range branchHead(b, "main", true, nil)(a.dt.vp.Width()) {
+	for _, r := range branchHead(b, "main", true, nil, "")(a.dt.vp.Width()) {
 		if ansi.StringWidth(r) > a.dt.vp.Width() {
 			t.Errorf("too wide: %q", ansi.Strip(r))
 		}
@@ -156,7 +156,7 @@ func TestBranchHeadCard(t *testing.T) {
 		Subject: "do it", Date: time.Unix(1700000000, 0), Current: true}
 	stat := &git.Comparison{Added: 10, Deleted: 3, TotalFiles: 2}
 	var rows []string
-	for _, r := range branchHead(b, "main", false, stat)(60) {
+	for _, r := range branchHead(b, "main", false, stat, "")(60) {
 		rows = append(rows, ansi.Strip(r))
 	}
 	all := strings.Join(rows, "\n")
@@ -168,7 +168,7 @@ func TestBranchHeadCard(t *testing.T) {
 	if strings.Index(all, "origin/x") > strings.Index(all, "4 ahead") {
 		t.Errorf("bar above upstream:\n%s", all)
 	}
-	for _, r := range branchHead(b, "main", false, nil)(60) {
+	for _, r := range branchHead(b, "main", false, nil, "")(60) {
 		if strings.Contains(ansi.Strip(r), "changed") {
 			t.Errorf("stat row without stat: %q", r)
 		}

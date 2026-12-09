@@ -32,6 +32,7 @@ const (
 	viewStash
 	viewReflog
 	viewWorktrees
+	viewTags
 	viewCompare // opened with v on a branch; no number key
 	viewRebase  // opened with i on the current branch; no number key
 )
@@ -55,6 +56,7 @@ type App struct {
 	rl    reflogView
 	cv    compareView
 	wt    worktreesView
+	tg    tagsView
 	rb    rebaseView
 	dt    detail
 	dtGen int // generation of the latest detail load
@@ -127,7 +129,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *App) update(msg tea.Msg) tea.Cmd {
 	switch msg.(type) {
-	case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, compareMsg:
+	case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, tagsMsg, compareMsg:
 		a.auto.landed()
 	}
 	switch msg := msg.(type) {
@@ -167,6 +169,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onCompare(msg)
 	case worktreesMsg:
 		return a.onWorktrees(msg)
+	case tagsMsg:
+		return a.onTags(msg)
 	case detailMsg:
 		return a.onDetail(msg)
 	case renderedMsg:
@@ -222,6 +226,8 @@ func (a *App) list() *listModel {
 		return &a.rl.list
 	case viewWorktrees:
 		return &a.wt.list
+	case viewTags:
+		return &a.tg.list
 	case viewCompare:
 		return &a.cv.list
 	case viewRebase:

@@ -251,6 +251,13 @@ Pills for `gone`, `merged`, `wt` and ahead/behind, ages colored by freshness, a 
 
 Out of scope for M31: graph lanes in the detail, a content-aware split for other views, a smooth age gradient.
 
+## M32: Tags (implemented, see [ADR 0027](decisions/0027-tags.md))
+The detailed plan is [plans/archive/tags.md](plans/archive/tags.md).
+
+A 7th view (`7`) listing tags with a detail pane; create (`n`, or `t` from Log and Branches), delete (`d`, `D` also on a remote), push (`P`), jump to the commit in Log (`enter`), and the latest tag in the Branches detail.
+
+Out of scope for M32: signing, moving a tag (`-f`), version sorting, `--follow-tags`, lightweight tags from the UI.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

@@ -49,8 +49,11 @@ type logView struct {
 	// all is the scope asked for with `a`; shownAll is the scope of rows, which
 	// the title shows. They differ while loading, and after a failed load.
 	all, shownAll bool
-	seq           int                // generation of the latest load (loadLog)
-	cancel        context.CancelFunc // stops that load's git process
+	// pending is a commit to select once the load in flight lands: a jump from
+	// a tag whose commit was outside the loaded scope.
+	pending string
+	seq     int                // generation of the latest load (loadLog)
+	cancel  context.CancelFunc // stops that load's git process
 }
 
 func (v *logView) set(rows []git.GraphRow) {
@@ -324,6 +327,8 @@ func (a *App) logKey(msg tea.KeyPressMsg) tea.Cmd {
 		// OSC 52: the terminal sets the clipboard and sends no answer.
 		a.err, a.info = "", "copied "+sanitize(c.Short)
 		return tea.SetClipboard(c.Hash)
+	case key.Matches(msg, kTag):
+		return a.openTagCreate(c.Hash, c.Short)
 	case key.Matches(msg, kNew):
 		return a.branchAt(sanitize(c.Short)+" ("+clip(sanitize(c.Subject), 60)+")", c.Hash, "")
 	}

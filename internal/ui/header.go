@@ -52,7 +52,7 @@ func (a *App) tabs(compact bool) []string {
 	if n := len(a.sh.stashes); n > 0 {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
 	}
-	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees "}
+	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees ", " 7 Tags "}
 	// Compare and the rebase view have no tab; light the one they came from.
 	active := a.view
 	switch {

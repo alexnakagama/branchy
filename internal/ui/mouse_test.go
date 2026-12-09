@@ -84,7 +84,7 @@ func TestMouseTabs(t *testing.T) {
 	for _, tab := range []struct {
 		label string
 		view  viewID
-	}{{"3 Log", viewLog}, {"2 Status", viewStatus}, {"6 Worktrees", viewWorktrees}, {"1 Branches", viewBranches}} {
+	}{{"3 Log", viewLog}, {"2 Status", viewStatus}, {"6 Worktrees", viewWorktrees}, {"7 Tags", viewTags}, {"1 Branches", viewBranches}} {
 		x, y := find(t, a, tab.label, true)
 		clickAt(t, a, x, y)
 		if a.view != tab.view {

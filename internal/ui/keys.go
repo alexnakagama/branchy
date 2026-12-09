@@ -14,6 +14,7 @@ var (
 	kView4    = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
 	kView5    = key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "reflog"))
 	kView6    = key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "worktrees"))
+	kView7    = key.NewBinding(key.WithKeys("7"), key.WithHelp("7", "tags"))
 	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
 	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
 	kPalette  = key.NewBinding(key.WithKeys("ctrl+p", ":"), key.WithHelp(":", "commands"))
@@ -40,7 +41,7 @@ var (
 
 // helpText is what the `?` overlay shows.
 const helpText = `Global
-  1 - 6      Branches / Status / Log / Stash / Reflog / Worktrees
+  1 - 7      Branches / Status / Log / Stash / Reflog / Worktrees / Tags
   tab        switch between list and detail pane
   r          refresh          ?  toggle help      q  quit
   : ctrl+p   command palette: search the actions of this view and run one
@@ -75,6 +76,7 @@ Branches
   w          new worktree with the branch checked out (prompt for the path)
              (wt marks a branch checked out in another worktree)
   v          compare: files the branch changes against the base, with diffs
+  t          tag the branch tip (the detail shows the latest tag it contains)
 
 Status
   space      stage / unstage           a  stage all (confirm if conflicted)
@@ -96,6 +98,7 @@ Log
   a          show the history of HEAD / of all branches and tags
   y          copy the full commit hash (the terminal must allow OSC 52)
   n          new branch at the commit (no switch)
+  t          tag the commit
 
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
@@ -119,7 +122,15 @@ Reflog
 
 Worktrees
   d          remove a clean worktree (confirm)
-  c          prune entries whose directory is gone (confirm)`
+  c          prune entries whose directory is gone (confirm)
+
+Tags
+  enter      go to the tagged commit in Log
+  n          new tag at HEAD (name, then message; esc cancels)
+  t          (Branches, Log) tag the selected branch tip / commit
+  P          push the tag        T  push all tags
+  d          delete the local tag (confirm)
+  D          delete it locally and on a remote (confirm)`
 
 // View-specific bindings.
 var (
@@ -146,6 +157,8 @@ var (
 	kStepDown    = key.NewBinding(key.WithKeys("J"), key.WithHelp("J", "move commit down"))
 	kStepUp      = key.NewBinding(key.WithKeys("K"), key.WithHelp("K", "move commit up"))
 
+	kPushTags   = key.NewBinding(key.WithKeys("T"))
+	kTag        = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tag"))
 	kToggleBase = key.NewBinding(key.WithKeys("t"))
 
 	kSpace    = key.NewBinding(key.WithKeys("space", " "))
@@ -202,6 +215,14 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
+	// P pushes the selected tag here, not the branch.
+	if a.view == viewTags && !a.detailFocus && key.Matches(msg, kPush) {
+		if t, ok := a.tg.selected(); ok {
+			return a.pushTag(t)
+		}
+		return nil
+	}
+
 	switch {
 	case key.Matches(msg, kQuit):
 		return a.quit()
@@ -217,6 +238,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.setView(viewReflog)
 	case key.Matches(msg, kView6):
 		return a.setView(viewWorktrees)
+	case key.Matches(msg, kView7):
+		return a.setView(viewTags)
 	case key.Matches(msg, kTab):
 		if a.detailFocus {
 			a.detailFocus = false
@@ -269,6 +292,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.reflogKey(msg)
 	case viewWorktrees:
 		return a.worktreesKey(msg)
+	case viewTags:
+		return a.tagsKey(msg)
 	case viewCompare:
 		return a.compareKey(msg)
 	case viewRebase:

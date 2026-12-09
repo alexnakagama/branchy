@@ -19,6 +19,7 @@
   - `fixup.go`: `FixupScan`, `Fixup` (commit the staged changes as `fixup!` and rebase it behind its target).
   - `operation.go`: `Continue`, `Skip` and `Abort` of the merge, rebase or cherry-pick in progress.
   - `cherrypick.go`: `CherryCandidates` (`log --cherry-pick --right-only --no-merges --reverse`, capped at 200, returns the HEAD hash it scanned against) and `CherryPick` (full-hash check, `ErrPreviewStale` guard, shared `preflight`, `cherry-pick --end-of-options <hashes>`).
+  - `tags.go`: `ListTags` (`for-each-ref refs/tags` with NUL fields, parser `parseTags`; `Target` is the peeled commit), `TagMessage`, `ValidateTagName`, `CreateTag` (`tag -a -F -`, never `-f`), `DeleteTag`, `LatestTag` (`describe --tags --abbrev=0`), and the remote ops `PushTag`, `PushAllTags`, `DeleteRemoteTag`.
   - `base.go`: `DefaultBase` and `MergedInto` (parsers `parseRefList`, `parseRefHashes`).
   - `cleanup.go`: `CleanupCandidates` (merged, squash/rebase-merged, gone) and `DeleteBranches` (re-checks each hash). `squash.go`: the squash/rebase-merge check via `git cherry` and `patch-id` (parsers `parseCherry`, `parsePatchIDs`).
   - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
@@ -45,6 +46,7 @@
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.
   - `worktrees.go`: the Worktrees view, its `d`/`c` actions and the `w` prompt of the Branches view.
+  - `tags.go`: the Tags view (`viewTags`, `App.tg`), its `n`/`d`/`D`/`P` actions, `openTagCreate` (shared with `t` in Log and Branches) and `withRemote`.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
   - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
@@ -57,7 +59,7 @@ Top to bottom: the header, the in-progress banner when there is one, two bordere
 See [ADR 0023](decisions/0023-mouse-support.md). While `App.mouse` is on, `View` asks for `MouseModeCellMotion`.
 ```
 MouseClickMsg / MouseWheelMsg -> handleMouse (mouse.go) -> nothing under a dialog or the palette
-  tab click -> tabAt -> handleKey("1".."6")      list click -> listModel.clickRow -> syncDetail
+  tab click -> tabAt -> handleKey("1".."7")      list click -> listModel.clickRow -> syncDetail
   double click -> handleKey("enter")             wheel -> listModel.step or a viewport
 ```
 Hit-testing is computed from `geometry()`, the view's list heading and the header's rendered tabs on each event. A change to the screen layout must keep `bodyRow`, `clickList` and `tabAt` in step.

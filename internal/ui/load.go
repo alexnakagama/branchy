@@ -159,6 +159,13 @@ func (a *App) refresh() tea.Cmd {
 			m.worktrees, m.err = g.ListWorktrees(c)
 			return m
 		}),
+		after(func() tea.Msg {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m := tagsMsg{seq: seq}
+			m.tags, m.err = g.ListTags(c)
+			return m
+		}),
 	)
 }
 
@@ -224,11 +231,18 @@ func (a *App) onLog(m logMsg) tea.Cmd {
 		// Back to the scope on screen: a scope that fails (a timeout on a big
 		// repository) would otherwise be retried by every refresh.
 		a.lg.all = a.lg.shownAll
+		a.lg.pending = ""
 		a.err = errLine(m.err)
 		return nil
 	}
 	a.lg.set(m.rows)
 	a.lg.shownAll = m.all
+	if hash := a.lg.pending; hash != "" {
+		a.lg.pending = ""
+		if !a.lg.list.selectID(hash) {
+			a.err = "commit " + sanitize(shortHash(hash)) + " is not in the loaded history"
+		}
+	}
 	if a.view == viewLog {
 		return a.syncDetail(true)
 	}

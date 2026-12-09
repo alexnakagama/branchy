@@ -79,7 +79,7 @@ func (a *App) fixupKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		a.err, a.info = "", ""
 		return a.confirmFixup(), true
 	case key.Matches(msg, kUp, kDown, kTop, kBottom, kPgUp, kPgDown, kTab, kHelp, kPalette, kQuit,
-		kView1, kView2, kView3, kView4, kView5, kView6):
+		kView1, kView2, kView3, kView4, kView5, kView6, kView7):
 		return nil, false
 	}
 	return nil, true
