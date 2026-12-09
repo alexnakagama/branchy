@@ -65,6 +65,12 @@ func (a *App) loadStatus() tea.Cmd {
 		if m.status, m.err = g.Status(c); m.err == nil {
 			m.op, m.err = g.InProgress(c)
 		}
+		if m.err == nil && len(m.status.Files) > 0 {
+			// Extra, like the unpushed section: Status shows without counts.
+			if lc, err := g.LineCounts(c); err == nil {
+				m.counts = lc
+			}
+		}
 		if autoRefresh {
 			// Stamped even after a failure, or every poll would retry it.
 			m.files = files
@@ -201,7 +207,7 @@ func (a *App) onStatus(m statusMsg) tea.Cmd {
 	}
 	a.repo, a.repoLoaded, a.op = m.status, true, m.op
 	before := a.st.list.selectedID()
-	a.st.set(m.status, m.unpushed)
+	a.st.set(m.status, m.unpushed, m.counts)
 	// A committed row has no patch, so onPatch can't drop the focus when the
 	// selection moves onto one (hunks.go).
 	if e, ok := a.st.selected(); ok && a.view == viewStatus && e.sec == secCommitted && a.st.list.selectedID() != before {

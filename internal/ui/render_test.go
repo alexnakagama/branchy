@@ -17,11 +17,38 @@ func TestIconSetsAreComplete(t *testing.T) {
 	for name, set := range map[string]iconSet{"nerd": nerdIcons, "unicode": unicodeIcons} {
 		v := reflect.ValueOf(set)
 		for i := range v.NumField() {
+			if v.Field(i).Kind() != reflect.String {
+				continue
+			}
 			glyph := v.Field(i).String()
 			if ansi.StringWidth(glyph) != 1 {
 				t.Errorf("%s.%s = %q: want a glyph one cell wide", name, v.Type().Field(i).Name, glyph)
 			}
 		}
+	}
+}
+
+func TestFileIcon(t *testing.T) {
+	prev := icons
+	t.Cleanup(func() { icons = prev })
+	icons = nerdIcons
+	for path, want := range map[string]string{
+		"a/b/main.go": fileGlyphs[".go"], "README.MD": fileGlyphs[".md"],
+		"sub/Makefile": fileGlyphs["makefile"], "Dockerfile": fileGlyphs["dockerfile"],
+		"x.unknown": genericFileGlyph, "noext": genericFileGlyph,
+	} {
+		if got := fileIcon(path); got != want {
+			t.Errorf("fileIcon(%q) = %q, want %q", path, got, want)
+		}
+	}
+	for g := range fileGlyphs {
+		if w := ansi.StringWidth(fileGlyphs[g]); w != 1 {
+			t.Errorf("glyph for %q is %d cells wide", g, w)
+		}
+	}
+	icons = unicodeIcons
+	if got := fileIcon("main.go"); got != "" {
+		t.Errorf("unicode set: fileIcon = %q, want empty", got)
 	}
 }
 

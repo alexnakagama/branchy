@@ -32,7 +32,9 @@ type statusMsg struct {
 	op     git.Operation
 	// unpushed is empty when there is nothing to push or it couldn't be read.
 	unpushed git.Unpushed
-	err      error
+	// counts is empty when there are no changes or it couldn't be read.
+	counts git.LineCounts
+	err    error
 	// The rest is for auto-refresh. full says this is part of a whole refresh,
 	// whose watch and stamp were taken before any of it read, so a change during
 	// it is seen by the next poll. files and fileStamp are the listed files,

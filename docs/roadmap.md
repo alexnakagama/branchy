@@ -258,6 +258,13 @@ A 7th view (`7`) listing tags with a detail pane; create (`n`, or `t` from Log a
 
 Out of scope for M32: signing, moving a tag (`-f`), version sorting, `--follow-tags`, lightweight tags from the UI.
 
+## M33: Status redesign (implemented, see [ADR 0028](decisions/0028-status-redesign.md))
+The detailed plan is [plans/archive/status-redesign.md](plans/archive/status-redesign.md).
+
+Section headings with counts instead of a tag column, `+N −N` on staged and unstaged rows, file-type icons (Nerd set only), and a summary card above the list.
+
+Out of scope for M33: a folder tree mode, line counts for untracked files.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

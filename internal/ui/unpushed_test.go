@@ -21,7 +21,7 @@ func TestUnpushedSectionListsAndShowsDiff(t *testing.T) {
 	if e, ok := a.st.selected(); !ok || e.sec != secCommitted || e.change.Path != "new.txt" {
 		t.Fatalf("selected %+v", e)
 	}
-	mustContain(t, a, "unpushed", "new.txt", "+2 −0", "not pushed · origin/main..HEAD", "+two", "P push")
+	mustContain(t, a, "Not pushed · 1", "new.txt", "+2 −0", "not pushed · origin/main..HEAD", "+two", "P push")
 	if s := screen(a); strings.Contains(s, "Working tree clean") || strings.Count(s, "P push") != 1 {
 		t.Errorf("unexpected screen:\n%s", s)
 	}
@@ -70,7 +70,8 @@ func TestUnpushedSitsBelowWorkTreeSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(t, a, "r")
-	if n := len(a.st.entries); n != 2 || a.st.entries[0].sec != secUnstaged || a.st.entries[1].sec != secCommitted {
+	// Two headings and two rows.
+	if n := len(a.st.entries); n != 4 || a.st.entries[1].sec != secUnstaged || a.st.entries[3].sec != secCommitted {
 		t.Fatalf("entries %+v", a.st.entries)
 	}
 	// The cursor stays on the committed row, whose diff is not the work tree's.
@@ -86,7 +87,7 @@ func TestUnpushedWithoutUpstreamComparesWithBase(t *testing.T) {
 	gitIn(t, dir, "switch", "-q", "feature")
 	commitIn(t, dir, "f.txt", "feat\n", "on feature")
 	press(t, a, "2", "r")
-	mustContain(t, a, "unpushed", "f.txt", "not pushed · (no upstream) vs main", "+feat")
+	mustContain(t, a, "Not pushed · 1", "f.txt", "not pushed · (no upstream) vs main", "+feat")
 }
 
 func TestUnpushedHostilePathIsSanitized(t *testing.T) {
@@ -94,9 +95,10 @@ func TestUnpushedHostilePathIsSanitized(t *testing.T) {
 	v.list.setHeight(5)
 	v.set(git.Status{}, git.Unpushed{Comparison: git.Comparison{
 		Files: []git.ChangedFile{{Status: "R", OldPath: "a\x1b[2J", Path: "b\u202e\n", Binary: true}},
-	}})
+	}}, git.LineCounts{})
 	out := v.render(60)
-	if strings.Contains(out, "\x1b[2J") || strings.ContainsAny(out, "\u202e\n") || !strings.Contains(out, "bin") {
+	// A heading and the row: no newline may come from the path.
+	if strings.Contains(out, "\x1b[2J") || strings.ContainsAny(out, "\u202e") || strings.Count(out, "\n") != 1 || !strings.Contains(out, "bin") {
 		t.Errorf("row = %q", out)
 	}
 }
@@ -159,7 +161,7 @@ func TestUnpushedFilterFindsOldName(t *testing.T) {
 	v.list.setHeight(5)
 	v.set(git.Status{}, git.Unpushed{Comparison: git.Comparison{
 		Files: []git.ChangedFile{{Status: "R", OldPath: "before.go", Path: "after.go"}},
-	}})
+	}}, git.LineCounts{})
 	v.list.setFilter("before")
 	if _, ok := v.selected(); !ok {
 		t.Error("the old name does not match")

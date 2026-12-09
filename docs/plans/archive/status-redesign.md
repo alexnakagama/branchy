@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Status view redesign
 **Goal:** Bring Status up to the M30/M31 look: section headings with counts instead of a per-row tag column, `+N −N` on tracked rows, file-type icons, and a summary card above the list.   **ADR:** write `docs/decisions/0028-status-redesign.md` at the end
 

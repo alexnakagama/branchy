@@ -1,6 +1,9 @@
 package ui
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // The glyphs, the token classes and the startup switches. Colors and styles are
 // in theme.go (see docs/conventions.md).
@@ -16,6 +19,9 @@ type iconSet struct {
 	search, compare, focus   string
 	tag                      string
 	pillLeft, pillRight      string
+	// files says the set has file-type icons (fileIcon). The unicode set has
+	// none, so its rows show no icon column.
+	files bool
 }
 
 var (
@@ -26,7 +32,7 @@ var (
 		commit: "\uf417", history: "\uf1da", deleted: "\uf1f8",
 		search: "\uf002", compare: "\uf0ec", focus: "▸",
 		pillLeft: "\ue0b6", pillRight: "\ue0b4",
-		tag: "\uf02b",
+		tag: "\uf02b", files: true,
 	}
 	unicodeIcons = iconSet{
 		branch: "○", remote: "◌", current: "●",
@@ -39,6 +45,33 @@ var (
 	}
 	icons = nerdIcons
 )
+
+// fileGlyphs are the Nerd Font icons by lowercased extension, and by base name
+// for files that have none.
+var fileGlyphs = map[string]string{
+	".go": "\ue627", ".md": "\ue73e", ".json": "\ue60b",
+	".yaml": "\ue6a8", ".yml": "\ue6a8", ".toml": "\ue6b2",
+	".js": "\ue74e", ".ts": "\ue628", ".py": "\ue606", ".rs": "\ue7a8",
+	".sh": "\uf489", ".html": "\ue736", ".css": "\ue749", ".lock": "\uf023",
+	"makefile": "\ue779", "dockerfile": "\uf308",
+}
+
+const genericFileGlyph = "\uf15b"
+
+// fileIcon is the icon for a path, or "" when the icon set has none.
+func fileIcon(path string) string {
+	if !icons.files {
+		return ""
+	}
+	base := strings.ToLower(filepath.Base(path))
+	if g, ok := fileGlyphs[base]; ok {
+		return g
+	}
+	if g, ok := fileGlyphs[filepath.Ext(base)]; ok {
+		return g
+	}
+	return genericFileGlyph
+}
 
 // SetIcons picks the glyph set: "unicode" for terminals without a Nerd Font,
 // anything else for the Nerd Font default. Call it before the program starts.

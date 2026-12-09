@@ -204,3 +204,57 @@ func TestStagedChangesShowsHiddenSubmodule(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+func TestLineCountsUnborn(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "first.txt", "1\n2\n")
+	g(t, r, "add", "--", "first.txt")
+	lc, err := r.LineCounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lc.Staged["first.txt"]; got.Added != 2 || got.Deleted != 0 {
+		t.Errorf("staged = %+v", got)
+	}
+	if len(lc.Unstaged) != 0 {
+		t.Errorf("unstaged = %+v", lc.Unstaged)
+	}
+}
+
+func TestLineCounts(t *testing.T) {
+	r := newRepo(t)
+	commit(t, r, "mod.txt", "a\nb\nc\n", "base")
+	commit(t, r, "old.txt", "one\ntwo\nthree\n", "to rename")
+	write(t, r, "mod.txt", "a\nB\nc\nd\n") // staged: +2 -1
+	g(t, r, "add", "--", "mod.txt")
+	write(t, r, "mod.txt", "a\nB\nc\nd\ne\n") // unstaged: +1
+	write(t, r, "bin", "\x00\x01")
+	g(t, r, "add", "--", "bin")
+	g(t, r, "mv", "old.txt", "new.txt")
+	write(t, r, "untracked.txt", "u\n")
+
+	lc, err := r.LineCounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStaged := map[string]ChangedFile{
+		"mod.txt": {Path: "mod.txt", Added: 2, Deleted: 1},
+		"bin":     {Path: "bin", Binary: true},
+		"old.txt": {Path: "old.txt", Deleted: 3},
+		"new.txt": {Path: "new.txt", Added: 3},
+	}
+	if len(lc.Staged) != len(wantStaged) {
+		t.Errorf("staged = %+v", lc.Staged)
+	}
+	for k, w := range wantStaged {
+		if lc.Staged[k] != w {
+			t.Errorf("staged[%q] = %+v, want %+v", k, lc.Staged[k], w)
+		}
+	}
+	if got := lc.Unstaged["mod.txt"]; got != (ChangedFile{Path: "mod.txt", Added: 1}) {
+		t.Errorf("unstaged mod.txt = %+v", got)
+	}
+	if _, ok := lc.Unstaged["untracked.txt"]; ok || len(lc.Unstaged) != 1 {
+		t.Errorf("unstaged = %+v", lc.Unstaged)
+	}
+}

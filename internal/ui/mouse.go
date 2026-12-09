@@ -159,6 +159,8 @@ func (a *App) clickList(m tea.Mouse, row int, prev click) tea.Cmd {
 	}
 	// These views draw a heading above their list.
 	switch a.view {
+	case viewStatus:
+		row -= len(a.st.header())
 	case viewCompare:
 		row -= len(a.cv.header())
 	case viewRebase:

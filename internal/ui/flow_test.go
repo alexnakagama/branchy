@@ -96,14 +96,14 @@ func TestStageCommitFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(t, a, "r", "2")
-	mustContain(t, a, "b.txt", "new")
+	mustContain(t, a, "b.txt", "Untracked · 1")
 
 	press(t, a, "c")
 	if a.modal != nil || !strings.Contains(a.err, "nothing staged") {
 		t.Fatalf("commit with nothing staged: modal=%v err=%q", a.modal, a.err)
 	}
 	press(t, a, "space")
-	mustContain(t, a, "staged")
+	mustContain(t, a, "Staged · 1")
 	press(t, a, "c")
 	if a.modal == nil || a.modal.editor == nil {
 		t.Fatal("c must open the editor")

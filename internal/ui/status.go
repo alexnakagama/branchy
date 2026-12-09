@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -40,8 +41,12 @@ func committedRefusal(st git.Status) string {
 // entry is one row of the status list. A file with both staged and unstaged
 // changes appears twice, once per section.
 type entry struct {
-	sec  section
-	file git.FileChange // every section but secCommitted
+	// heading is set for a heading row, with n the files under it. Such a row
+	// has no file, and the list never selects it.
+	heading string
+	n       int
+	sec     section
+	file    git.FileChange // every section but secCommitted
 	// change is set only for secCommitted. file stays zero there, so a
 	// work-tree action can never be aimed at a committed row.
 	change git.ChangedFile
@@ -49,6 +54,9 @@ type entry struct {
 
 // name is the path of the entry's file, whichever section it is in.
 func (e entry) name() string {
+	if e.heading != "" {
+		return ""
+	}
 	if e.sec == secCommitted {
 		return e.change.Path
 	}
@@ -61,34 +69,46 @@ type statusView struct {
 	cols    []col // measured by set
 	initial bool
 	up      git.Unpushed // what the secCommitted rows are listed from
-	hunk    hunkState    // hunk mode of the diff pane (hunks.go)
-	draft   string       // unfinished commit message (commit.go)
+	lc      git.LineCounts
+	head    git.Status // the branch and upstream, for the summary card
+	hunk    hunkState  // hunk mode of the diff pane (hunks.go)
+	draft   string     // unfinished commit message (commit.go)
 }
 
-func (v *statusView) set(st git.Status, up git.Unpushed) {
+func (v *statusView) set(st git.Status, up git.Unpushed, lc git.LineCounts) {
 	prev, hadPrev := v.selected()
-	v.initial, v.up = st.Initial, up
+	v.initial, v.up, v.lc, v.head = st.Initial, up, lc, st
 	v.entries = v.entries[:0]
+	var files []entry
 	for _, sec := range []section{secConflict, secStaged, secUnstaged, secUntracked} {
+		files = files[:0]
 		for _, f := range st.Files {
 			if sectionOf(f, sec) {
-				v.entries = append(v.entries, entry{sec: sec, file: f})
+				files = append(files, entry{sec: sec, file: f})
 			}
 		}
+		v.addSection(sectionTitle(sec), files)
 	}
 	worktree := len(v.entries)
+	files = files[:0]
 	for _, f := range up.Files {
-		v.entries = append(v.entries, entry{sec: secCommitted, change: f})
+		files = append(files, entry{sec: secCommitted, change: f})
 	}
+	v.addSection(sectionTitle(secCommitted), files)
 	ids := make([]string, len(v.entries))
 	labels := make([]string, len(v.entries))
 	for i, e := range v.entries {
+		if e.heading != "" {
+			ids[i] = headingMark + e.heading
+			continue
+		}
 		ids[i] = string(rune('0'+e.sec)) + e.name()
 		labels[i] = e.name()
 		if e.change.OldPath != "" {
 			labels[i] = e.change.OldPath + " " + labels[i]
 		}
 	}
+	v.list.skip = func(i int) bool { return strings.HasPrefix(v.list.ids[i], headingMark) }
 	v.list.set(ids, labels)
 	// When a work-tree row goes (staged, discarded), the cursor must not slide
 	// down onto an unrelated committed file while work-tree rows remain.
@@ -96,12 +116,41 @@ func (v *statusView) set(st git.Status, up git.Unpushed) {
 		v.list.selectLast(worktree)
 	}
 	n := len(v.entries)
-	v.cols = []col{
-		{width: widest(n, func(i int) string { name, _ := v.entries[i].tag(); return name })},
-		{width: widest(n, func(i int) string { return sanitize(v.entries[i].code()) })},
-		{width: widest(n, func(i int) string { return v.entries[i].path() }), min: 12, flex: true},
-		{width: widest(n, func(i int) string { return v.entries[i].counts() }), right: true, drop: 1},
+	cell := func(i int, f func(entry) string) string {
+		if v.entries[i].heading != "" {
+			return ""
+		}
+		return f(v.entries[i])
 	}
+	v.cols = []col{
+		{width: widest(n, func(i int) string { return sanitize(cell(i, entry.code)) })},
+		{width: widest(n, func(i int) string { return cell(i, func(e entry) string { return fileIcon(e.name()) }) })},
+		{width: widest(n, func(i int) string { return cell(i, entry.path) }), min: 12, flex: true},
+		{width: widest(n, func(i int) string { return cell(i, v.counts) }), right: true, drop: 1},
+	}
+}
+
+// addSection appends a heading and then the rows under it, if there are any.
+func (v *statusView) addSection(title string, rows []entry) {
+	if len(rows) == 0 {
+		return
+	}
+	v.entries = append(v.entries, entry{heading: title, n: len(rows)})
+	v.entries = append(v.entries, rows...)
+}
+
+func sectionTitle(sec section) string {
+	switch sec {
+	case secConflict:
+		return "Conflicts"
+	case secStaged:
+		return "Staged"
+	case secUnstaged:
+		return "Changes"
+	case secCommitted:
+		return "Not pushed"
+	}
+	return "Untracked"
 }
 
 func sectionOf(f git.FileChange, sec section) bool {
@@ -117,25 +166,10 @@ func sectionOf(f git.FileChange, sec section) bool {
 }
 
 func (v *statusView) selected() (entry, bool) {
-	if i := v.list.selected(); i >= 0 && i < len(v.entries) {
+	if i := v.list.selected(); i >= 0 && i < len(v.entries) && v.entries[i].heading == "" {
 		return v.entries[i], true
 	}
 	return entry{}, false
-}
-
-// tag names the entry's section.
-func (e entry) tag() (name string, style lipgloss.Style) {
-	switch e.sec {
-	case secConflict:
-		return "conflict", styleErr
-	case secStaged:
-		return "staged", styleGreen
-	case secUnstaged:
-		return "changed", styleYellow
-	case secCommitted:
-		return "unpushed", styleDim
-	}
-	return "new", styleDim
 }
 
 // code is the status letter shown for the entry in its section.
@@ -153,6 +187,63 @@ func (e entry) code() string {
 	return "?"
 }
 
+// header is the summary card drawn above the list: at most three lines, none
+// when there is nothing to list. The cursor and the filter never see it.
+func (v *statusView) header() []string {
+	if len(v.entries) == 0 {
+		return nil
+	}
+	var conflicted, staged, changed, untracked, added, deleted int
+	for _, e := range v.entries {
+		switch {
+		case e.heading != "":
+		case e.sec == secConflict:
+			conflicted++
+		case e.sec == secStaged:
+			staged++
+			c := v.lc.Staged[e.file.Path]
+			added, deleted = added+c.Added, deleted+c.Deleted
+		case e.sec == secUnstaged:
+			changed++
+		case e.sec == secUntracked:
+			untracked++
+		}
+	}
+	h := v.head
+	name := "(detached HEAD)"
+	if !h.Detached && h.Branch != "" {
+		name = h.Branch
+	}
+	line := styleBold.Render(sanitize(name))
+	if h.UpstreamCounted {
+		if p := trackPills(h.Ahead, h.Behind); p != "" {
+			line += " " + p
+		}
+	}
+	if h.Upstream != "" {
+		line += styleDim.Render(" → " + sanitize(h.Upstream))
+	}
+	lines := []string{line}
+	if staged > 0 {
+		lines = append(lines, styleDim.Render("ready to commit: "+plural(staged, "file")+" ")+
+			styleGreen.Render(fmt.Sprintf("+%d", added))+" "+styleRed.Render(fmt.Sprintf("−%d", deleted)))
+	}
+	var parts []string
+	if conflicted > 0 {
+		parts = append(parts, fmt.Sprintf("%d conflicted", conflicted))
+	}
+	if changed > 0 {
+		parts = append(parts, fmt.Sprintf("%d changed", changed))
+	}
+	if untracked > 0 {
+		parts = append(parts, fmt.Sprintf("%d untracked", untracked))
+	}
+	if len(parts) > 0 {
+		lines = append(lines, styleDim.Render(strings.Join(parts, " · ")))
+	}
+	return lines
+}
+
 func (v *statusView) render(w int) string {
 	if len(v.entries) == 0 {
 		return emptyState(icons.clean, "Working tree clean", "Nothing to commit.", w, v.list.height)
@@ -163,13 +254,29 @@ func (v *statusView) render(w int) string {
 	widths := columns(w, v.cols)
 	return v.list.render(w, func(i int) string {
 		e := v.entries[i]
-		tag, style := e.tag()
-		code := style.Render(sanitize(e.code()))
+		if e.heading != "" {
+			return sectionRule(e.heading, e.n, w)
+		}
+		code := e.codeStyle().Render(sanitize(e.code()))
 		if e.sec == secCommitted {
 			code = statusStyled(sanitize(e.code()))
 		}
-		return joinCells(widths, v.cols, style.Render(tag), code, fitPath(e.path(), widths[2]), e.counts())
+		return joinCells(widths, v.cols, code, fileIcon(e.name()), fitPath(e.path(), widths[2]), v.counts(e))
 	})
+}
+
+// codeStyle colors the status letter: conflicts stand out, the rest are plain
+// (the section heading says what they are).
+func (e entry) codeStyle() lipgloss.Style {
+	switch e.sec {
+	case secConflict:
+		return styleErr
+	case secStaged:
+		return styleGreen
+	case secUnstaged:
+		return styleYellow
+	}
+	return styleDim
 }
 
 // path is the entry's file as the list shows it.
@@ -183,12 +290,22 @@ func (e entry) path() string {
 	return sanitize(e.file.Path)
 }
 
-// counts is the added and deleted lines of a committed file, else "".
-func (e entry) counts() string {
-	if e.sec != secCommitted {
-		return ""
+// counts is the added and deleted lines of the entry, else "". Untracked and
+// conflicted rows have none.
+func (v *statusView) counts(e entry) string {
+	switch e.sec {
+	case secCommitted:
+		return fileCounts(e.change)
+	case secStaged:
+		if c, ok := v.lc.Staged[e.file.Path]; ok {
+			return fileCounts(c)
+		}
+	case secUnstaged:
+		if c, ok := v.lc.Unstaged[e.file.Path]; ok {
+			return fileCounts(c)
+		}
 	}
-	return fileCounts(e.change)
+	return ""
 }
 
 // committedDetail shows what the unpushed commits do to one file, between the

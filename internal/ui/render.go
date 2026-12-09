@@ -46,7 +46,7 @@ func (a *App) layout() {
 	_, rightW, bodyH := a.geometry()
 	listH := bodyH - 2 // borders; the title sits on the top one
 	a.br.list.setHeight(listH)
-	a.st.list.setHeight(listH)
+	a.st.list.setHeight(listH - len(a.st.header()))
 	a.lg.list.setHeight(listH)
 	a.sh.list.setHeight(listH)
 	a.rl.list.setHeight(listH)
@@ -163,7 +163,11 @@ func (a *App) leftTitle() string {
 func (a *App) leftBody(w int) string {
 	switch a.view {
 	case viewStatus:
-		return a.st.render(w)
+		lines := make([]string, 0, 4)
+		for _, h := range a.st.header() {
+			lines = append(lines, fit(h, w))
+		}
+		return strings.Join(append(lines, a.st.render(w)), "\n")
 	case viewLog:
 		return a.lg.render(w)
 	case viewStash:

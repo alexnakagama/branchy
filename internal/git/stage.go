@@ -99,3 +99,45 @@ func (r Runner) StagedChanges(ctx context.Context) ([]ChangedFile, error) {
 	}
 	return files, nil
 }
+
+// LineCounts holds the added/deleted line counts of the changed files in the
+// index (Staged) and in the work tree (Unstaged), keyed by path. Only Path,
+// Added, Deleted and Binary are set. Renames show up as a delete plus an add,
+// like Status does (--no-renames). Untracked files have no entry.
+type LineCounts struct {
+	Staged, Unstaged map[string]ChangedFile
+}
+
+// LineCounts reads the per-file line counts for staged and unstaged changes.
+func (r Runner) LineCounts(ctx context.Context) (LineCounts, error) {
+	read := func(cached bool) (map[string]ChangedFile, error) {
+		args := []string{"diff"}
+		if cached {
+			args = append(args, "--cached")
+		}
+		args = append(args, "--numstat", "-z", "--no-renames", "--ignore-submodules=none",
+			"--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--")
+		res, err := r.Run(ctx, nil, args...)
+		if err != nil {
+			return nil, err
+		}
+		stats, err := parseNumstat(res.Stdout)
+		if err != nil {
+			return nil, err
+		}
+		m := make(map[string]ChangedFile, len(stats))
+		for _, s := range stats {
+			m[s.path] = ChangedFile{Path: s.path, Added: s.added, Deleted: s.deleted, Binary: s.binary}
+		}
+		return m, nil
+	}
+	var lc LineCounts
+	var err error
+	if lc.Staged, err = read(true); err != nil {
+		return LineCounts{}, err
+	}
+	if lc.Unstaged, err = read(false); err != nil {
+		return LineCounts{}, err
+	}
+	return lc, nil
+}
