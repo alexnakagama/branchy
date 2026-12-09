@@ -372,3 +372,30 @@ func TestSectionRuleWithoutCount(t *testing.T) {
 		t.Errorf("sectionRule = %q", got)
 	}
 }
+
+func TestBranchesSplitFitsRows(t *testing.T) {
+	a, _ := startApp(t)
+	pref := a.br.prefWidth()
+	if pref == 0 {
+		t.Fatal("prefWidth is 0 with branches loaded")
+	}
+	for _, w := range []int{60, 100, 200} {
+		a.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+		leftW, rightW, _ := a.geometry()
+		if want := min(max(pref, 28), w/2, w-20); leftW != want {
+			t.Errorf("width %d: leftW = %d, want %d", w, leftW, want)
+		}
+		if leftW+rightW != w {
+			t.Errorf("width %d: panes add up to %d", w, leftW+rightW)
+		}
+	}
+	// Other views keep the 2/5 split.
+	press(t, a, "3")
+	if a.view != viewLog || len(a.list().idx) == 0 {
+		t.Skip("no log to show")
+	}
+	a.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	if leftW, _, _ := a.geometry(); leftW != 80 {
+		t.Errorf("other view leftW = %d, want 80", leftW)
+	}
+}

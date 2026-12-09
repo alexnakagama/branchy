@@ -52,6 +52,12 @@ func everyStyle() map[string]string {
 		"styleTabEdge": styleTabEdge, "styleKey": styleKey,
 		"styleBadgeGone": styleBadgeGone, "styleBadgeMerged": styleBadgeMerged,
 		"styleBadgeWT": styleBadgeWT, "styleDim": styleDim,
+		"styleAgeNew": styleAgeNew, "styleAgeMid": styleAgeMid, "styleAgeOld": styleAgeOld,
+		"styleChipGone": styleChipGone, "styleChipEdgeGone": styleChipEdgeGone,
+		"styleChipMerged": styleChipMerged, "styleChipEdgeMerged": styleChipEdgeMerged,
+		"styleChipWT": styleChipWT, "styleChipEdgeWT": styleChipEdgeWT,
+		"styleChipAhead": styleChipAhead, "styleChipEdgeAhead": styleChipEdgeAhead,
+		"styleChipBehind": styleChipBehind, "styleChipEdgeBehind": styleChipEdgeBehind,
 		"styleSelected": styleSelected, "styleSelectedBlur": styleSelectedBlur,
 		"styleRule": styleRule, "styleErr": styleErr, "styleInfo": styleInfo,
 		"styleBanner": styleBanner, "styleGreen": styleGreen, "styleRed": styleRed,
@@ -86,6 +92,7 @@ func TestApplyPaletteChangesEveryStyle(t *testing.T) {
 	restoreTheme(t)
 	colorFree := map[string]bool{
 		"styleBold": true, "styleBorderTitle": true, "theme.Text": true,
+		"styleAgeNew": true,
 	}
 	applyPalette(darkPalette)
 	dark := everyStyle()
@@ -336,7 +343,8 @@ func maskShadow(mono, dark string) (string, string) {
 
 func squeeze(s string) string {
 	// The focused title is a pill without the padding spaces the mark leaves.
-	s = strings.NewReplacer("─", "", icons.pillLeft, "", icons.pillRight, "").Replace(s)
+	// Without colors a pill is drawn as [text].
+	s = strings.NewReplacer("─", "", icons.pillLeft, "", icons.pillRight, "", "[", "", "]", "").Replace(s)
 	return strings.NewReplacer("╭ ", "╭", " ╮", "╮").Replace(s)
 }
 

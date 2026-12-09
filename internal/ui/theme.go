@@ -151,6 +151,14 @@ var (
 	// kind's color on the pane background.
 	styleChipHead, styleChipLocal, styleChipRemote, styleChipTag                 lipgloss.Style
 	styleChipEdgeHead, styleChipEdgeLocal, styleChipEdgeRemote, styleChipEdgeTag lipgloss.Style
+	// Branch state and track pills, same body/edge pairing.
+	styleChipGone, styleChipEdgeGone     lipgloss.Style
+	styleChipMerged, styleChipEdgeMerged lipgloss.Style
+	styleChipWT, styleChipEdgeWT         lipgloss.Style
+	styleChipAhead, styleChipEdgeAhead   lipgloss.Style
+	styleChipBehind, styleChipEdgeBehind lipgloss.Style
+	// Age buckets: under a day, up to 30 days, older.
+	styleAgeNew, styleAgeMid, styleAgeOld lipgloss.Style
 
 	theme components.Theme
 
@@ -244,6 +252,13 @@ func applyPalette(p palette) {
 	styleChipLocal, styleChipEdgeLocal = chip(colGreen)
 	styleChipRemote, styleChipEdgeRemote = chip(colRed)
 	styleChipTag, styleChipEdgeTag = chip(colYellow)
+	styleChipGone, styleChipEdgeGone = chip(colRed)
+	styleChipMerged, styleChipEdgeMerged = chip(colDim)
+	styleChipWT, styleChipEdgeWT = chip(colCyan)
+	styleChipAhead, styleChipEdgeAhead = chip(colGreen)
+	styleChipBehind, styleChipEdgeBehind = chip(colYellow)
+
+	styleAgeNew, styleAgeMid, styleAgeOld = lipgloss.NewStyle(), fg(colDim), fg(p.faint)
 
 	styleHeader = bold(colAccent)
 	styleTab = fg(colDim)

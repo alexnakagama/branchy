@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
@@ -46,17 +48,29 @@ func groupRows(branches []git.Branch) []branchRow {
 	return rows
 }
 
+// trackPills draws ahead and behind as pills: "↑2 ↓1".
+func trackPills(ahead, behind int) string {
+	var parts []string
+	if ahead > 0 {
+		parts = append(parts, pill(fmt.Sprintf("%s%d", icons.ahead, ahead), styleGreen, styleChipAhead, styleChipEdgeAhead))
+	}
+	if behind > 0 {
+		parts = append(parts, pill(fmt.Sprintf("%s%d", icons.behind, behind), styleYellow, styleChipBehind, styleChipEdgeBehind))
+	}
+	return strings.Join(parts, " ")
+}
+
 // badges are the markers that follow a branch name.
 func (v *branchesView) badges(b git.Branch) string {
 	var s string
 	if b.Gone {
-		s += styleBadgeGone.Render(" gone")
+		s += " " + pill("gone", styleBadgeGone, styleChipGone, styleChipEdgeGone)
 	}
 	if v.isMerged(b) {
-		s += styleBadgeMerged.Render(" merged")
+		s += " " + pill("merged", styleBadgeMerged, styleChipMerged, styleChipEdgeMerged)
 	}
 	if b.Elsewhere() {
-		s += styleBadgeWT.Render(" wt")
+		s += " " + pill("wt", styleBadgeWT, styleChipWT, styleChipEdgeWT)
 	}
 	return s
 }
@@ -76,10 +90,32 @@ func (v *branchesView) measure() {
 	v.cols = []col{
 		{width: 1},
 		{width: widest(n, func(i int) string { return sanitize(v.branches[i].Name) + v.badges(v.branches[i]) }), min: 14},
-		{width: widest(n, func(i int) string { return trackCell(v.branches[i].Ahead, v.branches[i].Behind) }), drop: 1},
+		{width: widest(n, func(i int) string { return trackPills(v.branches[i].Ahead, v.branches[i].Behind) }), drop: 1},
 		{width: widest(n, func(i int) string { return v.age(v.branches[i]) }), drop: 2},
 		{width: widest(n, func(i int) string { return sanitize(v.branches[i].Subject) }), min: 12, drop: 3, flex: true},
 	}
+}
+
+// prefWidth is the pane width that shows every column in full, with a
+// subject of at least 24 cells: the widths of the other columns, the gaps and
+// the pane's padding.
+func (v *branchesView) prefWidth() int {
+	n, w := 0, 0
+	for _, c := range v.cols {
+		switch {
+		case c.flex:
+			w += 24
+		case c.width > 0:
+			w += c.width
+		default:
+			continue
+		}
+		n++
+	}
+	if n == 0 {
+		return 0
+	}
+	return w + colGap*(n-1) + 4
 }
 
 func (v *branchesView) render(w int) string {
@@ -105,8 +141,25 @@ func (v *branchesView) render(w int) string {
 			icon, name = styleGreen.Render(icons.current), styleGreen.Render(name)
 		case b.IsRemote():
 			icon, name = styleDim.Render(icons.remote), styleDim.Render(name)
+		case v.isMerged(b):
+			name = styleDim.Render(name)
 		}
 		return strings.TrimRight(joinCells(widths, v.cols, icon, name+badges,
-			trackCell(b.Ahead, b.Behind), styleDim.Render(v.age(b)), styleDim.Render(sanitize(b.Subject))), " ")
+			trackPills(b.Ahead, b.Behind), ageStyle(b.Date, v.loaded).Render(v.age(b)), styleDim.Render(sanitize(b.Subject))), " ")
 	})
+}
+
+// ageStyle colors an age by freshness: under a day, up to 30 days, older. A
+// zero time has no age to judge and gets the middle bucket.
+func ageStyle(t, now time.Time) lipgloss.Style {
+	if t.IsZero() {
+		return styleAgeMid
+	}
+	switch d := now.Sub(t); {
+	case d < 24*time.Hour:
+		return styleAgeNew
+	case d <= 30*24*time.Hour:
+		return styleAgeMid
+	}
+	return styleAgeOld
 }

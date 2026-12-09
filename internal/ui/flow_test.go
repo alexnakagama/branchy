@@ -276,3 +276,18 @@ func TestStagingConflictedFileAsksFirst(t *testing.T) {
 		t.Errorf("file was staged without confirmation: %q", st)
 	}
 }
+
+func TestBranchDetailShowsChangedVsBase(t *testing.T) {
+	a, dir := startApp(t)
+	gitIn(t, dir, "switch", "-q", "-c", "topic")
+	if err := writeFile(dir, "b.txt", "b\n"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "add", "b.txt")
+	gitIn(t, dir, "commit", "-q", "-m", "add b")
+	gitIn(t, dir, "switch", "-q", "-")
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	press(t, a, "r")
+	selectBranch(t, a, "topic")
+	mustContain(t, a, "Commits not in HEAD", "add b", "+1", "across 1 files")
+}

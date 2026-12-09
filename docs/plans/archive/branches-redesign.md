@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Branches home redesign (M31)
 **Goal:** Make the Branches view (home) read at a glance: colored pills for branch state, freshness-colored ages, a list pane sized to its rows, and a detail pane with a header card, a diffstat vs base, and a styled commit list.   **ADR:** to write, `docs/decisions/0026-branches-redesign.md`
 

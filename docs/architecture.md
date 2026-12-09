@@ -51,7 +51,7 @@
   - `keys.go`, `styles.go` (glyphs, token classes), `theme.go` (palettes, styles, `SetTheme`), `msgs.go`, `text.go` (sanitizing).
 
 ## Screen layout
-Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. Each pane is padded one column inside its border; bodies are sized with `paneInner(w)`. When the list is empty, `geometry()` gives it the whole width and the detail pane is not drawn. `render()` builds the panes first, then a modal, the palette or help is composited on top of the dimmed panes (ADR 0024). The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
+Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. Each pane is padded one column inside its border; bodies are sized with `paneInner(w)`. On Branches the list is sized to its rows (`branchesView.prefWidth`, clamped to [28, width/2]); other views use 2/5. When the list is empty, `geometry()` gives it the whole width and the detail pane is not drawn. `render()` builds the panes first, then a modal, the palette or help is composited on top of the dimmed panes (ADR 0024). The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
 
 ## Mouse (M28)
 See [ADR 0023](decisions/0023-mouse-support.md). While `App.mouse` is on, `View` asks for `MouseModeCellMotion`.
@@ -143,6 +143,9 @@ See [ADR 0020](decisions/0020-log-graph.md). `loadLog` runs `ListGraph` in a Cmd
 
 ## Log redesign (M30)
 See [ADR 0025](decisions/0025-log-redesign.md). `logView.set` builds `logRow`s (`git.GraphRow` + box-drawing `glyphs` from `boxGraph` in `graphglyph.go`, or a `day` separator with a `dayMark` id). `GraphRow.Parents` (from `%P`) picks the commit dot. Pill chips come from `refChip`/`refChipsFit` and the `styleChip*` styles.
+
+## Branches redesign (M31)
+See [ADR 0026](decisions/0026-branches-redesign.md). The branch detail is drawn entirely by `detailResult.head` (`branchHead` card with `trackBar` and a `changed` row from `git.Compare`, then `branchCommits`), with `text` empty so the styles survive `prepareDetail`. A failed Compare only hides the stat row.
 
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

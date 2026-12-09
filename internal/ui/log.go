@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
@@ -200,9 +201,13 @@ func refChip(ref git.Ref, name string) string {
 	case git.RefTag:
 		icon, style, body, edge = icons.tag, styleRefTag, styleChipTag, styleChipEdgeTag
 	}
-	label := icon + " " + name
+	return pill(icon+" "+name, style, body, edge)
+}
+
+// pill draws label as a filled pill, or as [label] in plain without colors.
+func pill(label string, plain, body, edge lipgloss.Style) string {
 	if monochrome {
-		return style.Render("[" + label + "]")
+		return plain.Render("[" + label + "]")
 	}
 	return edge.Render(icons.pillLeft) + body.Render(label) + edge.Render(icons.pillRight)
 }

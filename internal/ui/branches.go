@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -91,33 +92,69 @@ func baseName(base string) string {
 	return strings.TrimPrefix(base, "refs/remotes/")
 }
 
-func plainTrack(b git.Branch) string {
-	var s string
-	if b.Ahead > 0 {
-		s += fmt.Sprintf(" %s%d", icons.ahead, b.Ahead)
+// trackBar draws ahead and behind as a bar of w cells, one cell per commit
+// (scaled down when they don't fit) and followed by the counts. It is "" when
+// both are 0, and text only without colors.
+func trackBar(ahead, behind, w int) string {
+	if ahead <= 0 && behind <= 0 {
+		return ""
 	}
-	if b.Behind > 0 {
-		s += fmt.Sprintf(" %s%d", icons.behind, b.Behind)
+	var parts []string
+	if ahead > 0 {
+		parts = append(parts, fmt.Sprintf("%d ahead", ahead))
 	}
-	if b.Gone {
-		s += " gone"
+	if behind > 0 {
+		parts = append(parts, fmt.Sprintf("%d behind", behind))
 	}
-	return s
+	text := strings.Join(parts, " · ")
+	if monochrome || w <= 0 {
+		return text
+	}
+	a, b := ahead, behind
+	if total := a + b; total > w {
+		a, b = a*w/total, b*w/total
+		if ahead > 0 && a == 0 {
+			a = 1
+		}
+		if behind > 0 && b == 0 {
+			b = 1
+		}
+		for a+b > w {
+			if a >= b {
+				a--
+			} else {
+				b--
+			}
+		}
+	}
+	bar := styleGreen.Render(strings.Repeat("█", a)) + styleYellow.Render(strings.Repeat("█", b)) +
+		styleDim.Render(strings.Repeat("░", w-a-b))
+	return bar + " " + text
 }
 
-// branchHead draws the summary of a branch.
-func branchHead(b git.Branch, base string, merged bool) func(width int) []string {
+// branchHead draws the card of a branch: its name as a pill, the upstream with
+// a track bar, and the change totals against the base.
+func branchHead(b git.Branch, base string, merged bool, stat *git.Comparison) func(width int) []string {
 	return func(width int) []string {
-		rows := []kvRow{{key: "branch", val: []piece{{b.Name, styleRefHead}, {b.Hash, styleYellow}}}}
+		body, edge, plain := styleChipLocal, styleChipEdgeLocal, styleRefLocal
+		if b.Current {
+			body, edge, plain = styleChipHead, styleChipEdgeHead, styleRefHead
+		}
+		rows := []kvRow{{key: "branch", val: []piece{{b.Name, plain}, {b.Hash, styleYellow}}}}
 		if b.Upstream != "" {
 			up := []piece{{b.Upstream, styleRed}}
-			if track := strings.TrimSpace(plainTrack(b)); track != "" {
-				up = append(up, piece{track, styleCyan})
+			if b.Gone {
+				up = append(up, piece{"gone", styleRed})
 			}
 			rows = append(rows, kvRow{key: "upstream", val: up})
 		}
 		if !b.Date.IsZero() {
 			rows = append(rows, kvRow{key: "latest", val: []piece{{relTime(b.Date) + " ·", styleDim}, {text: b.Subject}}})
+		}
+		if stat != nil && stat.TotalFiles > 0 {
+			rows = append(rows, kvRow{key: "changed", val: []piece{
+				{fmt.Sprintf("+%d", stat.Added), styleGreen}, {fmt.Sprintf("−%d", stat.Deleted), styleRed},
+				{fmt.Sprintf("across %d files", stat.TotalFiles), styleDim}}})
 		}
 		switch {
 		case base != "" && merged:
@@ -128,8 +165,25 @@ func branchHead(b git.Branch, base string, merged bool) func(width int) []string
 		if b.Elsewhere() {
 			rows = append(rows, kvRow{key: "worktree", val: []piece{{text: b.Worktree}}, path: true})
 		}
-		return append(kvBlock(rows, width), "")
+		out := kvBlock(rows, width)
+		if bar := trackBar(b.Ahead, b.Behind, 6); bar != "" && b.Upstream != "" {
+			// Under the upstream value; the bar carries colors, so it skips kvBlock.
+			line := strings.Repeat(" ", maxKeyWidth(rows)+2) + bar
+			out = append(out[:2], append([]string{fit(line, width)}, out[2:]...)...)
+		}
+		// The name is a pill: kvBlock sanitizes pieces, so it is drawn here.
+		name := pill(sanitize(b.Name), plain, body, edge)
+		out[0] = fit(styleDim.Render(padTo("branch", maxKeyWidth(rows)))+"  "+name+" "+styleYellow.Render(sanitize(b.Hash)), width)
+		return append(out, "")
 	}
+}
+
+func maxKeyWidth(rows []kvRow) int {
+	w := 0
+	for _, r := range rows {
+		w = max(w, displayWidth(r.key))
+	}
+	return w
 }
 
 // commitList is a heading and one line per commit, for the branch and worktree
@@ -143,6 +197,33 @@ func commitList(heading string, commits []git.Commit) string {
 	return sb.String()
 }
 
+// branchCommits draws commits under a section rule: a dim day label whenever
+// the day changes, then one line per commit with a dot, the short hash, the
+// subject, and the author and age at the right edge. Fields are sanitized.
+func branchCommits(heading string, commits []git.Commit, now time.Time, width int) []string {
+	out := []string{sectionRule(heading, len(commits), width)}
+	var day string
+	for _, c := range commits {
+		if d := dayLabel(c.Date, now); d != day {
+			day = d
+			out = append(out, styleDim.Render(fit(day, width)))
+		}
+		left := "  " + styleYellow.Render("●") + " " + styleYellow.Render(sanitize(c.Short)) + " "
+		right := styleDim.Render(shortName(c.Author)) + " " + ageStyle(c.Date, now).Render(relSince(c.Date, now))
+		room := width - ansi.StringWidth(left) - ansi.StringWidth(right) - 1
+		subject := sanitize(c.Subject)
+		if room < 8 {
+			// Too narrow for a right edge: the subject gets the line.
+			out = append(out, fit(left+subject, width))
+			continue
+		}
+		subject = fit(subject, room)
+		pad := strings.Repeat(" ", max(room-ansi.StringWidth(subject), 0)+1)
+		out = append(out, left+subject+pad+right)
+	}
+	return out
+}
+
 // branchDetail shows the selected branch's summary and its commits: those in
 // HEAD..branch, or the recent history when there are none.
 func (a *App) branchDetail() (string, string, detailLoader) {
@@ -152,7 +233,8 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	}
 	g := a.git
 	head := a.br.head
-	base, merged := baseName(a.br.base), a.br.isMerged(b)
+	baseRef := a.br.base
+	base, merged := baseName(baseRef), a.br.isMerged(b)
 	key := fmt.Sprintf("branch:%s@%s/%s/%s/%t", b.Ref, b.Hash, head, base, merged)
 	if b.Elsewhere() {
 		key += "/" + b.Worktree
@@ -177,7 +259,22 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 				return detailResult{}, err
 			}
 		}
-		return detailResult{text: commitList(heading, commits), head: branchHead(b, base, merged)}, nil
+		// The totals against the base are a bonus: any failure but a cancel
+		// just hides the row.
+		var stat *git.Comparison
+		if baseRef != "" && !merged && b.Ref != baseRef {
+			c, err := g.Compare(ctx, baseRef, b.Ref)
+			if errors.Is(err, context.Canceled) {
+				return detailResult{}, err
+			}
+			if err == nil {
+				stat = &c
+			}
+		}
+		card := branchHead(b, base, merged, stat)
+		return detailResult{head: func(w int) []string {
+			return append(card(w), branchCommits(heading, commits, time.Now(), w)...)
+		}}, nil
 	}
 	return key, sanitize(b.Name), load
 }

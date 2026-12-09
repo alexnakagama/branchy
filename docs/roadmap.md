@@ -244,6 +244,13 @@ Box-drawing graph with commit dots, pill ref chips, dimmed short author and age,
 
 Out of scope for M30: a layout of our own, collapsing merged branches, an author color per person.
 
+## M31: Branches redesign (implemented, see [ADR 0026](decisions/0026-branches-redesign.md))
+The detailed plan is [plans/archive/branches-redesign.md](plans/archive/branches-redesign.md).
+
+Pills for `gone`, `merged`, `wt` and ahead/behind, ages colored by freshness, a list pane sized to its rows, and a detail pane with a header card, a diffstat vs base and a commit list with dots and day separators.
+
+Out of scope for M31: graph lanes in the detail, a content-aware split for other views, a smooth age gradient.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

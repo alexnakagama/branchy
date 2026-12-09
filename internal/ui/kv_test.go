@@ -113,7 +113,7 @@ func TestBranchDetailFitsSmallestTerminal(t *testing.T) {
 		Subject: strings.Repeat("subject ", 20), Date: time.Unix(1700000000, 0)}
 	_, cmd := a.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
 	drain(t, a, cmd)
-	for _, r := range branchHead(b, "main", true)(a.dt.vp.Width()) {
+	for _, r := range branchHead(b, "main", true, nil)(a.dt.vp.Width()) {
 		if ansi.StringWidth(r) > a.dt.vp.Width() {
 			t.Errorf("too wide: %q", ansi.Strip(r))
 		}
@@ -128,4 +128,86 @@ func TestBranchDetailFitsSmallestTerminal(t *testing.T) {
 		}
 	}
 	mustContain(t, a, "branch", "latest", "Recent commits")
+}
+
+func TestTrackBar(t *testing.T) {
+	if got := trackBar(0, 0, 6); got != "" {
+		t.Errorf("both zero = %q", got)
+	}
+	if got := ansi.Strip(trackBar(4, 2, 6)); got != "██████ 4 ahead · 2 behind" {
+		t.Errorf("bar = %q", got)
+	}
+	if got := ansi.Strip(trackBar(1, 0, 6)); got != "█░░░░░ 1 ahead" {
+		t.Errorf("bar = %q", got)
+	}
+	if got := ansi.Strip(trackBar(100, 1, 6)); !strings.HasPrefix(got, "██████ ") {
+		t.Errorf("scaled bar = %q", got)
+	}
+	was := monochrome
+	monochrome = true
+	defer func() { monochrome = was }()
+	if got := trackBar(4, 2, 6); got != "4 ahead · 2 behind" {
+		t.Errorf("monochrome = %q", got)
+	}
+}
+
+func TestBranchHeadCard(t *testing.T) {
+	b := git.Branch{Ref: "refs/heads/x", Name: "x", Hash: "abc1234", Upstream: "origin/x", Ahead: 4, Behind: 2,
+		Subject: "do it", Date: time.Unix(1700000000, 0), Current: true}
+	stat := &git.Comparison{Added: 10, Deleted: 3, TotalFiles: 2}
+	var rows []string
+	for _, r := range branchHead(b, "main", false, stat)(60) {
+		rows = append(rows, ansi.Strip(r))
+	}
+	all := strings.Join(rows, "\n")
+	for _, want := range []string{"x", "abc1234", "4 ahead · 2 behind", "+10 −3 across 2 files", "base"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if strings.Index(all, "origin/x") > strings.Index(all, "4 ahead") {
+		t.Errorf("bar above upstream:\n%s", all)
+	}
+	for _, r := range branchHead(b, "main", false, nil)(60) {
+		if strings.Contains(ansi.Strip(r), "changed") {
+			t.Errorf("stat row without stat: %q", r)
+		}
+	}
+}
+
+func TestBranchCommits(t *testing.T) {
+	now := time.Date(2026, 12, 9, 15, 0, 0, 0, time.Local)
+	commits := []git.Commit{
+		{Short: "aaa1111", Subject: "first thing", Author: "Ann Lee", Date: now.Add(-time.Hour)},
+		{Short: "bbb2222", Subject: "second\x1b[31m thing " + strings.Repeat("long ", 30), Author: "Bob", Date: now.Add(-2 * time.Hour)},
+		{Short: "ccc3333", Subject: "old", Author: "Cy", Date: now.Add(-72 * time.Hour)},
+	}
+	for _, w := range []int{20, 30, 60} {
+		rows := branchCommits("Recent commits", commits, now, w)
+		for _, r := range rows {
+			if ansi.StringWidth(r) > w {
+				t.Errorf("w=%d too wide: %q", w, ansi.Strip(r))
+			}
+			if strings.Contains(ansi.Strip(r), "\x1b") {
+				t.Errorf("escape leaked: %q", r)
+			}
+		}
+	}
+	rows := branchCommits("Recent commits", commits, now, 60)
+	var got []string
+	for _, r := range rows {
+		got = append(got, ansi.Strip(r))
+	}
+	all := strings.Join(got, "\n")
+	if strings.Count(all, "Today") != 1 {
+		t.Errorf("want one Today separator:\n%s", all)
+	}
+	for _, want := range []string{"Recent commits", "● aaa1111 first thing", "Ann", "Bob", "● ccc3333"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if len(got) != 6 {
+		t.Errorf("%d rows, want 6 (rule, 2 days, 3 commits):\n%s", len(got), all)
+	}
 }

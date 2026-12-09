@@ -28,6 +28,11 @@ func (a *App) geometry() (leftW, rightW, bodyH int) {
 		// Nothing to show beside an empty list: it takes the whole width.
 		return a.width, 0, bodyH
 	}
+	if a.view == viewBranches {
+		// The list takes what its rows need, up to half the width.
+		leftW = min(max(a.br.prefWidth(), 28), a.width/2, a.width-20)
+		return leftW, a.width - leftW, bodyH
+	}
 	leftW = min(max(a.width*2/5, 28), a.width-20)
 	rightW = a.width - leftW
 	return

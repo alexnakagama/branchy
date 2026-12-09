@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
@@ -63,8 +64,8 @@ func TestBranchRowColumns(t *testing.T) {
 		width     int
 		want, not []string
 	}{
-		{100, []string{"↑2 ↓1", "just now", "local tip", " gone"}, nil},
-		{26, []string{" gone", "↑2 ↓1", "…"}, []string{"just now", "local tip"}},
+		{100, []string{"↑2", "↓1", "just now", "local tip", "gone"}, nil},
+		{26, []string{"gone", "…"}, []string{"↑2", "↓1", "just now", "local tip"}},
 	} {
 		out := v.render(tc.width)
 		if strings.Contains(out, "\x1b]0") || strings.Contains(out, "\x07") {
@@ -112,5 +113,35 @@ func TestBranchHeadingsCountAndRule(t *testing.T) {
 	}
 	if w := ansi.StringWidth(sectionRule("Remote", 12, 5)); w > 5 {
 		t.Errorf("narrow sectionRule width = %d", w)
+	}
+}
+
+func TestAgeStyle(t *testing.T) {
+	now := time.Date(2026, 1, 31, 12, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		at   time.Time
+		want lipgloss.Style
+	}{
+		"hour":  {now.Add(-time.Hour), styleAgeNew},
+		"week":  {now.Add(-7 * 24 * time.Hour), styleAgeMid},
+		"month": {now.Add(-30 * 24 * time.Hour), styleAgeMid},
+		"old":   {now.Add(-31 * 24 * time.Hour), styleAgeOld},
+		"zero":  {time.Time{}, styleAgeMid},
+	} {
+		if got := ageStyle(tc.at, now).Render("x"); got != tc.want.Render("x") {
+			t.Errorf("%s: %q, want %q", name, got, tc.want.Render("x"))
+		}
+	}
+}
+
+func TestBranchRowPillsMonochrome(t *testing.T) {
+	restoreTheme(t)
+	monochrome = true
+	v := sampleView(20)
+	got := ansi.Strip(v.render(100))
+	for _, s := range []string{"[gone]", "[↑2]", "[↓1]"} {
+		if !strings.Contains(got, s) {
+			t.Errorf("missing %q:\n%s", s, got)
+		}
 	}
 }

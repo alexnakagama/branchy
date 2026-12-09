@@ -66,7 +66,7 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 
 A branch checked out in another worktree carries a dim `wt` tag and the detail pane shows the path. `enter` and `d`/`D` refuse it with "checked out in <path>", and cleanup never lists it. Merge, rebase, cherry-pick, compare and rename work as usual.
 
-Branches already merged into the default branch carry a dim `merged` tag. The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
+Branches already merged into the default branch carry a `merged` pill (their names are dimmed). The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
 
 Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not red (or clears them; red rows are ticked one by one), `enter` accepts (needs at least one tick), `esc` cancels. If a branch moved after the scan, or is checked out now, it is kept and named in the error.
 
