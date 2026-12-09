@@ -291,9 +291,9 @@ func TestFooterNamesErrorsWithoutColor(t *testing.T) {
 	}
 }
 
-// A focused pane's title is a pill with caps, in exactly the width of a plain
-// title's edge; without colors the title keeps its ▸ mark instead.
-func TestPaneTitlePill(t *testing.T) {
+// A focused pane's title is plain bold text, never a pill, in exactly the
+// width of the edge; without colors the title keeps its ▸ mark instead.
+func TestPaneTitleNoPill(t *testing.T) {
 	restoreTheme(t)
 	for _, title := range []string{"Branches", styleBorderTitle.Render("Branches") + styleDim.Render(" (2)"), strings.Repeat("long ", 20), "分支分支分支"} {
 		for _, w := range []int{12, 24, 40} {
@@ -301,8 +301,8 @@ func TestPaneTitlePill(t *testing.T) {
 			if got := ansi.StringWidth(top); got != w {
 				t.Errorf("%q w=%d: top is %d wide: %q", title, w, got, ansi.Strip(top))
 			}
-			if plain := ansi.Strip(top); !strings.Contains(plain, icons.pillLeft) || !strings.Contains(plain, icons.pillRight) {
-				t.Errorf("%q w=%d: no pill caps: %q", title, w, plain)
+			if plain := ansi.Strip(top); strings.Contains(plain, icons.pillLeft) || strings.Contains(plain, icons.pillRight) {
+				t.Errorf("%q w=%d: pill caps: %q", title, w, plain)
 			}
 		}
 	}

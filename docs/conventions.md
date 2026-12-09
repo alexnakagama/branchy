@@ -96,7 +96,7 @@
 - Badges and ahead/behind are pills from `pill()` (`log.go`), `[text]` in monochrome. Ages use `ageStyle` (under 24 h, up to 30 days, older); the text still states the age.
 - Never say something with color alone. Where nothing else shows it, add a cue when `monochrome` is set.
 - Token colors are `palette.syntax`, one per `tokClass`; chroma only lexes (`syntax.go`). Repository content is untrusted input to the lexer: keep the size limits, the time budget, the recover and the token check, and call the lexer through `highlightWithin` (ADR 0018).
-- A pane's title sits on its top border (`pane`); the body has no title row. The focused pane's title is a pill (`paneTop`); monochrome keeps the `▸` of `focusTitle`.
+- A pane's title sits on its top border (`pane`); the body has no title row. The focused pane's title is bold, not a pill (`paneTop`); monochrome keeps the `▸` of `focusTitle`.
 - Padding lives in `pane()` only (`Padding(0,1)`). Size bodies with `paneInner(w)` (`w-4`) and never pad inside a view (ADR 0024).
 - The selected row is a background tint (`styleSelected`, `styleSelectedBlur` when the detail pane has focus); monochrome uses `Reverse`+bold, or bold when unfocused. Section headings are drawn with `sectionRule`.
 - Dialogs, the palette and help are drawn with `overlay(dimmed(panes), box, w, h)` (`overlay.go`), never `lipgloss.Place` over a blank body. Under `NO_COLOR` the base is only stripped and the dialog gets a drop shadow.

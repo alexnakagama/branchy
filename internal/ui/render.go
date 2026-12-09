@@ -204,19 +204,13 @@ func focusTitle(title string) string {
 	return mark + " " + title
 }
 
-// paneTop is "╭─ title ───╮", w cells wide. The title of a focused pane is a
-// pill, "╭─▐title▌───╮", unless colors are off: there focusTitle marks it.
+// paneTop is "╭─ title ───╮", w cells wide. The title of a focused pane is
+// bold, unless colors are off: there focusTitle marks it.
 func paneTop(title string, w int, edge lipgloss.Style, focused bool) string {
 	b := lipgloss.RoundedBorder()
 	inner := w - 2
 	if focused && !monochrome && ansi.Strip(title) != "" {
-		// The pill's caps take the place of the spaces around a plain title.
-		text := fit(ansi.Strip(title), inner-3-2)
-		if text != "" {
-			rest := inner - 1 - lipgloss.Width(text) - 2
-			return edge.Render(b.TopLeft+b.Top) + styleTabEdge.Render(icons.pillLeft) + styleTabOn.Render(text) +
-				styleTabEdge.Render(icons.pillRight) + edge.Render(strings.Repeat(b.Top, max(rest, 0))+b.TopRight)
-		}
+		title = styleBold.Render(ansi.Strip(title))
 	}
 	// "─ " before the title and " " after it.
 	if title = fit(title, inner-3); title == "" {
