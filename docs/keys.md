@@ -109,7 +109,7 @@ Works on plain modifications of tracked files. Untracked, conflicted, binary, ne
 Hunk mode ends by itself when the selection moves to another file or section (for example after staging the last hunk), so a repeated key press can't act on it unseen. Hunks past the display cap (5000 lines) can't be selected; use the whole-file keys.
 
 ## Log
-The newest 500 commits with git's `--graph` lanes, one color per lane, and a chip for each branch, remote branch and tag on a commit (the icon tells the kinds apart). The title says whether it lists `HEAD` or `all`.
+The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`●` commit, `○` merge, `◉` HEAD), one color per lane, and a pill for each branch, remote branch and tag on a commit (the icon tells the kinds apart; `[name]` without colors). The author is shown by first name, dimmed, and `── Today ──` style day separators split the list. The title says whether it lists `HEAD` or `all`.
 
 | Key | Action |
 |---|---|
@@ -120,7 +120,7 @@ The newest 500 commits with git's `--graph` lanes, one color per lane, and a chi
 
 `y` sends the hash to the terminal with OSC 52. Some terminals ignore it, and tmux needs `set -g set-clipboard on`; branchy gets no answer, so it says "copied" either way.
 
-Rows that only join lanes can't be selected. A filter hides them, so the lanes of the matching commits look broken. A wide graph is cut with `…`. `/` also matches the names on the chips.
+Rows that only join lanes, and day separators, can't be selected. A filter hides them, so the lanes of the matching commits look broken. A wide graph is cut with `…`. `/` also matches the names on the chips.
 
 ## Stash
 | Key | Action |

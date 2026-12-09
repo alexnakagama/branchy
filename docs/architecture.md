@@ -141,5 +141,8 @@ Syntax colors (M24, [ADR 0018](decisions/0018-syntax-highlighting.md)) come from
 ## Log graph (M21)
 See [ADR 0020](decisions/0020-log-graph.md). `loadLog` runs `ListGraph` in a Cmd, on every refresh and on `a`. `logMsg` carries `logView.seq`, its own generation, so `a` doesn't drop the rest of a refresh still running. Rows that only join lanes are `listModel.skip` rows.
 
+## Log redesign (M30)
+See [ADR 0025](decisions/0025-log-redesign.md). `logView.set` builds `logRow`s (`git.GraphRow` + box-drawing `glyphs` from `boxGraph` in `graphglyph.go`, or a `day` separator with a `dayMark` id). `GraphRow.Parents` (from `%P`) picks the commit dot. Pill chips come from `refChip`/`refChipsFit` and the `styleChip*` styles.
+
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.
