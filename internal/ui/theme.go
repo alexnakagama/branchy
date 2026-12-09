@@ -307,5 +307,6 @@ func applyPalette(p palette) {
 		Button:       fg(colDim),
 		ButtonActive: bold(colAccent).Reverse(true),
 		Danger:       bold(colRed).Reverse(true),
+		Section:      sectionRule,
 	}
 }

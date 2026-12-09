@@ -18,6 +18,9 @@ type Theme struct {
 	// nil keeps Bubbles' own styles, which are made for a dark background.
 	Input *textinput.Styles
 	Area  *textarea.Styles
+	// Section draws a section heading w cells wide, with a count unless n is
+	// negative; nil leaves the heading as a dim line.
+	Section func(title string, n, w int) string
 }
 
 // Result is the outcome of feeding a key to a modal.

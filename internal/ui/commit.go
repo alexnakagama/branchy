@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,6 +31,7 @@ func (a *App) openEditor(title, initial string, amend bool) tea.Cmd {
 		return nil
 	}
 	e, cmd := components.NewEditor(theme, title, initial)
+	e.Header = []string{branchLine(a.repo)}
 	op := opCommit
 	if amend {
 		op = opAmend
@@ -92,23 +94,53 @@ func (a *App) onStaged(m stagedMsg) tea.Cmd {
 	}
 	if n := len(m.files); n > 0 {
 		e := a.modal.editor
-		e.FooterTitle, e.Footer, e.FooterTotal = plural(n, "file")+" staged", stagedRows(m.files), n
+		var added, deleted int
+		for _, f := range m.files {
+			added, deleted = added+f.Added, deleted+f.Deleted
+		}
+		e.Header = append(e.Header, styleDim.Render(plural(n, "file")+" ")+
+			styleGreen.Render(fmt.Sprintf("+%d", added))+" "+styleRed.Render(fmt.Sprintf("−%d", deleted)))
+		e.FooterTitle, e.FooterTotal = "Staged", n
+		e.Footer, e.FooterRight = stagedRows(withCodes(m.files, a.repo.Files))
 	}
 	return nil
 }
 
-// stagedRows is one "+added -deleted path" line per staged file, capped.
-func stagedRows(files []git.ChangedFile) []string {
-	n := min(len(files), maxStagedRows)
-	rows := make([]string, 0, n)
-	for _, f := range files[:n] {
-		counts := fmt.Sprintf("+%d -%d", f.Added, f.Deleted)
-		if f.Binary {
-			counts = "binary"
+// withCodes fills in the status letter of each staged file, which the line
+// counts don't carry, from the index column of the last status.
+func withCodes(files []git.ChangedFile, status []git.FileChange) []git.ChangedFile {
+	codes := make(map[string]string, len(status))
+	for _, f := range status {
+		if f.Staged() {
+			codes[f.Path] = string(f.X)
 		}
-		rows = append(rows, counts+" "+sanitize(f.Path))
 	}
-	return rows
+	out := slices.Clone(files)
+	for i := range out {
+		out[i].Status = codes[out[i].Path]
+	}
+	return out
+}
+
+// stagedRows is one row per staged file, capped: the status letter, icon and
+// path on the left, the line counts on the right.
+func stagedRows(files []git.ChangedFile) (left, right []string) {
+	n := min(len(files), maxStagedRows)
+	left, right = make([]string, 0, n), make([]string, 0, n)
+	for _, f := range files[:n] {
+		// A file the status doesn't know yet keeps its column blank.
+		code := " "
+		if f.Status != "" {
+			code = styleGreen.Render(sanitize(f.Status))
+		}
+		row := code + " "
+		if icon := fileIcon(f.Path); icon != "" {
+			row += icon + " "
+		}
+		left = append(left, row+sanitize(f.Path))
+		right = append(right, fileCounts(f))
+	}
+	return left, right
 }
 
 // startAmend loads the last message, then opens the editor with it.

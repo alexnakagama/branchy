@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -30,10 +31,37 @@ func editorValue(t *testing.T, a *App) string {
 	return a.modal.editor.Value()
 }
 
+// editorBox is the editor modal alone, without the screen behind it.
+func editorBox(t *testing.T, a *App) string {
+	t.Helper()
+	editorValue(t, a)
+	return ansi.Strip(a.modal.editor.View(theme, 100, 40))
+}
+
+// lineWith is the first line of s that contains sub, or "".
+func lineWith(s, sub string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, sub) {
+			return l
+		}
+	}
+	return ""
+}
+
 func TestCommitEditorShowsStagedAndKeepsDraft(t *testing.T) {
 	a, dir := stagedApp(t)
 	press(t, a, "c")
-	mustContain(t, a, "1 file staged", "+2 -0 b.txt", "subject 0/72")
+	mustContain(t, a, "subject 0/72")
+	box := editorBox(t, a)
+	for _, want := range []string{"main", "1 file +2 −0", "Staged ─", "b.txt", "+2 −0"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("editor missing %q:\n%s", want, box)
+		}
+	}
+	// The row carries the status letter and ends in its line counts.
+	if row := lineWith(box, "b.txt"); !strings.Contains(row, "A ") || strings.Index(row, "+2") < strings.Index(row, "b.txt") {
+		t.Errorf("staged row = %q", row)
+	}
 	typeText(t, a, "my draft")
 	press(t, a, "esc")
 	press(t, a, "c")
@@ -46,6 +74,9 @@ func TestCommitEditorShowsStagedAndKeepsDraft(t *testing.T) {
 	press(t, a, "A")
 	if got := editorValue(t, a); got != "first" {
 		t.Fatalf("amend = %q", got)
+	}
+	if box := editorBox(t, a); !strings.Contains(box, "main") || strings.Contains(box, "1 file") {
+		t.Errorf("amend card should hold only the branch line:\n%s", box)
 	}
 	typeText(t, a, "x")
 	press(t, a, "esc")

@@ -249,6 +249,43 @@ func TestEditorSubjectAndFooter(t *testing.T) {
 	}
 }
 
+func TestEditorHeaderRightCellsAndSection(t *testing.T) {
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2)
+	var sectionW, sectionN int
+	theme := Theme{Box: box, Section: func(title string, n, w int) string {
+		sectionN, sectionW = n, w
+		return "== " + title
+	}}
+	e, _ := NewEditor(theme, "Commit message", "s\nb")
+	e.Header = []string{"main-branch", "3 files"}
+	e.FooterTitle = "Staged"
+	for range 100 {
+		e.Footer = append(e.Footer, "M "+strings.Repeat("p", 200))
+		e.FooterRight = append(e.FooterRight, "+12 −3")
+	}
+	for _, height := range []int{13, 18, 28, 60} {
+		out := ansi.Strip(e.View(theme, 100, height))
+		if !strings.Contains(out, "main-branch") || !strings.Contains(out, "3 files") {
+			t.Errorf("height %d: no header:\n%s", height, out)
+		}
+		if h := lipgloss.Height(out); h > height {
+			t.Errorf("height %d: box is %d rows:\n%s", height, h, out)
+		}
+	}
+
+	// A width of 40 leaves the editor its minimum of 30 cells.
+	out := ansi.Strip(e.View(theme, 40, 30))
+	if !strings.Contains(out, "…  +12 −3") && !strings.Contains(out, "… +12 −3") {
+		t.Errorf("right cell cut:\n%s", out)
+	}
+	if !strings.Contains(out, "== Staged") || sectionW != 30 || sectionN != -1 {
+		t.Errorf("section n=%d w=%d:\n%s", sectionN, sectionW, out)
+	}
+	if w := lipgloss.Width(out); w != 30+box.GetHorizontalFrameSize() {
+		t.Errorf("box is %d wide:\n%s", w, out)
+	}
+}
+
 // The "more" line counts the items hidden, not the rows.
 func TestEditorFooterCount(t *testing.T) {
 	e := Editor{FooterTitle: "1000 files staged", FooterTotal: 1000}
@@ -256,16 +293,16 @@ func TestEditorFooterCount(t *testing.T) {
 		e.Footer = append(e.Footer, "f")
 	}
 	for n, want := range map[int]string{3: "…and 999 more", 2: "…and 1000 more", 500: "…and 800 more"} {
-		rows := e.footerRows(n)
+		rows := e.footerRows(n, lipgloss.NewStyle())
 		if got := rows[len(rows)-1]; got != want {
 			t.Errorf("%d rows: %q, want %q", n, got, want)
 		}
 	}
 	one := Editor{FooterTitle: "1 file staged", Footer: []string{"f"}}
-	if got := one.footerRows(1); len(got) != 1 || got[0] != "1 file staged" {
+	if got := one.footerRows(1, lipgloss.NewStyle()); len(got) != 1 || got[0] != "1 file staged" {
 		t.Errorf("one row: %q", got)
 	}
-	if got := one.footerRows(2); len(got) != 2 || got[1] != "f" {
+	if got := one.footerRows(2, lipgloss.NewStyle()); len(got) != 2 || got[1] != "f" {
 		t.Errorf("two rows: %q", got)
 	}
 }

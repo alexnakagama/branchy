@@ -18,11 +18,16 @@ type Editor struct {
 	Title string
 	// Submit names what ctrl+s does; "commit" when empty.
 	Submit string
-	// FooterTitle and Footer (one line per item) are shown dim under the
-	// editor, as many items as fit. FooterTotal counts the items when Footer
-	// holds only the first of them. All lines must already be sanitized.
+	// Header lines are shown between the title and the text.
+	Header []string
+	// FooterTitle and Footer (one line per item) are shown under the editor,
+	// as many items as fit. FooterRight holds a right-aligned cell per item.
+	// FooterTotal counts the items when Footer holds only the first of them.
+	// All lines must already be sanitized, and Header, Footer and FooterRight
+	// already styled.
 	FooterTitle string
 	Footer      []string
+	FooterRight []string
 	FooterTotal int
 	area        textarea.Model
 	err         string
@@ -87,8 +92,8 @@ func (e Editor) View(t Theme, width, height int) string {
 	}
 
 	// What the box needs besides the text area and the footer: its frame, the
-	// title, the status lines and the key help.
-	fixed := t.Box.GetVerticalFrameSize() + len(status) + 2
+	// title, the header, the status lines and the key help.
+	fixed := t.Box.GetVerticalFrameSize() + len(e.Header) + len(status) + 2
 	// Leave a few rows for the footer before the text area takes its share.
 	reserve := len(e.Footer)
 	if e.FooterTitle != "" {
@@ -96,9 +101,32 @@ func (e Editor) View(t Theme, width, height int) string {
 	}
 	e.area.SetHeight(min(max(height-fixed-min(reserve, 4), 3), 12))
 
-	parts := append([]string{t.Title.Render(e.Title), e.area.View()}, status...)
-	for _, l := range e.footerRows(height - fixed - e.area.Height()) {
-		parts = append(parts, t.Dim.Render(ansi.Truncate(l, w, "…")))
+	parts := []string{t.Title.Render(e.Title)}
+	for _, l := range e.Header {
+		parts = append(parts, ansi.Truncate(l, w, "…"))
+	}
+	parts = append(parts, e.area.View())
+	parts = append(parts, status...)
+
+	// e is a copy, so the footer can be laid out in place for this width.
+	if e.FooterTitle != "" {
+		if t.Section != nil {
+			e.FooterTitle = t.Section(e.FooterTitle, -1, w)
+		} else {
+			e.FooterTitle = t.Dim.Render(e.FooterTitle)
+		}
+	}
+	footer := make([]string, len(e.Footer))
+	for i, l := range e.Footer {
+		var right string
+		if i < len(e.FooterRight) {
+			right = e.FooterRight[i]
+		}
+		footer[i] = alignRight(l, right, w)
+	}
+	e.Footer = footer
+	for _, l := range e.footerRows(height-fixed-e.area.Height(), t.Dim) {
+		parts = append(parts, ansi.Truncate(l, w, "…"))
 	}
 	submit := e.Submit
 	if submit == "" {
@@ -108,9 +136,20 @@ func (e Editor) View(t Theme, width, height int) string {
 	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
 }
 
-// footerRows is the footer cut to n lines, the last one saying how many items
-// were left out.
-func (e Editor) footerRows(n int) []string {
+// alignRight puts right at the end of a w-cell row, cutting left to make room
+// for it.
+func alignRight(left, right string, w int) string {
+	if right == "" {
+		return ansi.Truncate(left, w, "…")
+	}
+	rw := ansi.StringWidth(right)
+	left = ansi.Truncate(left, max(w-rw-1, 0), "…")
+	return left + strings.Repeat(" ", max(w-rw-ansi.StringWidth(left), 1)) + right
+}
+
+// footerRows is the footer cut to n lines, the last one saying, in the more
+// style, how many items were left out.
+func (e Editor) footerRows(n int, more lipgloss.Style) []string {
 	var rows []string
 	if e.FooterTitle != "" && n > 0 {
 		rows = append(rows, e.FooterTitle)
@@ -125,5 +164,5 @@ func (e Editor) footerRows(n int) []string {
 	}
 	shown := min(n-1, len(e.Footer))
 	rows = append(rows, e.Footer[:shown]...)
-	return append(rows, fmt.Sprintf("…and %d more", total-shown))
+	return append(rows, more.Render(fmt.Sprintf("…and %d more", total-shown)))
 }

@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Commit editor redesign
 **Goal:** Give the commit editor (`c` in Status, and `A` for amend) the M33 Status look: a summary card under the title, a `Staged` section rule, and colored staged rows with code, icon, path and right-aligned `+N −N`. Visual only.   **ADR:** write `docs/decisions/0029-commit-redesign.md` at the end; builds on [0016](../../decisions/0016-commit-push-ux.md) and [0028](../../decisions/0028-status-redesign.md)
 

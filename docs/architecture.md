@@ -39,7 +39,7 @@
   - `hunks.go`: hunk mode of the Status diff pane (`hunkState`, kept in `statusView.hunk`: selection, gutter, keys, refusals).
   - `integrate.go`: merge/rebase preflight and preview confirm (`m`/`b`), continue/skip (`C`/`S`), and the in-progress banner.
   - `resolve.go`: conflicted files in Status: `sideText` and the `O`/`T` confirm, and the `e` editor round trip.
-  - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker and the rebase offer after a rejection (`branchesView.rebaseOnto`). `force.go`: the `F` preview and confirm. `commit.go`: the `c`/`A` editor and the draft (`statusView.draft`).
+  - `remote.go`: the `u` prompt, deleting a branch on its remote, and `P` with its remote picker and the rebase offer after a rejection (`branchesView.rebaseOnto`). `force.go`: the `F` preview and confirm. `commit.go`: the `c`/`A` editor, its summary card and staged rows (`stagedRows`, ADR 0029), and the draft (`statusView.draft`).
   - `irebase.go`: the interactive rebase view (`viewRebase`, `App.rb`) and its keys; `irebase_reword.go`: the message editor; `irebase_confirm.go`: the `enter` confirm.
   - `fixup.go`: `M` in Status: refusal, the keys of the view's fixup mode, and the confirm.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
@@ -49,7 +49,7 @@
   - `tags.go`: the Tags view (`viewTags`, `App.tg`), its `n`/`d`/`D`/`P` actions, `openTagCreate` (shared with `t` in Log and Branches) and `withRemote`.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
-  - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`).
+  - `components/`: confirm modal, checklist, one-line prompt, commit-message editor (styled through `Theme`; it lays out header and footer rows that `ui` has already styled).
   - `keys.go`, `styles.go` (glyphs, token classes), `theme.go` (palettes, styles, `SetTheme`), `msgs.go`, `text.go` (sanitizing).
 
 ## Screen layout

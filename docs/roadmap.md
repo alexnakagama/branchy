@@ -265,6 +265,13 @@ Section headings with counts instead of a tag column, `+N −N` on staged and un
 
 Out of scope for M33: a folder tree mode, line counts for untracked files.
 
+## M34: Commit editor redesign (implemented, see [ADR 0029](decisions/0029-commit-redesign.md))
+The detailed plan is [plans/archive/commit-redesign.md](plans/archive/commit-redesign.md).
+
+A summary card (branch, staged totals), a `Staged` section rule, and staged rows with status letter, icon, path and right-aligned `+N −N`.
+
+Out of scope for M34: any change in behavior.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

@@ -187,6 +187,25 @@ func (e entry) code() string {
 	return "?"
 }
 
+// branchLine is the current branch, what it is ahead and behind, and its
+// upstream. The Status card and the commit editor open with it.
+func branchLine(h git.Status) string {
+	name := "(detached HEAD)"
+	if !h.Detached && h.Branch != "" {
+		name = h.Branch
+	}
+	line := styleBold.Render(sanitize(name))
+	if h.UpstreamCounted {
+		if p := trackPills(h.Ahead, h.Behind); p != "" {
+			line += " " + p
+		}
+	}
+	if h.Upstream != "" {
+		line += styleDim.Render(" → " + sanitize(h.Upstream))
+	}
+	return line
+}
+
 // header is the summary card drawn above the list: at most three lines, none
 // when there is nothing to list. The cursor and the filter never see it.
 func (v *statusView) header() []string {
@@ -209,21 +228,7 @@ func (v *statusView) header() []string {
 			untracked++
 		}
 	}
-	h := v.head
-	name := "(detached HEAD)"
-	if !h.Detached && h.Branch != "" {
-		name = h.Branch
-	}
-	line := styleBold.Render(sanitize(name))
-	if h.UpstreamCounted {
-		if p := trackPills(h.Ahead, h.Behind); p != "" {
-			line += " " + p
-		}
-	}
-	if h.Upstream != "" {
-		line += styleDim.Render(" → " + sanitize(h.Upstream))
-	}
-	lines := []string{line}
+	lines := []string{branchLine(v.head)}
 	if staged > 0 {
 		lines = append(lines, styleDim.Render("ready to commit: "+plural(staged, "file")+" ")+
 			styleGreen.Render(fmt.Sprintf("+%d", added))+" "+styleRed.Render(fmt.Sprintf("−%d", deleted)))
