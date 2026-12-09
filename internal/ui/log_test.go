@@ -148,7 +148,8 @@ func TestLogNarrowPaneShowsSubject(t *testing.T) {
 		Graph: strings.Repeat("| ", 20) + "*", IsCommit: true, Refs: []git.Ref{{Name: "a-long-branch-name", Kind: git.RefLocal}},
 		Commit: git.Commit{Hash: strings.Repeat("a", 40), Short: "aaaaaaa", Subject: "subject"},
 	}})
-	mustContain(t, a, "aaaaaaa", "sub")
+	// The padded pane leaves 24 cells: the subject is cut to "su…" but shows.
+	mustContain(t, a, "aaaaaaa", "su")
 }
 
 func TestLogCopyHash(t *testing.T) {

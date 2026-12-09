@@ -72,11 +72,18 @@ func TestPaneHasTitleOnBorderAndExactSize(t *testing.T) {
 				t.Errorf("%q: width %d: %q", title, w, l)
 			}
 		}
-		if !strings.HasPrefix(lines[1], "│row") {
-			t.Errorf("%q: content must start under the border: %q", title, lines[1])
+		// One cell of padding between the border and the content.
+		if !strings.HasPrefix(lines[1], "│ row") || !strings.HasSuffix(lines[1], " │") {
+			t.Errorf("%q: content must be padded inside the border: %q", title, lines[1])
 		}
 	}
-	if got := ansi.Strip(paneTop("Branches (2)", 24, styleEdge)); got != "╭─ Branches (2) ───────╮" {
+	if got := paneInner(30); got != 26 {
+		t.Errorf("paneInner(30) = %d, want 26", got)
+	}
+	if got := paneInner(2); got != 1 {
+		t.Errorf("paneInner(2) = %d, want 1", got)
+	}
+	if got := ansi.Strip(paneTop("Branches (2)", 24, styleEdge, false)); got != "╭─ Branches (2) ───────╮" {
 		t.Errorf("top = %q", got)
 	}
 }
@@ -281,5 +288,80 @@ func TestFooterNamesErrorsWithoutColor(t *testing.T) {
 		if got := ansi.Strip(a.footer()); strings.HasPrefix(got, "error: ") != want {
 			t.Errorf("monochrome %v: %q", mono, got)
 		}
+	}
+}
+
+// A focused pane's title is a pill with caps, in exactly the width of a plain
+// title's edge; without colors the title keeps its ▸ mark instead.
+func TestPaneTitlePill(t *testing.T) {
+	restoreTheme(t)
+	for _, title := range []string{"Branches", styleBorderTitle.Render("Branches") + styleDim.Render(" (2)"), strings.Repeat("long ", 20), "分支分支分支"} {
+		for _, w := range []int{12, 24, 40} {
+			top := paneTop(title, w, styleEdgeOn, true)
+			if got := ansi.StringWidth(top); got != w {
+				t.Errorf("%q w=%d: top is %d wide: %q", title, w, got, ansi.Strip(top))
+			}
+			if plain := ansi.Strip(top); !strings.Contains(plain, icons.pillLeft) || !strings.Contains(plain, icons.pillRight) {
+				t.Errorf("%q w=%d: no pill caps: %q", title, w, plain)
+			}
+		}
+	}
+	if got := ansi.Strip(paneTop("Branches (2)", 24, styleEdge, false)); strings.Contains(got, icons.pillLeft) {
+		t.Errorf("unfocused title is a pill: %q", got)
+	}
+	if got := ansi.Strip(paneTop("", 24, styleEdgeOn, true)); got != "╭──────────────────────╮" {
+		t.Errorf("empty title: %q", got)
+	}
+	SetTheme("dark", true, true, false)
+	if got := ansi.Strip(pane("Branches", "x", 24, 4, true)); strings.Contains(got, icons.pillLeft) || !strings.Contains(got, icons.focus) {
+		t.Errorf("monochrome pane: %q", got)
+	}
+}
+
+func TestFooterGroupsAndDropOrder(t *testing.T) {
+	view := []hint{{"enter", "switch"}, {"n", "new"}}
+	shared := []hint{{"/", "filter"}, {"f", "fetch"}}
+	pinned := []hint{{"q", "quit"}}
+	full := ansi.Strip(fitHints(view, shared, pinned, 100))
+	if full != "enter switch  n new │ / filter  f fetch │ q quit" {
+		t.Errorf("full = %q", full)
+	}
+	// Shared hints go first, one by one, from the end.
+	if got := ansi.Strip(fitHints(view, shared, pinned, 40)); got != "enter switch  n new │ / filter │ q quit" {
+		t.Errorf("one shared dropped = %q", got)
+	}
+	if got := ansi.Strip(fitHints(view, shared, pinned, 31)); got != "enter switch  n new │ q quit" {
+		t.Errorf("shared dropped = %q", got)
+	}
+	if got := ansi.Strip(fitHints(view, nil, pinned, 100)); got != "enter switch  n new │ q quit" {
+		t.Errorf("empty group leaves a rule: %q", got)
+	}
+	if got := ansi.Strip(fitHints(view, shared, pinned, 21)); got != "enter switch │ q quit" {
+		t.Errorf("view dropped = %q", got)
+	}
+}
+
+func TestEmptyListTakesWholeWidth(t *testing.T) {
+	a, _ := startApp(t)
+	press(t, a, "4") // no stashes in the test repo
+	if n := len(a.list().idx); n != 0 {
+		t.Skipf("stash list is not empty (%d)", n)
+	}
+	leftW, rightW, _ := a.geometry()
+	if leftW != a.width || rightW != 0 || a.detailFocus {
+		t.Fatalf("geometry = %d, %d, focus %v", leftW, rightW, a.detailFocus)
+	}
+	got := ansi.Strip(a.render())
+	if n := strings.Count(got, "No stashes"); n != 1 {
+		t.Errorf("empty state shown %d times:\n%s", n, got)
+	}
+	for i, l := range strings.Split(got, "\n") {
+		if ansi.StringWidth(l) > a.width {
+			t.Errorf("line %d wider than the window", i)
+		}
+	}
+	send(t, a, tea.MouseClickMsg{X: a.width - 3, Y: 5, Button: tea.MouseLeft}) // where the detail pane would be
+	if a.detailFocus {
+		t.Error("click focused a detail pane that is not drawn")
 	}
 }

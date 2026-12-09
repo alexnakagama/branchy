@@ -19,6 +19,7 @@ const headingMark = "#"
 type branchRow struct {
 	heading string
 	branch  int
+	count   int // branches under a heading
 }
 
 // groupRows lists the branches under their headings, keeping their order. An
@@ -29,14 +30,16 @@ func groupRows(branches []git.Branch) []branchRow {
 		name   string
 		remote bool
 	}{{"Local", false}, {"Remote", true}} {
-		headed := false
+		head := -1
 		for i, b := range branches {
 			if b.IsRemote() != g.remote {
 				continue
 			}
-			if !headed {
-				rows, headed = append(rows, branchRow{heading: g.name, branch: -1}), true
+			if head < 0 {
+				head = len(rows)
+				rows = append(rows, branchRow{heading: g.name, branch: -1})
 			}
+			rows[head].count++
 			rows = append(rows, branchRow{branch: i})
 		}
 	}
@@ -90,7 +93,7 @@ func (v *branchesView) render(w int) string {
 	return v.list.render(w, func(pos int) string {
 		r := v.rows[pos]
 		if r.heading != "" {
-			return styleSection.Render(r.heading)
+			return sectionRule(r.heading, r.count, w)
 		}
 		b := v.branches[r.branch]
 		icon, name := styleDim.Render(icons.branch), sanitize(b.Name)

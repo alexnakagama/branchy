@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func newList(n int) *listModel {
@@ -243,5 +244,22 @@ func TestListStep(t *testing.T) {
 		if g.selected() < 0 {
 			t.Fatalf("stopped on a heading at %d", g.cursor)
 		}
+	}
+}
+
+func TestListSelectedRowBlurStyle(t *testing.T) {
+	restoreTheme(t)
+	SetTheme("dark", true, false, false)
+	l := newList(3)
+	row := func(i int) string { return "item " + string(rune('a'+i)) }
+	focused := l.render(12, row)
+	l.blurred = true
+	blurred := l.render(12, row)
+	if focused == blurred {
+		t.Error("blurred selection looks the same as the focused one")
+	}
+	first, _, _ := strings.Cut(blurred, "\n")
+	if got := ansi.StringWidth(first); got != 12 {
+		t.Errorf("selected row width %d, want 12", got)
 	}
 }

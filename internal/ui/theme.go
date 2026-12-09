@@ -24,6 +24,10 @@ type palette struct {
 
 	green, red, yellow, cyan color.Color
 
+	// selBg tints the selected row of a list; selBgBlur is the fainter tint
+	// when the list does not have focus.
+	selBg, selBgBlur color.Color
+
 	// Diff panes: a subtle background on added and removed lines, a stronger
 	// one on the words that changed, and the line numbers.
 	addBg, delBg, addWordBg, delWordBg, wordFg, gutter color.Color
@@ -48,6 +52,9 @@ var darkPalette = palette{
 	red:    lipgloss.Color("203"),
 	yellow: lipgloss.Color("220"),
 	cyan:   lipgloss.Color("81"),
+
+	selBg:     lipgloss.Color("238"),
+	selBgBlur: lipgloss.Color("236"),
 
 	addBg:     lipgloss.Color("22"),
 	delBg:     lipgloss.Color("52"),
@@ -80,6 +87,9 @@ var lightPalette = palette{
 	yellow: lipgloss.Color("#875300"),
 	cyan:   lipgloss.Color("#005f73"),
 
+	selBg:     lipgloss.Color("#cfe2f7"),
+	selBgBlur: lipgloss.Color("#e8eef5"),
+
 	addBg:     lipgloss.Color("#d7ffd7"),
 	delBg:     lipgloss.Color("#ffd7d7"),
 	addWordBg: lipgloss.Color("#afeeaf"),
@@ -110,6 +120,7 @@ var basicLightPalette = func() palette {
 	p := palette{
 		accent: blue, muted: gray, faint: gray, onAccent: lipgloss.Color("15"),
 		green: green, red: red, yellow: magenta, cyan: blue,
+		selBg: gray, selBgBlur: none,
 		addBg: none, delBg: none,
 		addWordBg: green, delWordBg: lipgloss.Color("9"), wordFg: lipgloss.Color("0"),
 		gutter:     gray,
@@ -123,18 +134,19 @@ var basicLightPalette = func() palette {
 
 // The styles the views draw with. applyPalette sets every one of them.
 var (
+	colSelBg, colSelBgBlur                                               color.Color
 	colAccent, colDim, colGreen, colRed, colYellow, colCyan              color.Color
 	colAddBg, colDelBg, colAddWordBg, colDelWordBg, colWordFg, colGutter color.Color
 	syntaxFg                                                             [tokCount]color.Color
 
-	styleAddLine, styleDelLine, styleAddWord, styleDelWord, styleGutter lipgloss.Style
-	styleRefHead, styleHeader, styleTab, styleTabOn, styleTabEdge       lipgloss.Style
-	styleKey, styleBadgeGone, styleBadgeMerged, styleBadgeWT, styleDim  lipgloss.Style
-	styleSelected, styleErr, styleInfo, styleBanner, styleGreen         lipgloss.Style
-	styleRed, styleYellow, styleCyan, styleBold, styleAccent            lipgloss.Style
-	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn        lipgloss.Style
-	styleBorderTitle                                                    lipgloss.Style
-	styleRefLocal, styleRefRemote, styleRefTag                          lipgloss.Style
+	styleAddLine, styleDelLine, styleAddWord, styleDelWord, styleGutter                       lipgloss.Style
+	styleRefHead, styleHeader, styleTab, styleTabOn, styleTabEdge                             lipgloss.Style
+	styleKey, styleBadgeGone, styleBadgeMerged, styleBadgeWT, styleDim                        lipgloss.Style
+	styleSelected, styleSelectedBlur, styleRule, styleErr, styleInfo, styleBanner, styleGreen lipgloss.Style
+	styleRed, styleYellow, styleCyan, styleBold, styleAccent                                  lipgloss.Style
+	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn                              lipgloss.Style
+	styleBorderTitle                                                                          lipgloss.Style
+	styleRefLocal, styleRefRemote, styleRefTag                                                lipgloss.Style
 
 	theme components.Theme
 
@@ -198,6 +210,7 @@ func laneStyle(i int) lipgloss.Style {
 func applyPalette(p palette) {
 	colAccent, colDim = p.accent, p.muted
 	colGreen, colRed, colYellow, colCyan = p.green, p.red, p.yellow, p.cyan
+	colSelBg, colSelBgBlur = p.selBg, p.selBgBlur
 	colAddBg, colDelBg = p.addBg, p.delBg
 	colAddWordBg, colDelWordBg = p.addWordBg, p.delWordBg
 	colWordFg, colGutter = p.wordFg, p.gutter
@@ -227,7 +240,15 @@ func applyPalette(p palette) {
 	styleBadgeMerged = fg(colDim)
 	styleBadgeWT = fg(colCyan)
 	styleDim = fg(colDim)
-	styleSelected = lipgloss.NewStyle().Bold(true).Reverse(true)
+	styleRule = fg(p.faint)
+	if monochrome {
+		// No colors: the focused list keeps Reverse, the other one only bold.
+		styleSelected = lipgloss.NewStyle().Bold(true).Reverse(true)
+		styleSelectedBlur = lipgloss.NewStyle().Bold(true)
+	} else {
+		styleSelected = lipgloss.NewStyle().Bold(true).Background(colSelBg)
+		styleSelectedBlur = lipgloss.NewStyle().Background(colSelBgBlur)
+	}
 	styleErr = bold(colRed)
 	styleInfo = fg(colGreen)
 	styleBanner = bold(p.onAccent).Background(colYellow)

@@ -239,4 +239,4 @@ func TestHelpListsContinueAndSkip(t *testing.T) {
 }
 
 // drawn is the footer text of hints, without styles.
-func drawn(h []hint) string { return ansi.Strip(drawHints(h)) }
+func drawn(h []hint) string { return ansi.Strip(drawHints(h, false)) }

@@ -1,3 +1,5 @@
+Status: done 2026-12-09
+
 # Layout & depth (M29, core slice)
 **Goal:** calmer, roomier panes and dialogs that keep their context: inner padding, dimmed background behind overlays, tinted selection, a pill for the focused title, section rules, grouped footer, one pane when the list is empty.   **ADR:** `docs/decisions/0024-layout-depth.md` (written last)
 

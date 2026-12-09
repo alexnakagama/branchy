@@ -21,6 +21,9 @@ type listModel struct {
 	// skip marks rows that are headings: they are drawn but never selected,
 	// and a filter hides them. nil when every row is an item.
 	skip func(i int) bool
+	// blurred is set while the detail pane has focus: the selection is drawn
+	// fainter.
+	blurred bool
 }
 
 func (l *listModel) skipped(i int) bool { return l.skip != nil && l.skip(i) }
@@ -232,7 +235,11 @@ func (l *listModel) render(width int, row func(i int) string) string {
 	for pos := l.offset; pos < end; pos++ {
 		line := row(l.idx[pos])
 		if pos == l.cursor && !l.skipped(l.idx[pos]) {
-			b.WriteString(styleSelected.Render(padTo(fit(ansi.Strip(line), width), width)))
+			st := styleSelected
+			if l.blurred {
+				st = styleSelectedBlur
+			}
+			b.WriteString(st.Render(padTo(fit(ansi.Strip(line), width), width)))
 		} else {
 			b.WriteString(fit(line, width))
 		}

@@ -2,10 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // tooSmall reports whether the terminal is below the supported size.
@@ -21,6 +23,10 @@ func (a *App) geometry() (leftW, rightW, bodyH int) {
 	bodyH = a.height - 2 // header and footer
 	if a.bannerText() != "" {
 		bodyH--
+	}
+	if len(a.list().idx) == 0 {
+		// Nothing to show beside an empty list: it takes the whole width.
+		return a.width, 0, bodyH
 	}
 	leftW = min(max(a.width*2/5, 28), a.width-20)
 	rightW = a.width - leftW
@@ -42,7 +48,11 @@ func (a *App) layout() {
 	a.wt.list.setHeight(listH)
 	a.cv.list.setHeight(listH - len(a.cv.header()))
 	a.rb.list.setHeight(listH - len(a.rb.header()))
-	a.dt.resize(rightW-2, listH)
+	if rightW == 0 {
+		a.detailFocus = false
+	} else {
+		a.dt.resize(paneInner(rightW), listH)
+	}
 	if a.help {
 		a.sizeHelp()
 	}
@@ -79,18 +89,24 @@ func (a *App) render() string {
 		parts = append(parts, styleBanner.Render(padTo(fit(b, a.width), a.width)))
 	}
 
-	var body string
+	a.list().blurred = a.detailFocus
+	left := pane(a.leftTitle(), a.leftBody(paneInner(leftW)), leftW, bodyH, !a.detailFocus)
+	body := left
+	if rightW > 0 {
+		right := pane(a.rightTitle(), a.detailBody(paneInner(rightW), bodyH-2), rightW, bodyH, a.detailFocus)
+		body = lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+	}
+	var box string
 	switch {
 	case a.modal != nil:
-		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.modalView(bodyH))
+		box = a.modalView(bodyH)
 	case a.pal != nil:
-		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.paletteView())
+		box = a.paletteView()
 	case a.help:
-		body = lipgloss.Place(a.width, bodyH, lipgloss.Center, lipgloss.Center, a.helpView())
-	default:
-		left := pane(a.leftTitle(), a.leftBody(leftW-2), leftW, bodyH, !a.detailFocus)
-		right := pane(a.rightTitle(), a.detailBody(rightW-2, bodyH-2), rightW, bodyH, a.detailFocus)
-		body = lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+		box = a.helpView()
+	}
+	if box != "" {
+		body = overlay(dimmed(body), box, a.width, bodyH)
 	}
 	parts = append(parts, body, a.footer())
 	return strings.Join(parts, "\n")
@@ -156,6 +172,11 @@ func (a *App) leftBody(w int) string {
 	return a.br.render(w)
 }
 
+// paneInner is the width of a pane's content: the border takes one cell on each
+// side and the padding another. Bodies are sized to it; views never pad
+// themselves.
+func paneInner(w int) int { return max(w-4, 1) }
+
 // pane draws a bordered pane with its title on the top edge, exactly w x h
 // cells. title must already be sanitized.
 func pane(title, content string, w, h int, focused bool) string {
@@ -166,7 +187,7 @@ func pane(title, content string, w, h int, focused bool) string {
 			title = focusTitle(title)
 		}
 	}
-	return paneTop(title, w, edge) + "\n" + box.BorderTop(false).Width(w).Height(h-1).Render(content)
+	return paneTop(title, w, edge, focused) + "\n" + box.BorderTop(false).Padding(0, 1).Width(w).Height(h-1).Render(content)
 }
 
 // focusTitle marks the title of the focused pane when its colored border can't.
@@ -178,10 +199,20 @@ func focusTitle(title string) string {
 	return mark + " " + title
 }
 
-// paneTop is "╭─ title ───╮", w cells wide.
-func paneTop(title string, w int, edge lipgloss.Style) string {
+// paneTop is "╭─ title ───╮", w cells wide. The title of a focused pane is a
+// pill, "╭─▐title▌───╮", unless colors are off: there focusTitle marks it.
+func paneTop(title string, w int, edge lipgloss.Style, focused bool) string {
 	b := lipgloss.RoundedBorder()
 	inner := w - 2
+	if focused && !monochrome && ansi.Strip(title) != "" {
+		// The pill's caps take the place of the spaces around a plain title.
+		text := fit(ansi.Strip(title), inner-3-2)
+		if text != "" {
+			rest := inner - 1 - lipgloss.Width(text) - 2
+			return edge.Render(b.TopLeft+b.Top) + styleTabEdge.Render(icons.pillLeft) + styleTabOn.Render(text) +
+				styleTabEdge.Render(icons.pillRight) + edge.Render(strings.Repeat(b.Top, max(rest, 0))+b.TopRight)
+		}
+	}
 	// "─ " before the title and " " after it.
 	if title = fit(title, inner-3); title == "" {
 		return edge.Render(b.TopLeft + strings.Repeat(b.Top, max(inner, 0)) + b.TopRight)
@@ -208,6 +239,17 @@ func emptyState(icon, title, hint string, w, h int) string {
 	}
 	rows := splitLines(lipgloss.PlaceVertical(h, lipgloss.Center, text))
 	return joinLines(rows[:min(len(rows), h)])
+}
+
+// sectionRule is a section heading: the title, its count and a faint rule out
+// to w cells.
+func sectionRule(title string, n, w int) string {
+	head := styleSection.Render(title) + styleDim.Render(" · "+strconv.Itoa(n)) + " "
+	rest := w - lipgloss.Width(head)
+	if rest < 0 {
+		return ansi.Truncate(head, max(w, 0), "")
+	}
+	return head + styleRule.Render(strings.Repeat("─", rest))
 }
 
 // noMatch is the placeholder of a filter that hides every row.

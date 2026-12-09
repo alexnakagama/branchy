@@ -52,7 +52,8 @@ func everyStyle() map[string]string {
 		"styleTabEdge": styleTabEdge, "styleKey": styleKey,
 		"styleBadgeGone": styleBadgeGone, "styleBadgeMerged": styleBadgeMerged,
 		"styleBadgeWT": styleBadgeWT, "styleDim": styleDim,
-		"styleSelected": styleSelected, "styleErr": styleErr, "styleInfo": styleInfo,
+		"styleSelected": styleSelected, "styleSelectedBlur": styleSelectedBlur,
+		"styleRule": styleRule, "styleErr": styleErr, "styleInfo": styleInfo,
 		"styleBanner": styleBanner, "styleGreen": styleGreen, "styleRed": styleRed,
 		"styleYellow": styleYellow, "styleCyan": styleCyan, "styleBold": styleBold,
 		"styleAccent": styleAccent, "styleSection": styleSection,
@@ -74,7 +75,7 @@ func everyStyle() map[string]string {
 		"colAccent": colAccent, "colDim": colDim, "colGreen": colGreen, "colRed": colRed,
 		"colYellow": colYellow, "colCyan": colCyan, "colAddBg": colAddBg, "colDelBg": colDelBg,
 		"colAddWordBg": colAddWordBg, "colDelWordBg": colDelWordBg, "colWordFg": colWordFg,
-		"colGutter": colGutter,
+		"colGutter": colGutter, "colSelBg": colSelBg, "colSelBgBlur": colSelBgBlur,
 	} {
 		out[name] = lipgloss.NewStyle().Foreground(c).Render("x")
 	}
@@ -84,7 +85,7 @@ func everyStyle() map[string]string {
 func TestApplyPaletteChangesEveryStyle(t *testing.T) {
 	restoreTheme(t)
 	colorFree := map[string]bool{
-		"styleSelected": true, "styleBold": true, "styleBorderTitle": true, "theme.Text": true,
+		"styleBold": true, "styleBorderTitle": true, "theme.Text": true,
 	}
 	applyPalette(darkPalette)
 	dark := everyStyle()
@@ -152,6 +153,9 @@ func TestLightPaletteContrast(t *testing.T) {
 		check("gutter", p.gutter, white, 3)
 		check("tab", p.onAccent, p.accent, 4.5)
 		check("banner", p.onAccent, p.yellow, 4.5)
+		black := color.Color(color.Black)
+		check("selected row", black, p.selBg, 4.5)
+		check("selected row, blurred", black, p.selBgBlur, 4.5)
 		check("added line", p.green, p.addBg, 4.5)
 		check("removed line", p.red, p.delBg, 4.5)
 		check("added word", p.wordFg, p.addWordBg, 4.5)
@@ -279,6 +283,7 @@ func TestThemeChangesNoText(t *testing.T) {
 		if light[i] != dark[i] {
 			t.Errorf("screen %d: light text differs:\n%s\n--- dark:\n%s", i, light[i], dark[i])
 		}
+		mono[i], dark[i] = maskShadow(mono[i], dark[i])
 		unmarked := strings.Replace(mono[i], "─ "+icons.focus+" ", "─ ", 1)
 		// The mark takes two cells of the border after the title.
 		if squeeze(unmarked) != squeeze(dark[i]) {
@@ -304,4 +309,47 @@ func TestThemeChangesNoText(t *testing.T) {
 }
 
 // squeeze drops the runs of border line, whose length the focus mark changes.
-func squeeze(s string) string { return strings.ReplaceAll(s, "─", "") }
+// maskShadow blanks, in both screens, the cells that the dialog's drop shadow
+// (block characters, only drawn without colors) covers.
+func maskShadow(mono, dark string) (string, string) {
+	ml, dl := strings.Split(mono, "\n"), strings.Split(dark, "\n")
+	for i := range ml {
+		if i >= len(dl) || !strings.ContainsAny(ml[i], "▐▄") {
+			continue
+		}
+		mr, dr := []rune(ml[i]), []rune(dl[i])
+		if len(mr) != len(dr) {
+			continue
+		}
+		for j, r := range mr {
+			if r == '▐' || r == '▄' {
+				mr[j], dr[j] = ' ', ' '
+			}
+		}
+		ml[i], dl[i] = string(mr), string(dr)
+	}
+	return strings.Join(ml, "\n"), strings.Join(dl, "\n")
+}
+
+func squeeze(s string) string {
+	// The focused title is a pill without the padding spaces the mark leaves.
+	s = strings.NewReplacer("─", "", icons.pillLeft, "", icons.pillRight, "").Replace(s)
+	return strings.NewReplacer("╭ ", "╭", " ╮", "╮").Replace(s)
+}
+
+// Without colors the selection cannot be a tint: the focused list is reversed
+// and the unfocused one only bold.
+func TestSelectionStylesWithoutColor(t *testing.T) {
+	restoreTheme(t)
+	SetTheme("dark", true, true, false)
+	if !styleSelected.GetReverse() || !styleSelected.GetBold() {
+		t.Error("monochrome styleSelected is not reverse+bold")
+	}
+	if styleSelectedBlur.GetReverse() || !styleSelectedBlur.GetBold() {
+		t.Error("monochrome styleSelectedBlur is not just bold")
+	}
+	SetTheme("dark", true, false, false)
+	if styleSelected.GetReverse() || styleSelected.GetBackground() != colSelBg {
+		t.Error("colored styleSelected is not a tint")
+	}
+}

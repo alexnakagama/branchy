@@ -230,6 +230,13 @@ Click to select and focus, double-click for `enter`, wheel to scroll; `ctrl+o` o
 
 Out of scope for M28: the mouse in dialogs and the palette, dragging, hover, right-click menus, clicking hunks.
 
+## M29: Layout and depth (implemented, see [ADR 0024](decisions/0024-layout-depth.md))
+The detailed plan is [plans/archive/layout-depth.md](plans/archive/layout-depth.md).
+
+Inner pane padding, dialogs over the dimmed view, tinted selection, a pill for the focused title, section rules, a grouped footer, and one pane when the list is empty.
+
+Out of scope for M29: content-aware pane split, redesigned Log rows, dividers in the detail panes, section headings in Status.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

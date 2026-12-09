@@ -101,6 +101,20 @@ func TestBranchHeadingsInApp(t *testing.T) {
 	mustContain(t, a, "Local", "feature", "main")
 }
 
+func TestBranchHeadingsCountAndRule(t *testing.T) {
+	rows := groupRows(sampleBranches())
+	if rows[0].heading != "Local" || rows[0].count != 2 {
+		t.Fatalf("local heading = %+v", rows[0])
+	}
+	got := ansi.Strip(sectionRule("Local", 3, 20))
+	if got != "Local · 3 ──────────" || ansi.StringWidth(got) != 20 {
+		t.Errorf("sectionRule = %q", got)
+	}
+	if w := ansi.StringWidth(sectionRule("Remote", 12, 5)); w > 5 {
+		t.Errorf("narrow sectionRule width = %d", w)
+	}
+}
+
 func TestInitials(t *testing.T) {
 	for in, want := range map[string]string{
 		"": "", "  ": "", "ada": "A", "Ada Lovelace": "AL", "Ada King Lovelace": "AL", "émile zola": "ÉZ",

@@ -14,21 +14,46 @@ type hint struct{ key, label string }
 
 const hintGap = "  "
 
-func drawHints(hints []hint) string {
+// groupSep goes between the footer's groups of hints.
+const groupSep = " │ "
+
+func drawHints(hints []hint, dimKeys bool) string {
+	key := styleKey
+	if dimKeys {
+		key = styleDim
+	}
 	parts := make([]string, len(hints))
 	for i, h := range hints {
-		parts[i] = styleKey.Render(h.key) + " " + styleDim.Render(h.label)
+		parts[i] = key.Render(h.key) + " " + styleDim.Render(h.label)
 	}
 	return strings.Join(parts, hintGap)
 }
 
+// drawGroups draws the non-empty groups with a dim rule between them. The
+// shared group has dim keys, so the view's own keys stand out.
+func drawGroups(view, shared, pinned []hint) string {
+	var parts []string
+	for i, g := range [][]hint{view, shared, pinned} {
+		if len(g) > 0 {
+			parts = append(parts, drawHints(g, i == 1))
+		}
+	}
+	return strings.Join(parts, styleDim.Render(groupSep))
+}
+
 // fitHints draws as many hints as fit in w cells. Whole hints are dropped from
-// the end of hints; pinned ones (the way out) stay.
-func fitHints(hints, pinned []hint, w int) string {
-	for n := len(hints); ; n-- {
-		s := drawHints(append(hints[:n:n], pinned...))
-		if n == 0 || lipgloss.Width(s) <= w {
+// the end: the shared ones first, then the view's. Pinned ones (the way out)
+// stay.
+func fitHints(view, shared, pinned []hint, w int) string {
+	for nv, ns := len(view), len(shared); ; {
+		s := drawGroups(view[:nv:nv], shared[:ns:ns], pinned)
+		if (nv == 0 && ns == 0) || lipgloss.Width(s) <= w {
 			return fit(s, w)
+		}
+		if ns > 0 {
+			ns--
+		} else {
+			nv--
 		}
 	}
 }
@@ -57,37 +82,38 @@ func (a *App) footer() string {
 	if used > 0 {
 		used += len(hintGap)
 	}
-	hints, pinned := a.hints()
-	right := fitHints(hints, pinned, a.width-used)
+	view, shared, pinned := a.hints()
+	right := fitHints(view, shared, pinned, a.width-used)
 	pad := max(a.width-lipgloss.Width(msg)-lipgloss.Width(right), 0)
 	return msg + strings.Repeat(" ", pad) + right
 }
 
-// hints are the keys worth showing for what is on screen.
-func (a *App) hints() (hints, pinned []hint) {
+// hints are the keys worth showing for what is on screen: the view's own, the
+// ones shared by every view, and the pinned ones.
+func (a *App) hints() (view, shared, pinned []hint) {
 	if a.help && a.modal == nil {
-		return []hint{{"j/k", "scroll"}, {"g/G", "top/bottom"}}, []hint{{"esc", "close"}}
+		return []hint{{"j/k", "scroll"}, {"g/G", "top/bottom"}}, nil, []hint{{"esc", "close"}}
 	}
 	if a.pal != nil {
-		return []hint{{"↑/↓", "move"}}, []hint{{"enter", "run"}, {"esc", "close"}}
+		return []hint{{"↑/↓", "move"}}, nil, []hint{{"enter", "run"}, {"esc", "close"}}
 	}
 	commands, help, quit := hint{":", "commands"}, hint{"?", "help"}, hint{"q", "quit"}
 	if a.view == viewRebase {
 		if a.rb.fixup {
-			return []hint{{"j/k", "commit"}, {"tab", "diff"}},
+			return []hint{{"j/k", "commit"}, {"tab", "diff"}}, nil,
 				[]hint{{"enter", "fold into it"}, {"esc", "back"}, help}
 		}
 		// No filter, fetch or pull here: those letters edit the plan.
-		return []hint{{"p", "pick"}, {"s", "squash"}, {"f", "fixup"}, {"d", "drop"}, {"r", "reword"}, {"J/K", "move"}},
+		return []hint{{"p", "pick"}, {"s", "squash"}, {"f", "fixup"}, {"d", "drop"}, {"r", "reword"}, {"J/K", "move"}}, nil,
 			[]hint{{"enter", "run"}, {"esc", "back"}, help}
 	}
-	hints = append(opHints(a.op), a.viewHints()...)
-	hints = append(hints, hint{"/", "filter"}, hint{"f", "fetch"}, hint{"p", "pull"})
+	view = append(opHints(a.op), a.viewHints()...)
+	shared = []hint{{"/", "filter"}, {"f", "fetch"}, {"p", "pull"}}
 	// A view that leads with push already lists it.
-	if push := (hint{"P", "push"}); !slices.Contains(hints, push) {
-		hints = append(hints, push)
+	if push := (hint{"P", "push"}); !slices.Contains(view, push) {
+		shared = append(shared, push)
 	}
-	return hints, []hint{commands, help, quit}
+	return view, shared, []hint{commands, help, quit}
 }
 
 func (a *App) viewHints() []hint {
