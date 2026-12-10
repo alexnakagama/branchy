@@ -131,9 +131,14 @@ func (a *App) viewHints() []hint {
 	case viewTags:
 		return []hint{{"enter", "go to commit"}, {"n", "new"}, {"P", "push"}, {"d", "delete"}, {"D", "delete + remote"}}
 	case viewCompare:
-		return []hint{{"j/k", "file"}, {"t", "base/HEAD"}, {"esc", "back"}}
+		return []hint{{"j/k", "file"}, {"t", "base/HEAD"}, {"L", "history"}, {"esc", "back"}}
+	case viewFileLog:
+		if a.fl.blame.on {
+			return []hint{{"enter", "commit"}, {",", "blame parent"}, {"esc", "history"}}
+		}
+		return []hint{{"j/k", "commit"}, {"B", "blame"}, {"esc", "back"}}
 	case viewLog:
-		return []hint{{"enter", "patch/stat"}, {"a", "HEAD/all"}, {"y", "copy hash"}, {"n", "branch here"}}
+		return []hint{{"enter", "patch/stat"}, {"a", "HEAD/all"}, {"y", "copy hash"}, {"n", "branch here"}, {"L", "file history"}}
 	}
 	return nil
 }

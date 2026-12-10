@@ -94,6 +94,7 @@ Status
   O T        conflicted file: take ours / theirs whole (confirm)
   e          conflicted file: open in your git editor
              (then space marks it resolved)
+  L          history of the file (see File history)
   tab        diff pane: hunk mode
     n N      next / previous hunk
     space    stage hunk (unstage in the staged section)
@@ -113,6 +114,7 @@ Log
   R          reset the current branch to it (pick soft / mixed / keep / hard,
              then confirm)
   o          check it out with a detached HEAD (confirm)
+  L          history of one of its files (asks which)
 
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
@@ -127,7 +129,17 @@ Interactive rebase (i on the current branch)
 Compare (v on a branch; read-only)
   j k        pick a file, its diff shows on the right
   t          compare with HEAD instead of the default base, and back
+  L          history of the file on HEAD
   esc        back to Branches        r  recompute
+
+File history (L on a file; read-only)
+  j k        pick a commit, what it did to the file shows on the right
+  B          blame the file as of that commit, and back
+  esc        back to where you came from
+  in blame:
+    enter    show the line's commit in the history
+    ,        blame the version before the line's commit
+    esc B    back to the history
 
 Reflog
   enter      toggle patch / stat
@@ -200,6 +212,10 @@ var (
 	kPop   = key.NewBinding(key.WithKeys("o"))
 
 	kCheckoutDetached = key.NewBinding(key.WithKeys("o"))
+
+	kFileLog     = key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "file history"))
+	kBlame       = key.NewBinding(key.WithKeys("B"), key.WithHelp("B", "blame"))
+	kBlameParent = key.NewBinding(key.WithKeys(","), key.WithHelp(",", "blame parent"))
 )
 
 func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
@@ -322,6 +338,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.tagsKey(msg)
 	case viewCompare:
 		return a.compareKey(msg)
+	case viewFileLog:
+		return a.fileLogKey(msg)
 	case viewRebase:
 		return a.navigate(msg)
 	default:

@@ -101,6 +101,10 @@ func (a *App) refresh() tea.Cmd {
 	if a.view == viewCompare {
 		compare = a.loadCompare(false)
 	}
+	var history tea.Cmd
+	if a.view == viewFileLog {
+		history = a.loadFileLog()
+	}
 	baseline := a.baseline()
 	// after makes a load wait for the stamp, so that no read can be older than
 	// the baseline a later poll compares with.
@@ -116,6 +120,7 @@ func (a *App) refresh() tea.Cmd {
 	status := a.loadStatus()
 	return tea.Batch(
 		after(compare),
+		after(history),
 		after(func() tea.Msg {
 			c, cancel := context.WithTimeout(ctx, readTimeout)
 			defer cancel()

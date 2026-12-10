@@ -14,6 +14,7 @@
   - `reset.go`: `Reset` (`ResetSoft`/`Mixed`/`Keep`/`Hard`, `ErrPreviewStale` guard, refused when detached, unborn or mid-operation) and `ResetKeep`, its wrapper for Reflog. `revert.go`: `Revert` (`ErrPreviewStale` guard, shared `preflight`, merges refused, `revert --no-edit`).
   - `compare.go`: `Compare` (hashes pinned once, `merge-base`, `rev-list --left-right --count`, `diff --name-status -z` and `--numstat -z` joined by path; at most 5000 files) and `CompareDiff` (one file between the pinned hashes). Parsers: `parseNameStatus`, `parseNumstat`, `joinChanges`. `unpushed.go`: `Unpushed`, the same comparison of HEAD with its upstream, else the default base.
   - `worktree.go`: `ListWorktrees` (`worktree list --porcelain`, parser `parseWorktrees`), `AddWorktree` and `PruneWorktrees`; `ResolveWorktreePath` is shared with the UI prompt. `worktree_remove.go`: `RemoveWorktree` (never forced) and the checks it runs on the target first (parser `parseIndexFlags`).
+  - `filelog.go`: `FileLog` (`log --follow --name-status -z` of HEAD, each `FileCommit` carrying the file's path in that commit; parser `parseFileLog`), `FileDiffAt` (one commit's diff of the file) and `CommitFiles` (a commit's files, both against the first parent). `blame.go`: `Blame` (`blame --porcelain`, parser `parseBlame`; `ErrBinaryBlame`).
   - `hunks.go`: `ParsePatch` (one file's diff into `Patch`/`Hunk`, cut by the `@@` counts) and `StageHunk`/`UnstageHunk`/`DiscardHunk`, which feed git's own hunk text back to `git apply`, and `StageLines`/`UnstageLines`/`DiscardLines`, which first trim the hunk to the selected lines (`Patch.Lines`).
   - `integrate.go`: `Integration`, the merge/rebase preview (`rev-parse` of HEAD and the target, `rev-list --left-right --count`, commits already on the upstream), and `Merge`/`Rebase` against it plus the `preflight` they share with cherry-pick and revert.
   - `irebase.go`: the interactive rebase plan (`RebaseStep`, `Validate`, `FirstChanged`, `todoText`). `irebase_scan.go`: `RebaseScan` (the range, pushed commits) and `CommitMessage`. `irebase_comment.go`: the comment character that keeps message lines. `irebase_run.go`: `InteractiveRebase` and its files under the git directory. `irebase_clobber.go`: the refusal to destroy untracked or ignored files.
@@ -50,6 +51,7 @@
   - `worktrees.go`: the Worktrees view, its `d`/`c` actions and the `w` prompt of the Branches view.
   - `tags.go`: the Tags view (`viewTags`, `App.tg`), its `n`/`d`/`D`/`P` actions, `openTagCreate` (shared with `t` in Log and Branches) and `withRemote`.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
+  - `filelog.go`: the File history view (`viewFileLog`, `App.fl`), its entry points (`startFileLog`, `pickCommitFile` for `L` in Log) and keys. `blame.go`: its blame mode (`fileLogView.blame`), `blameRows` and the `enter`/`,` navigation.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
   - `components/`: confirm modal (`Dialog`, `Kind`), checklist, single choice (`Choice`), one-line prompt, commit-message editor. All are styled through `Theme` and framed by `Theme.Frame`, which `ui` provides; bodies and the editor's header and footer rows arrive already styled by `ui`.
   - `keys.go`, `styles.go` (glyphs, token classes), `theme.go` (palettes, styles, `SetTheme`), `msgs.go`, `text.go` (sanitizing).
@@ -72,7 +74,7 @@ See [ADR 0022](decisions/0022-command-palette.md). `actions()` names the keys of
 ## Message flow
 ```
 key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, with a timeout)
-          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / detailMsg / opDoneMsg / integrateMsg / rebaseScanMsg / rebaseMessageMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
+          -> branchesMsg / statusMsg / logMsg / stashMsg / reflogMsg / worktreesMsg / compareMsg / fileLogMsg / commitFilesMsg / blameMsg / detailMsg / opDoneMsg / integrateMsg / rebaseScanMsg / rebaseMessageMsg / cleanupMsg / editorReadyMsg / editorDoneMsg -> root Update
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog + worktrees)
           -> on error: first lines of stderr shown in the footer
 ```
@@ -92,6 +94,8 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
 | 5 | Reflog | branches deleted this session, then HEAD's reflog (newest 500) | `git show --stat` + patch |
 | 6 | Worktrees | main worktree, then linked ones | path, HEAD and recent commits |
 | `v` on a branch | Compare | files the branch changes against its base, with a summary header | diff of the selected file |
+| `L` on a file or Log commit | File history | commits of HEAD that touched the file | what the selected commit did to it |
+| `B` in File history | Blame | the file, each line with its last commit (full width) | none |
 | `i` on the current branch | Interactive rebase | its commits since the base, with the action for each | the selected commit |
 | `M` in Status | Fix staged changes into… | the same commits, to pick one | the selected commit |
 
@@ -122,6 +126,13 @@ See [ADR 0011](decisions/0011-worktrees.md). `Branch.Worktree` (from the branch 
 
 ## Branch compare (M13)
 See [ADR 0010](decisions/0010-branch-compare.md). `v` opens `viewCompare` and `loadCompare` runs `git.Compare` in a Cmd. Its `compareMsg` carries `seq`, base and target and is dropped if any of them no longer match `App.cv`, or if the view was left (`leaveCompare` bumps `seq`). `refresh()` reloads the comparison only while the view is open and keeps the old result on screen until the new one arrives; `t` and a fresh `v` clear it first. The detail pane runs `CompareDiff` with the pinned hashes of the loaded `Comparison`, so a moving ref can't make the list and a diff disagree.
+
+## File history and blame (M40)
+See [ADR 0035](decisions/0035-file-history.md). `L` calls `startFileLog(path, back)`, which opens `viewFileLog` and runs `FileLog` in a Cmd; `esc` returns to `back`. In Log, `pickCommitFile` first runs `CommitFiles` (`commitFilesMsg`) and opens a `components.Choice` when the commit changed several files. The detail pane runs `FileDiffAt`. `refresh()` reloads the history only while the view is open.
+```
+B / , -> loadBlame: Cmd runs git.Blame and draws the rows (blameRows) -> blameMsg -> onBlame turns blame mode on
+```
+Blame mode is a second list in the same view (`App.list()` returns whichever is showing), and `geometry()` gives it the whole width. It turns on only when a load succeeds, so a failed one leaves the screen as it was. `fileLogMsg` and `blameMsg` carry their own generation and `commitFilesMsg` carries `logView.filesSeq`; `leaveFileLog`/`leaveBlame` bump them so late answers are dropped.
 
 ## Reflog (M12)
 See [ADR 0009](decisions/0009-reflog-recovery.md). Every refresh also reads HEAD's reflog (`reflogMsg`). `a.rl.deleted` (newest first, at most 50) is filled from `opDoneMsg.deleted`: `DeleteBranch` and `DeleteBranches` return the full hash of what they really deleted (the latter even when it fails partway), and the `d`/`D` and `c` flows run through `a.mutateDeleting`. The list lives in memory only; nothing is written to `.git`. The view puts those rows above the reflog entries. `n` opens a prompt (prefilled with the old name for a deleted row) and runs `CreateBranchAt`. `R` refuses on loaded state (busy, deleted row, operation in progress, detached, unborn, already there), then opens a destructive confirm that captures the branch and the newest reflog hash as HEAD; `ResetKeep` refuses if HEAD is no longer that commit or another branch is checked out.

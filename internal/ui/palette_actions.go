@@ -148,6 +148,7 @@ func (a *App) actions() []action {
 		add("Amend last commit", kAmend, idle)
 		add("Fix up an earlier commit", kMeld, idle)
 		add("Stash all changes", kStash, idle)
+		add("File history", kFileLog, selection)
 		add("Take our side of conflict", kOurs, idle, conflictRow)
 		add("Take their side of conflict", kTheirs, idle, conflictRow)
 		add("Open conflict in editor", kEdit, idle, conflictRow)
@@ -155,6 +156,7 @@ func (a *App) actions() []action {
 	case viewLog:
 		section = "Log"
 		add("Toggle patch or stat", kEnter, selection)
+		add("File history", kFileLog, idle, selection)
 		add("Show HEAD or all history", kStageAll)
 		add("Copy commit hash", kCopy, selection)
 		add("New branch at commit", kNew, idle, selection)
@@ -193,6 +195,7 @@ func (a *App) actions() []action {
 		filter()
 	case viewCompare:
 		section = "Compare"
+		add("File history", kFileLog, selection)
 		add("Toggle compare base", kToggleBase, func(a *App) string {
 			if !a.cv.canToggle() {
 				return "no other base"
@@ -205,6 +208,24 @@ func (a *App) actions() []action {
 			}
 			return ""
 		})
+		filter()
+	case viewFileLog:
+		unfiltered := func(a *App) string {
+			if a.list().filter != "" {
+				return "clear the filter first"
+			}
+			return ""
+		}
+		if a.fl.blame.on {
+			section = "Blame"
+			add("Show commit in history", kEnter, selection)
+			add("Blame parent", kBlameParent, selection)
+			add("Back to history", kBlame)
+		} else {
+			section = "File history"
+			add("Blame file", kBlame, selection)
+			add("Back", kEsc, unfiltered)
+		}
 		filter()
 	case viewRebase:
 		switch {

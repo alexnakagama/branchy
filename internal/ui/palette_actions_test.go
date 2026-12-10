@@ -14,6 +14,7 @@ var paletteStates = []struct {
 	name           string
 	view           viewID
 	fixup, running bool
+	blame          bool
 	help           []string
 }{
 	{name: "branches", view: viewBranches, help: []string{"Branches"}},
@@ -24,15 +25,18 @@ var paletteStates = []struct {
 	{name: "worktrees", view: viewWorktrees, help: []string{"Worktrees"}},
 	{name: "tags", view: viewTags, help: []string{"Tags"}},
 	{name: "compare", view: viewCompare, help: []string{"Compare"}},
+	{name: "history", view: viewFileLog, help: []string{"File history"}},
+	{name: "blame", view: viewFileLog, blame: true, help: []string{"File history"}},
 	{name: "rebase", view: viewRebase, help: []string{"Interactive rebase"}},
 	{name: "fixup", view: viewRebase, fixup: true, help: []string{"Interactive rebase"}},
 	{name: "running", view: viewRebase, running: true},
 }
 
-func paletteState(view viewID, fixup, running bool) *App {
+func paletteState(view viewID, fixup, running, blame bool) *App {
 	a := New(".")
 	a.view = view
 	a.rb.fixup, a.rb.running = fixup, running
+	a.fl.blame.on = blame
 	return a
 }
 
@@ -49,7 +53,7 @@ func TestActionsKeysAreInHelp(t *testing.T) {
 			}
 		}
 		words = append(words, "2", "3", "4", "5", "6") // written as "1 - 7"
-		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
+		for _, x := range paletteState(s.view, s.fixup, s.running, s.blame).actions() {
 			if !slices.Contains(words, x.key()) {
 				t.Errorf("%s: %q: key %q is not in the help", s.name, x.name, x.key())
 			}
@@ -60,7 +64,7 @@ func TestActionsKeysAreInHelp(t *testing.T) {
 func TestActionsAreUnique(t *testing.T) {
 	for _, s := range paletteStates {
 		keys, names := map[string]string{}, map[string]bool{}
-		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
+		for _, x := range paletteState(s.view, s.fixup, s.running, s.blame).actions() {
 			if other, ok := keys[x.key()]; ok {
 				t.Errorf("%s: %q and %q share the key %q", s.name, x.name, other, x.key())
 			}
@@ -79,12 +83,12 @@ func TestActionsSurviveRebaseKeys(t *testing.T) {
 		if s.view != viewRebase {
 			continue
 		}
-		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
+		for _, x := range paletteState(s.view, s.fixup, s.running, s.blame).actions() {
 			// handleKey takes ctrl+o and | before the view sees them.
 			if x.section != sectionGlobal || x.key() == "ctrl+o" || x.key() == "|" {
 				continue
 			}
-			if _, used := paletteState(s.view, s.fixup, s.running).rebaseKey(keyMsg(x.key())); used {
+			if _, used := paletteState(s.view, s.fixup, s.running, s.blame).rebaseKey(keyMsg(x.key())); used {
 				t.Errorf("%s: %q is listed but the view takes %q", s.name, x.name, x.key())
 			}
 		}
@@ -161,9 +165,9 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 			"Tag this branch": "t", "Filter the list": "/"},
 		"status": {"Stage or unstage file": "space", "Stage all changes": "a", "Discard all changes to file": "x",
 			"Commit": "c", "Amend last commit": "A", "Fix up an earlier commit": "M", "Stash all changes": "s",
-			"Take our side of conflict": "O", "Take their side of conflict": "T", "Open conflict in editor": "e",
+			"File history": "L", "Take our side of conflict": "O", "Take their side of conflict": "T", "Open conflict in editor": "e",
 			"Filter the list": "/"},
-		"log": {"Toggle patch or stat": "enter", "Show HEAD or all history": "a", "Copy commit hash": "y",
+		"log": {"File history": "L", "Toggle patch or stat": "enter", "Show HEAD or all history": "a", "Copy commit hash": "y",
 			"New branch at commit": "n", "Tag this commit": "t", "Revert commit": "V",
 			"Cherry-pick onto HEAD": "K", "Reset current branch here": "R", "Check out commit (detached)": "o",
 			"Filter the list": "/"},
@@ -174,16 +178,19 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 		"worktrees": {"Remove worktree": "d", "Prune missing worktrees": "c", "Filter the list": "/"},
 		"tags": {"New tag at HEAD": "n", "Push tag": "P", "Push all tags": "T", "Delete tag": "d",
 			"Delete tag locally and on a remote": "D", "Go to tagged commit": "enter", "Filter the list": "/"},
-		"compare": {"Toggle compare base": "t", "Back to Branches": "esc", "Filter the list": "/"},
+		"compare": {"File history": "L", "Toggle compare base": "t", "Back to Branches": "esc", "Filter the list": "/"},
 		"rebase": {"Pick commit": "p", "Squash commit": "s", "Fix up commit": "f", "Drop commit": "d",
 			"Reword commit": "r", "Move commit down": "J", "Move commit up": "K",
 			"Run the rebase plan": "enter", "Discard plan and go back": "esc"},
+		"history": {"Blame file": "B", "Back": "esc", "Filter the list": "/"},
+		"blame": {"Show commit in history": "enter", "Blame parent": ",", "Back to history": "B",
+			"Filter the list": "/"},
 		"fixup":   {"Fold staged changes into commit": "enter", "Back to Status": "esc"},
 		"running": {},
 	}
 	for _, s := range paletteStates {
 		viewCount := 0
-		for _, x := range paletteState(s.view, s.fixup, s.running).actions() {
+		for _, x := range paletteState(s.view, s.fixup, s.running, s.blame).actions() {
 			want := views[s.name]
 			if x.section == sectionGlobal {
 				want = global
@@ -201,7 +208,7 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 }
 
 func TestTagActionsAvailability(t *testing.T) {
-	a := paletteState(viewTags, false, false)
+	a := paletteState(viewTags, false, false, false)
 	r := reasons(a)
 	for name, want := range map[string]string{
 		"New tag at HEAD":     "",
@@ -216,7 +223,7 @@ func TestTagActionsAvailability(t *testing.T) {
 		}
 	}
 	for view, name := range map[viewID]string{viewLog: "Tag this commit", viewBranches: "Tag this branch"} {
-		if _, ok := reasons(paletteState(view, false, false))[name]; !ok {
+		if _, ok := reasons(paletteState(view, false, false, false))[name]; !ok {
 			t.Errorf("view %d: %q is not offered", view, name)
 		}
 	}

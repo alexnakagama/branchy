@@ -105,6 +105,34 @@ type compareMsg struct {
 	err          error
 }
 
+// fileLogMsg carries the commits that touched a file (`L`). seq is
+// fileLogView.seq.
+type fileLogMsg struct {
+	seq     int
+	path    string
+	commits []git.FileCommit
+	err     error
+}
+
+// commitFilesMsg carries the files of a commit, to pick one for its history
+// (`L` in Log). seq is logView.filesSeq.
+type commitFilesMsg struct {
+	seq   int
+	hash  string
+	files []git.ChangedFile
+	err   error
+}
+
+// blameMsg carries a blame (`B`, `,`), with its rows already drawn. seq is
+// blameState.seq.
+type blameMsg struct {
+	seq       int
+	rev, path string
+	lines     []git.BlameLine
+	rows      []string
+	err       error
+}
+
 // detailMsg carries what was loaded for the right pane. key and gen identify
 // the request so a slow answer for a stale selection or an older load is
 // dropped. res is already sanitized and capped; it is drawn by a render Cmd.

@@ -1,3 +1,4 @@
+Status: done 2026-12-10
 # M40: File history and blame
 **Goal:** `L` on a file (Status, Compare, Log commit) opens a read-only sub-view: the commits that touched the file (renames followed) with each commit's diff of that file; `B` switches to a blame of the file at the selected commit.   **ADR:** `docs/decisions/0035-file-history.md` (written at the end)
 

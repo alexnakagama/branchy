@@ -88,6 +88,7 @@ While a merge, rebase, cherry-pick or revert is in progress the banner says what
 | `A` | Amend last commit (message modal prefilled). The title warns when that commit is already pushed. |
 | `M` | Fix the staged changes into an earlier commit: open the commit picker ([fixup mode](#fixup-mode)). Refused with nothing staged, with unstaged changes to tracked files (untracked files are fine), with conflicts or an operation in progress, or with a detached HEAD. |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
+| `L` | Open the [File history](#file-history) of the selected file (any section) |
 | `tab` | Focus the diff pane: hunk mode |
 | `O` / `T` | Conflicted file only: take ours / theirs whole and stage it (confirm, default Cancel; the confirm says what that side is, which swaps in a rebase). A side that has no version of the file deletes it, and the confirm says DELETE. |
 | `e` | Conflicted file only: open it in your git editor (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`). It does not mark the file resolved; `space` does (confirm). |
@@ -97,7 +98,7 @@ While a merge, rebase, cherry-pick or revert is in progress the banner says what
 ### Status: committed, not pushed
 Below the working-tree files, rows tagged `unpushed` list what your local commits change that isn't pushed: one row per file, with net `+`/`−` counts, from the merge-base with the upstream (so commits only on the remote don't show). Without a usable upstream (none, gone, or detached HEAD) the default branch is the base, and the diff title says "(no upstream) vs main". The diff pane shows the file across all those commits.
 
-The section is read-only: `space`, `x`, `O`, `T`, `e` and the hunk keys answer "already committed; P pushes it" (or "this section is read-only" where `P` would refuse: a detached HEAD or a gone upstream). `a`, `c`, `A`, `M`, `s` and `P` work as on any row. A file that is committed and modified again has a row in both places.
+The section is read-only: `space`, `x`, `O`, `T`, `e` and the hunk keys answer "already committed; P pushes it" (or "this section is read-only" where `P` would refuse: a detached HEAD or a gone upstream). `a`, `c`, `A`, `M`, `s`, `L` and `P` work as on any row. A file that is committed and modified again has a row in both places.
 
 ### Status: hunk mode (diff pane focused)
 Works on plain modifications of tracked files. Untracked, conflicted, binary, new, deleted, renamed and mode-only changes are refused with a message pointing at the whole-file keys.
@@ -143,6 +144,7 @@ The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`
 | `K` | Cherry-pick the commit onto HEAD (confirm) |
 | `R` | Reset the current branch to the commit: pick a mode (`j`/`k`, `enter`; table below), then confirm (default Cancel for every mode) |
 | `o` | Check the commit out with a detached HEAD (confirm). git refuses if local changes would be overwritten |
+| `L` | [File history](#file-history) of one of the commit's files: asks which, unless it changed only one. The history opens on this commit if it is listed. |
 
 | Reset mode | Index | Files |
 |---|---|---|
@@ -204,10 +206,31 @@ Opened with `v` on a branch; it has no number key and the Branches tab stays lit
 |---|---|
 | `j` `k` | Pick a file; its diff loads on the right (`tab` scrolls it) |
 | `t` | Switch the base between the default base and `HEAD` |
+| `L` | [File history](#file-history) of the selected file, as of `HEAD` |
 | `r` | Recompute from the refs |
 | `esc` | Back to Branches with the selection kept (first clears an active filter) |
 
 The files and diffs are pinned to the hashes taken when the comparison was computed; commits that land on the base later are not shown as changes ("behind main by N commits"). A comparison with no shared history is an error. At most 5000 files are listed.
+
+## File history
+Opened with `L` on a file in Status or Compare, or on a commit in Log; it has no number key and the tab you came from stays lit. The left pane lists the commits of `HEAD` that touched the file (newest 500), renames followed and marked `renamed from <old>`. The right pane shows what the selected commit did to the file (a merge against its first parent). A commit that only another branch has is not listed, and a path no commit touched says so. Read-only.
+
+| Key | Action |
+|---|---|
+| `j` `k` | Pick a commit; its diff of the file loads on the right (`tab` scrolls it) |
+| `B` | [Blame](#blame) the file as of the selected commit. Refused on a commit that deleted it. |
+| `r` | Reload the history |
+| `esc` | Back to the view you came from, with the selection kept (first clears an active filter) |
+
+## Blame
+`B` in File history. The file takes the whole width: line numbers, then the commit that last changed each line (hash, author and age, shown on the first line of each run of the same commit), then the code. The title says which version it is (`blame <path> @ <hash>`). A binary file is refused with "binary file; no blame".
+
+| Key | Action |
+|---|---|
+| `j` `k` `g` `G` `ctrl+d` `ctrl+u` `/` | Move, and filter by hash, author or text |
+| `enter` | Back to the history with the line's commit selected. Refused if it isn't among the commits listed. |
+| `,` | Blame the version before the line's commit, to see past a change such as a reformat. A rename is followed. "no older version" if there is none. |
+| `B` / `esc` | Back to the history (`esc` first clears an active filter) |
 
 ## Interactive rebase
 Opened with `i` on the current branch; it has no number key and the Branches tab stays lit. It lists the commits since the merge-base with the default base, oldest first; the right pane shows the selected commit. Nothing changes until `enter` is confirmed.

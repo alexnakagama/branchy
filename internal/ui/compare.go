@@ -254,6 +254,11 @@ func (a *App) leaveCompare() {
 
 func (a *App) compareKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case key.Matches(msg, kFileLog):
+		if f, ok := a.cv.selected(); ok {
+			return a.startFileLog(f.Path, viewCompare)
+		}
+		return nil
 	case key.Matches(msg, kToggleBase):
 		if !a.cv.canToggle() {
 			a.info = "no other base to compare with"

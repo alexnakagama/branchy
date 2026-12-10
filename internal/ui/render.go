@@ -29,6 +29,9 @@ func (a *App) geometry() (leftW, rightW, bodyH int) {
 		// Nothing to show beside an empty list: it takes the whole width.
 		return a.width, 0, bodyH
 	}
+	if a.view == viewFileLog && a.fl.blame.on {
+		return a.width, 0, bodyH // code needs the width
+	}
 	if a.view == viewBranches {
 		// The list takes what its rows need, up to half the width.
 		leftW = min(max(a.br.prefWidth(), 28), a.width/2, a.width-20)
@@ -55,6 +58,8 @@ func (a *App) layout() {
 	a.tg.list.setHeight(listH)
 	a.cv.list.setHeight(listH - len(a.cv.header()))
 	a.rb.list.setHeight(listH - len(a.rb.header()))
+	a.fl.list.setHeight(listH)
+	a.fl.blame.list.setHeight(listH)
 	if rightW == 0 {
 		a.detailFocus = false
 	} else {
@@ -144,6 +149,8 @@ func (a *App) leftTitle() string {
 		name = "Tags"
 	case viewCompare:
 		name = "Changed files"
+	case viewFileLog:
+		name = a.fl.title()
 	case viewRebase:
 		name = "Rebase"
 		if a.rb.fixup {
@@ -183,6 +190,11 @@ func (a *App) leftBody(w int) string {
 		return a.cv.render(w)
 	case viewRebase:
 		return a.rb.render(w)
+	case viewFileLog:
+		if a.fl.blame.on {
+			return a.fl.blame.render(w)
+		}
+		return a.fl.render(w)
 	}
 	return a.br.render(w)
 }

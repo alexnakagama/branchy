@@ -53,12 +53,15 @@ func (a *App) tabs(compact bool) []string {
 		stash = fmt.Sprintf(" 4 Stash (%d) ", n)
 	}
 	tabs := []string{" 1 Branches ", " 2 Status ", " 3 Log ", stash, " 5 Reflog ", " 6 Worktrees ", " 7 Tags "}
-	// Compare and the rebase view have no tab; light the one they came from.
+	// Views without a tab light the one they came from.
 	active := a.view
+	if active == viewFileLog {
+		active = a.fl.back
+	}
 	switch {
-	case a.view == viewRebase && a.rb.fixup:
+	case active == viewRebase && a.rb.fixup:
 		active = viewStatus
-	case a.view == viewRebase || a.view == viewCompare:
+	case active == viewRebase || active == viewCompare:
 		active = viewBranches
 	}
 	for i := range tabs {

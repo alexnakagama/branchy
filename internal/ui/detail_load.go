@@ -85,6 +85,8 @@ func (a *App) detailRequest() (key, title string, load detailLoader) {
 		return a.compareDetail()
 	case viewRebase:
 		return a.rebaseDetail()
+	case viewFileLog:
+		return a.fileLogDetail()
 	}
 	return a.branchDetail()
 }

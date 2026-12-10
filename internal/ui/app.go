@@ -40,6 +40,7 @@ const (
 	viewTags
 	viewCompare // opened with v on a branch; no number key
 	viewRebase  // opened with i on the current branch; no number key
+	viewFileLog // opened with L on a file; no number key
 )
 
 // App is the root model.
@@ -63,6 +64,7 @@ type App struct {
 	wt    worktreesView
 	tg    tagsView
 	rb    rebaseView
+	fl    fileLogView
 	dt    detail
 	dtGen int // generation of the latest detail load
 	diff  diffMode
@@ -162,7 +164,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *App) update(msg tea.Msg) tea.Cmd {
 	switch msg.(type) {
-	case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, tagsMsg, compareMsg:
+	case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, tagsMsg, compareMsg, fileLogMsg:
 		a.auto.landed()
 	}
 	switch msg := msg.(type) {
@@ -200,6 +202,12 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onReflog(msg)
 	case compareMsg:
 		return a.onCompare(msg)
+	case fileLogMsg:
+		return a.onFileLog(msg)
+	case commitFilesMsg:
+		return a.onCommitFiles(msg)
+	case blameMsg:
+		return a.onBlame(msg)
 	case worktreesMsg:
 		return a.onWorktrees(msg)
 	case tagsMsg:
@@ -265,6 +273,11 @@ func (a *App) list() *listModel {
 		return &a.cv.list
 	case viewRebase:
 		return &a.rb.list
+	case viewFileLog:
+		if a.fl.blame.on {
+			return &a.fl.blame.list
+		}
+		return &a.fl.list
 	}
 	return &a.br.list
 }
@@ -284,6 +297,9 @@ func (a *App) setView(v viewID) tea.Cmd {
 	}
 	if a.view == viewRebase && v != viewRebase {
 		a.leaveRebase()
+	}
+	if a.view == viewFileLog && v != viewFileLog {
+		a.leaveFileLog()
 	}
 	a.view = v
 	a.detailFocus = false

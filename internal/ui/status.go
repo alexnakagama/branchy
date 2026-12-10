@@ -373,6 +373,8 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startFixup()
 	case !ok:
 		return a.navigate(msg)
+	case key.Matches(msg, kFileLog):
+		return a.startFileLog(e.name(), viewStatus)
 	// Before any case that reads e.file, which a committed row doesn't have.
 	case e.sec == secCommitted:
 		if key.Matches(msg, kSpace, kDiscard, kOurs, kTheirs, kEdit) {

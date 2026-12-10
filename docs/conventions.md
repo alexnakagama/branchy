@@ -60,6 +60,13 @@
 - The list comes from two `-z` calls (`--name-status`, `--numstat`) joined by path; a count mismatch or a path missing from one of them is an error, never a guess. Diff output is pinned with `-M --src-prefix=a/ --dst-prefix=b/ --no-ext-diff --no-textconv --no-relative` so user config can't change it.
 - "No common history" is `ErrNoCommonHistory`, not an empty or two-dot diff.
 
+## File history and blame
+- `FileLog` runs `log --follow -M --name-status -z` with a `%x1e`-led format, which tells a commit apart from a name-status record. A commit with no record (a merge) takes the path the file had at that point. Every later call uses the commit's own path, never the current name.
+- A single commit is described with `show -m --first-parent --root` (`firstParentFlags`): `--diff-merges` needs git 2.31, and `diff-tree` ignores `--first-parent`. `FileDiffAt` gets both names of a rename, so git can see it.
+- Blame is read with `blame --porcelain --no-textconv`. git sends a commit's headers only the first time, so `parseBlame` caches them by hash; `filename` can be repeated and C-quoted, and the `previous <hash> <path>` before it (what `,` blames; absent when there is no older version) goes with it; the content line starts with a tab; a NUL in it means a binary file (`ErrBinaryBlame`).
+- `blame` rejects `--end-of-options`: a revision starting with `-` is refused instead.
+- Blame rows are drawn (sanitized, highlighted, lines cut at 1000 bytes) in the load Cmd, never in `render`.
+
 ## Reflog
 - Read with `reflog show --date=unix --format=<%H %h %gd %gs, NUL-separated>`. The time comes from the `HEAD@{<unix>}` selector; the displayed selector is rebuilt from the position and never passed back to git. Entries are addressed by their full commit hash.
 - The action is the part of `%gs` before the first `: `; a subject without one has no action. Subjects come from commit messages and branch names: sanitize them.

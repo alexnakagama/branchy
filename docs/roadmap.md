@@ -307,6 +307,13 @@ Dialogs get the panes' look: the title on a border colored by risk, structured c
 
 Out of scope for M39: scrolling inside a confirm, moving the panes to the dialog's row helpers.
 
+## M40: File history and blame (implemented, see [ADR 0035](decisions/0035-file-history.md))
+The detailed plan is [plans/archive/file-history.md](plans/archive/file-history.md).
+
+`L` on a file (Status, Compare, a Log commit) lists the commits that touched it, renames followed, with each one's diff; `B` blames the file at the selected commit, and `,` digs to the version before a line's commit.
+
+Out of scope for M40: history of other refs than HEAD, blaming uncommitted changes.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

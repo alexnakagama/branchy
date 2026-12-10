@@ -54,6 +54,8 @@ type logView struct {
 	pending string
 	seq     int                // generation of the latest load (loadLog)
 	cancel  context.CancelFunc // stops that load's git process
+	// filesSeq is the generation of the latest `L` (pickCommitFile).
+	filesSeq int
 }
 
 func (v *logView) set(rows []git.GraphRow) {
@@ -340,6 +342,8 @@ func (a *App) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case !ok:
 		return a.navigate(msg)
+	case key.Matches(msg, kFileLog):
+		return a.pickCommitFile(c.Hash)
 	case key.Matches(msg, kEnter):
 		a.lg.patch = !a.lg.patch
 		return a.syncDetail(true)
