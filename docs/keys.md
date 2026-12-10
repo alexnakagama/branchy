@@ -104,10 +104,27 @@ Works on plain modifications of tracked files. Untracked, conflicted, binary, ne
 | `n` / `N` | Next / previous hunk (marked with `▌`; the pane title shows "hunk 2/5") |
 | `space` | Stage the hunk, or unstage it in the staged section |
 | `x` | Discard the hunk (confirm, default Cancel; unstaged section only) |
+| `v` | Select lines of the hunk: [line mode](#status-line-mode) |
 | `j` `k` `g` `G` `ctrl+d` `ctrl+u` | Scroll |
 | `tab` | Back to the file list |
 
 Hunk mode ends by itself when the selection moves to another file or section (for example after staging the last hunk), so a repeated key press can't act on it unseen. Hunks past the display cap (5000 lines) can't be selected; use the whole-file keys.
+
+### Status: line mode
+`v` in hunk mode, on the first changed line of the hunk. The selected lines are marked with `┃`, and the pane title shows "hunk 2/5 · lines 3–4" (counted from the first line under the `@@`).
+
+| Key | Action |
+|---|---|
+| `j` / `k` (or `down` / `up`) | Move to the next / previous changed line; context lines are skipped |
+| `J` / `K` | Extend the selection down / up |
+| `space` | Stage the selected lines, or unstage them in the staged section |
+| `x` | Discard the selected lines (confirm, default Cancel; unstaged section only) |
+| `v` / `esc` | Back to hunk mode |
+| `n` / `N` | Back to hunk mode, on the next / previous hunk |
+| `g` `G` `ctrl+d` `ctrl+u` | Scroll |
+| `tab` | Back to the file list |
+
+A selection stays inside one hunk. After an action that works you are back in hunk mode.
 
 ## Log
 The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`●` commit, `○` merge, `◉` HEAD), one color per lane, and a pill for each branch, remote branch and tag on a commit (the icon tells the kinds apart; `[name]` without colors). The author is shown by first name, dimmed, and `── Today ──` style day separators split the list. The title says whether it lists `HEAD` or `all`.

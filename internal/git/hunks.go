@@ -40,6 +40,9 @@ type Patch struct {
 // atomic, nothing was changed.
 var ErrHunkRejected = errors.New("hunk not applied (the file may have changed since the diff was read)")
 
+// ErrNoLinesSelected is returned for a line selection with no `+` or `-` line.
+var ErrNoLinesSelected = errors.New("no changed lines selected")
+
 var hunkHeaderRe = regexp.MustCompile(`^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@`)
 
 // ParsePatch parses the diff of a single file. It never returns nil and never
@@ -194,34 +197,104 @@ func (p *Patch) One(i int) string {
 	return sb.String()
 }
 
-// StageHunk stages hunk i of a work-tree diff (`apply --cached`). `apply
-// --cached` only looks at the index, so a hunk the user has since edited away
-// in the work tree would still go in. A side-effect-free `apply --reverse
-// --check` first requires the hunk to still be present in the work tree.
-func (r Runner) StageHunk(ctx context.Context, p *Patch, i int) error {
-	if err := r.applyHunk(ctx, p, i, "--reverse", "--check"); err != nil {
-		return err
+// Lines returns the patch for part of hunk i: the changed lines at indexes
+// lo..hi (inclusive) of Hunks[i].Lines, where index 0 is the `@@` line. reverse
+// says the patch will be applied with --reverse, which decides what happens to
+// the changed lines left out: the side being applied to must still match, so
+// forward an unselected `-` becomes context and an unselected `+` is dropped,
+// and in reverse it is the other way round. The `@@` counts are recomputed.
+func (p *Patch) Lines(i, lo, hi int, reverse bool) (string, error) {
+	if err := p.checkHunk(i); err != nil {
+		return "", err
 	}
-	return r.applyHunk(ctx, p, i, "--cached")
+	h := p.Hunks[i]
+	if lo < 1 || hi >= len(h.Lines) || lo > hi {
+		return "", fmt.Errorf("lines %d-%d are out of range (the hunk has %d)", lo, hi, len(h.Lines)-1)
+	}
+
+	// A kept line, with whether a "no newline" marker followed it.
+	type line struct {
+		text   string
+		marker string
+	}
+	var body []line
+	changed, kept := false, false
+	for j := 1; j < len(h.Lines); j++ {
+		l := h.Lines[j]
+		var op byte = ' '
+		if l != "" {
+			op = l[0]
+		}
+		switch op {
+		case '\\': // belongs to the line before it, and goes where that line goes
+			if kept {
+				body[len(body)-1].marker = l
+			}
+			continue
+		case '+', '-':
+			switch {
+			case j >= lo && j <= hi:
+				changed = true
+			case (op == '+') == reverse:
+				l = " " + l[1:]
+			default:
+				kept = false
+				continue
+			}
+		}
+		kept = true
+		body = append(body, line{text: l})
+	}
+	if !changed {
+		return "", ErrNoLinesSelected
+	}
+
+	// A line without a newline must be the last one on each side it is on.
+	// Otherwise git would glue the following line onto it.
+	var out []string
+	oldN, newN := 0, 0
+	oldAfter, newAfter := make([]bool, len(body)), make([]bool, len(body))
+	for j := len(body) - 1; j >= 0; j-- {
+		oldAfter[j], newAfter[j] = oldN > 0, newN > 0
+		if !strings.HasPrefix(body[j].text, "+") {
+			oldN++
+		}
+		if !strings.HasPrefix(body[j].text, "-") {
+			newN++
+		}
+	}
+	for j, l := range body {
+		switch {
+		case l.marker == "":
+			out = append(out, l.text)
+		case strings.HasPrefix(l.text, "-") && oldAfter[j],
+			strings.HasPrefix(l.text, "+") && newAfter[j]:
+			out = append(out, l.text) // the line gains a newline
+		case !strings.HasPrefix(l.text, "-") && !strings.HasPrefix(l.text, "+") && newAfter[j]:
+			// context that gains a newline on the new side only
+			text := strings.TrimPrefix(l.text, " ")
+			out = append(out, "-"+text, l.marker, "+"+text)
+		default:
+			out = append(out, l.text, l.marker)
+		}
+	}
+
+	var sb strings.Builder
+	for _, l := range p.Header {
+		sb.WriteString(l)
+		sb.WriteByte('\n')
+	}
+	section := h.Lines[0][len(hunkHeaderRe.FindString(h.Lines[0])):]
+	fmt.Fprintf(&sb, "@@ -%d,%d +%d,%d @@%s\n", h.OldStart, oldN, h.NewStart, newN, section)
+	for _, l := range out {
+		sb.WriteString(l)
+		sb.WriteByte('\n')
+	}
+	return sb.String(), nil
 }
 
-// UnstageHunk removes hunk i of a staged diff from the index, keeping the work
-// tree (`apply --cached --reverse`).
-func (r Runner) UnstageHunk(ctx context.Context, p *Patch, i int) error {
-	return r.applyHunk(ctx, p, i, "--cached", "--reverse")
-}
-
-// DiscardHunk reverts hunk i of a work-tree diff in the work tree
-// (`apply --reverse`). The caller must confirm first.
-func (r Runner) DiscardHunk(ctx context.Context, p *Patch, i int) error {
-	return r.applyHunk(ctx, p, i, "--reverse")
-}
-
-// applyHunk feeds exactly git's own hunk back to `git apply`. It is atomic:
-// if the file changed since the diff was read the hunk is rejected and the
-// index and work tree stay as they were. It never uses --3way, --recount or
-// fuzz.
-func (r Runner) applyHunk(ctx context.Context, p *Patch, i int, mode ...string) error {
+// checkHunk refuses a patch or hunk index that no hunk action can use.
+func (p *Patch) checkHunk(i int) error {
 	switch {
 	case p == nil:
 		return errors.New("no diff loaded")
@@ -230,9 +303,86 @@ func (r Runner) applyHunk(ctx context.Context, p *Patch, i int, mode ...string) 
 	case i < 0 || i >= len(p.Hunks):
 		return fmt.Errorf("hunk %d is out of range (the diff has %d)", i+1, len(p.Hunks))
 	}
+	return nil
+}
+
+// StageHunk stages hunk i of a work-tree diff (`apply --cached`). `apply
+// --cached` only looks at the index, so a hunk the user has since edited away
+// in the work tree would still go in. A side-effect-free `apply --reverse
+// --check` first requires the hunk to still be present in the work tree.
+func (r Runner) StageHunk(ctx context.Context, p *Patch, i int) error {
+	if err := p.checkHunk(i); err != nil {
+		return err
+	}
+	if err := r.apply(ctx, p.One(i), "--reverse", "--check"); err != nil {
+		return err
+	}
+	return r.apply(ctx, p.One(i), "--cached")
+}
+
+// UnstageHunk removes hunk i of a staged diff from the index, keeping the work
+// tree (`apply --cached --reverse`).
+func (r Runner) UnstageHunk(ctx context.Context, p *Patch, i int) error {
+	if err := p.checkHunk(i); err != nil {
+		return err
+	}
+	return r.apply(ctx, p.One(i), "--cached", "--reverse")
+}
+
+// DiscardHunk reverts hunk i of a work-tree diff in the work tree
+// (`apply --reverse`). The caller must confirm first.
+func (r Runner) DiscardHunk(ctx context.Context, p *Patch, i int) error {
+	if err := p.checkHunk(i); err != nil {
+		return err
+	}
+	return r.apply(ctx, p.One(i), "--reverse")
+}
+
+// StageLines is StageHunk for lines lo..hi of hunk i (see Patch.Lines). The
+// precheck uses the reverse form of the selection, the one that matches the
+// work tree.
+func (r Runner) StageLines(ctx context.Context, p *Patch, i, lo, hi int) error {
+	check, err := p.Lines(i, lo, hi, true)
+	if err != nil {
+		return err
+	}
+	patch, err := p.Lines(i, lo, hi, false)
+	if err != nil {
+		return err
+	}
+	if err := r.apply(ctx, check, "--reverse", "--check"); err != nil {
+		return err
+	}
+	return r.apply(ctx, patch, "--cached")
+}
+
+// UnstageLines is UnstageHunk for lines lo..hi of hunk i.
+func (r Runner) UnstageLines(ctx context.Context, p *Patch, i, lo, hi int) error {
+	patch, err := p.Lines(i, lo, hi, true)
+	if err != nil {
+		return err
+	}
+	return r.apply(ctx, patch, "--cached", "--reverse")
+}
+
+// DiscardLines is DiscardHunk for lines lo..hi of hunk i. The caller must
+// confirm first.
+func (r Runner) DiscardLines(ctx context.Context, p *Patch, i, lo, hi int) error {
+	patch, err := p.Lines(i, lo, hi, true)
+	if err != nil {
+		return err
+	}
+	return r.apply(ctx, patch, "--reverse")
+}
+
+// apply feeds a patch cut from git's own diff back to `git apply`. It is
+// atomic: if the file changed since the diff was read the patch is rejected and
+// the index and work tree stay as they were. It never uses --3way, --recount or
+// fuzz.
+func (r Runner) apply(ctx context.Context, patch string, mode ...string) error {
 	args := append([]string{"apply"}, mode...)
 	args = append(args, "--whitespace=nowarn", "-")
-	if _, err := r.Run(ctx, []byte(p.One(i)), args...); err != nil {
+	if _, err := r.Run(ctx, []byte(patch), args...); err != nil {
 		if ctx.Err() != nil {
 			return err
 		}

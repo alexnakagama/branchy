@@ -9,7 +9,7 @@
 ## Features
 
 - **Branches first:** local and remote branches with ahead/behind, last commit and a `merged` tag. Switch, create, rename, delete and set upstreams.
-- **Staging and commits:** stage files or single hunks, discard, commit and amend.
+- **Staging and commits:** stage files, single hunks or single lines, discard, commit and amend.
 - **Merge, rebase and cherry-pick:** preview what will happen before confirming, then continue, skip or abort from inside the app.
 - **History editing:** interactive rebase (reorder, squash, fixup, reword, drop) and fixing staged changes into an earlier commit.
 - **Conflicts:** take ours or theirs, or open the file in your editor.

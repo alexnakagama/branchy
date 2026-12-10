@@ -1,3 +1,4 @@
+Status: done 2026-12-09
 # Line-level staging
 **Goal:** In Status hunk mode, select one or more changed lines of the selected hunk and stage, unstage or discard only those.   **ADR:** extends [0005](../../decisions/0005-hunk-staging.md); new ADR 0030 at the end
 

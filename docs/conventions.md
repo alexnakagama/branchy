@@ -16,7 +16,7 @@
 - A remote name reaches `push` only if it is in `Remotes()`: git reads any other string as a path or URL.
 
 ## Hunks
-- Patches come only from git's own `diff` output, unchanged (ADR 0005). Never edit, re-number or recount a hunk; the only thing branchy chooses is which hunk of the file to send to `git apply`.
+- Patches come only from git's own `diff` output (ADR 0005). A whole hunk is sent to `git apply` unchanged. The only rewrite is `Patch.Lines`, which trims one hunk to the selected lines and recomputes its `@@` counts (ADR 0030). Never use `--recount`, `--3way` or fuzz.
 - `FileDiff` pins `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` so user config can't change the patch format. Don't add flags that change hunk shape.
 - A hunk ends where its `@@` counts say, never at a line that merely looks like a header.
 - Hunk actions apply only to plain modifications (`Patch.Plain`); refuse everything else with `Patch.Reason` before running git.

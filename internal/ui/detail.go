@@ -29,9 +29,9 @@ type detail struct {
 	// rowOf maps a line of the diff to its row.
 	rows  []string
 	rowOf []int
-	// painted is the hunk range last drawn, so an unchanged selection costs
+	// painted is the ranges last drawn, so an unchanged selection costs
 	// nothing.
-	painted hunkRange
+	painted marks
 }
 
 // detailCache is a loaded result, kept so it can be drawn at another width.
@@ -48,7 +48,11 @@ type hunkRange struct{ start, end int }
 
 var noHunk = hunkRange{-1, -1}
 
-func newDetail() detail { return detail{vp: viewport.New(), painted: noHunk} }
+// marks are the two gutter ranges: the selected hunk and, in line mode, the
+// selected lines inside it.
+type marks struct{ hunk, lines hunkRange }
+
+func newDetail() detail { return detail{vp: viewport.New(), painted: marks{noHunk, noHunk}} }
 
 func (d *detail) resize(w, h int) {
 	d.vp.SetWidth(max(w, 1))
@@ -109,7 +113,7 @@ func drawDetail(res detailResult, width int) (rows []string, rowOf []int) {
 // show puts drawn rows in the viewport. With marked they are kept for paint,
 // which draws them behind the hunk gutter; Update always paints afterwards.
 func (d *detail) show(key string, rows []string, rowOf []int, marked bool) {
-	d.rows, d.rowOf, d.painted = nil, nil, hunkRange{-2, -2}
+	d.rows, d.rowOf, d.painted = nil, nil, marks{hunkRange{-2, -2}, noHunk}
 	if marked {
 		d.rows, d.rowOf = rows, rowOf
 	} else {
@@ -129,26 +133,29 @@ func (d *detail) row(i int) int {
 	return d.rowOf[min(i, len(d.rowOf)-1)]
 }
 
-// paint draws the hunk diff with the mark on the rows of sel, a range of diff
-// lines. It does nothing when the pane holds no hunk diff or sel is drawn.
-func (d *detail) paint(sel hunkRange) {
-	if d.rows == nil || sel == d.painted {
+// paint draws the hunk diff with the hunk mark on the rows of sel and the line
+// mark on those of lines, both ranges of diff lines. It does nothing when the
+// pane holds no hunk diff or both are drawn.
+func (d *detail) paint(sel, lines hunkRange) {
+	want := marks{sel, lines}
+	if d.rows == nil || want == d.painted {
 		return
 	}
-	d.painted = sel
-	first, last := -1, -1
-	if sel.start >= 0 && sel.end > sel.start && sel.start < len(d.rowOf) {
-		first, last = d.row(sel.start), d.row(sel.end-1)
-	}
+	d.painted = want
+	first, last := d.rowsOf(sel)
+	lineFirst, lineLast := d.rowsOf(lines)
 	var sb strings.Builder
-	mark := styleAccent.Render("▌")
+	mark, lineMark := styleAccent.Render("▌"), styleLineMark.Render(icons.lineMark)
 	for i, l := range d.rows {
 		if i > 0 {
 			sb.WriteByte('\n')
 		}
-		if i >= first && i <= last {
+		switch {
+		case i >= lineFirst && i <= lineLast:
+			sb.WriteString(lineMark)
+		case i >= first && i <= last:
 			sb.WriteString(mark)
-		} else {
+		default:
 			sb.WriteByte(' ')
 		}
 		sb.WriteString(l)
@@ -156,8 +163,26 @@ func (d *detail) paint(sel hunkRange) {
 	d.vp.SetContent(sb.String())
 }
 
+// rowsOf is the first and last row of a range of diff lines, or -1, -1.
+func (d *detail) rowsOf(r hunkRange) (first, last int) {
+	if r.start < 0 || r.end <= r.start || r.start >= len(d.rowOf) {
+		return -1, -1
+	}
+	return d.row(r.start), d.row(r.end - 1)
+}
+
 // scrollTo puts line i of the diff at the top of the viewport.
 func (d *detail) scrollTo(i int) { d.vp.SetYOffset(d.row(i)) }
+
+// reveal scrolls as little as it takes to show line i of the diff.
+func (d *detail) reveal(i int) {
+	switch row := d.row(i); {
+	case row < d.vp.YOffset():
+		d.vp.SetYOffset(row)
+	case row >= d.vp.YOffset()+d.vp.Height():
+		d.vp.SetYOffset(row - d.vp.Height() + 1)
+	}
+}
 
 // handleKey scrolls the pane; it reports whether the key was used.
 func (d *detail) handleKey(msg tea.KeyPressMsg) bool { return scrollViewport(&d.vp, msg) }

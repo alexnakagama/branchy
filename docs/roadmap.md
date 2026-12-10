@@ -272,6 +272,13 @@ A summary card (branch, staged totals), a `Staged` section rule, and staged rows
 
 Out of scope for M34: any change in behavior.
 
+## M35: Line staging (implemented, see [ADR 0030](decisions/0030-line-staging.md))
+The detailed plan is [plans/archive/line-staging.md](plans/archive/line-staging.md).
+
+`v` in Status hunk mode selects one or more changed lines of the hunk, and `space`/`x` stage, unstage or discard only those.
+
+Out of scope for M35: ranges across hunks, mouse selection, untracked files, editing a patch.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

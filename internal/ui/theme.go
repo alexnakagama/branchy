@@ -146,6 +146,7 @@ var (
 	styleRed, styleYellow, styleCyan, styleBold, styleAccent                                  lipgloss.Style
 	styleSection, stylePane, stylePaneOn, styleEdge, styleEdgeOn                              lipgloss.Style
 	styleBorderTitle                                                                          lipgloss.Style
+	styleLineMark                                                                             lipgloss.Style
 	styleRefLocal, styleRefRemote, styleRefTag                                                lipgloss.Style
 	// Pill chips: the body is filled with the kind's color, the edge is the
 	// kind's color on the pane background.
@@ -288,6 +289,7 @@ func applyPalette(p palette) {
 	styleCyan = fg(colCyan)
 	styleBold = lipgloss.NewStyle().Bold(true)
 	styleAccent = bold(colAccent)
+	styleLineMark = bold(colYellow)
 	styleSection = bold(colAccent)
 
 	stylePane = boxed(p.faint)

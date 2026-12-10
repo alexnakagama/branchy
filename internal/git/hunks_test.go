@@ -155,6 +155,75 @@ func TestParsePatchReasons(t *testing.T) {
 	}
 }
 
+func TestPatchLines(t *testing.T) {
+	// indexes:      1   2    3    4   5   6
+	mixed := "@@ -1,4 +1,4 @@ func x()\n a\n-b\n-c\n+B\n+C\n d\n"
+	noEOL := "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+B\n\\ No newline at end of file\n"
+	crlf := "@@ -1,2 +1,3 @@\n a\r\n-b\r\n+B\r\n+C\r\n"
+	cases := []struct {
+		name, hunk string
+		lo, hi     int
+		reverse    bool
+		want       string
+	}{
+		{"forward first", mixed, 2, 2, false, "@@ -1,4 +1,3 @@ func x()\n a\n-b\n c\n d\n"},
+		{"forward middle", mixed, 4, 4, false, "@@ -1,4 +1,5 @@ func x()\n a\n b\n c\n+B\n d\n"},
+		{"forward last", mixed, 5, 5, false, "@@ -1,4 +1,5 @@ func x()\n a\n b\n c\n+C\n d\n"},
+		{"forward mixed", mixed, 3, 4, false, "@@ -1,4 +1,4 @@ func x()\n a\n b\n-c\n+B\n d\n"},
+		{"forward everything", mixed, 1, 6, false, "@@ -1,4 +1,4 @@ func x()\n a\n-b\n-c\n+B\n+C\n d\n"},
+		{"reverse first", mixed, 2, 2, true, "@@ -1,5 +1,4 @@ func x()\n a\n-b\n B\n C\n d\n"},
+		{"reverse middle", mixed, 4, 4, true, "@@ -1,3 +1,4 @@ func x()\n a\n+B\n C\n d\n"},
+		{"reverse last", mixed, 5, 5, true, "@@ -1,3 +1,4 @@ func x()\n a\n B\n+C\n d\n"},
+		{"reverse mixed", mixed, 3, 4, true, "@@ -1,4 +1,4 @@ func x()\n a\n-c\n+B\n C\n d\n"},
+
+		// the marker goes with a dropped line
+		{"marker dropped with +", noEOL, 2, 2, false, "@@ -1,2 +1,1 @@\n a\n-b\n\\ No newline at end of file\n"},
+		{"marker dropped with -", noEOL, 4, 4, true, "@@ -1,1 +1,2 @@\n a\n+B\n\\ No newline at end of file\n"},
+		// and stays with a line that becomes context
+		{"marker kept on context", noEOL, 2, 2, true, "@@ -1,3 +1,2 @@\n a\n-b\n B\n\\ No newline at end of file\n"},
+		// context followed by an added line has to gain its newline
+		{"context gains newline", noEOL, 4, 4, false, "@@ -1,2 +1,3 @@\n a\n-b\n\\ No newline at end of file\n+b\n+B\n\\ No newline at end of file\n"},
+		{"both sides keep markers", noEOL, 2, 4, false, noEOL},
+
+		{"crlf", crlf, 4, 4, false, "@@ -1,2 +1,3 @@\n a\r\n b\r\n+C\r\n"},
+	}
+	for _, c := range cases {
+		p := ParsePatch(hdr + c.hunk)
+		if !p.Plain {
+			t.Fatalf("%s: %q", c.name, p.Reason)
+		}
+		got, err := p.Lines(0, c.lo, c.hi, c.reverse)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		want := hdr + c.want
+		if got != want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, want)
+		}
+		if q := ParsePatch(got); !q.Plain {
+			t.Errorf("%s: result does not parse: %s", c.name, q.Reason)
+		}
+	}
+}
+
+func TestPatchLinesRefused(t *testing.T) {
+	p := ParsePatch(hdr + "@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n")
+	for _, r := range [][2]int{{1, 1}, {4, 4}} {
+		if _, err := p.Lines(0, r[0], r[1], false); !errors.Is(err, ErrNoLinesSelected) {
+			t.Errorf("%v: err = %v, want ErrNoLinesSelected", r, err)
+		}
+	}
+	for _, r := range [][3]int{{0, 0, 2}, {0, 2, 5}, {0, 3, 2}, {1, 2, 2}, {-1, 2, 2}} {
+		if _, err := p.Lines(r[0], r[1], r[2], false); err == nil || errors.Is(err, ErrNoLinesSelected) {
+			t.Errorf("%v: err = %v, want a range error", r, err)
+		}
+	}
+	if _, err := ParsePatch("").Lines(0, 1, 1, false); err == nil {
+		t.Error("a non-plain patch must be refused")
+	}
+}
+
 // --- integration ------------------------------------------------------------
 
 // numbered returns "line 1\nline 2\n..." with n lines.
@@ -462,5 +531,157 @@ func TestHunkCancelledContext(t *testing.T) {
 	err := r.StageHunk(ctx, p, 0)
 	if err == nil || errors.Is(err, ErrHunkRejected) {
 		t.Errorf("err = %v, want the context error", err)
+	}
+}
+
+// changed returns the index in hunk i of the line that reads exactly want.
+func changed(t *testing.T, p *Patch, i int, want string) int {
+	t.Helper()
+	for j, l := range p.Hunks[i].Lines {
+		if l == want {
+			return j
+		}
+	}
+	t.Fatalf("no line %q in hunk %d: %q", want, i, p.Hunks[i].Lines)
+	return 0
+}
+
+func workFile(t *testing.T, r Runner, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(r.Dir, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestStageLinesOneSideOfAReplace(t *testing.T) {
+	ctx := context.Background()
+	r := threeHunks(t)
+	p := fileDiffOf(t, r, "f.txt", false)
+	j := changed(t, p, 1, "+LINE 20")
+	before := workFile(t, r, "f.txt")
+	if err := r.StageLines(ctx, p, 1, j, j); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(numbered(40), "line 20\n", "line 20\nLINE 20\n", 1)
+	if got := g(t, r, "show", ":f.txt"); got != want {
+		t.Errorf("index = %q", got)
+	}
+	if workFile(t, r, "f.txt") != before {
+		t.Error("work tree changed")
+	}
+}
+
+func TestUnstageLinesPartOfAHunk(t *testing.T) {
+	ctx := context.Background()
+	r := threeHunks(t)
+	g(t, r, "add", "--", "f.txt")
+	p := fileDiffOf(t, r, "f.txt", true)
+	j := changed(t, p, 1, "+LINE 20")
+	before := workFile(t, r, "f.txt")
+	if err := r.UnstageLines(ctx, p, 1, j, j); err != nil {
+		t.Fatal(err)
+	}
+	// "line 20" stays removed; only the addition leaves the index
+	want := strings.Replace(before, "LINE 20\n", "", 1)
+	if got := g(t, r, "show", ":f.txt"); got != want {
+		t.Errorf("index = %q", got)
+	}
+	if workFile(t, r, "f.txt") != before {
+		t.Error("work tree changed")
+	}
+}
+
+func TestDiscardLinesKeepsStagedSide(t *testing.T) {
+	ctx := context.Background()
+	r := threeHunks(t)
+	g(t, r, "add", "--", "f.txt")
+	staged := g(t, r, "show", ":f.txt")
+	write(t, r, "f.txt", strings.Replace(staged, "line 10\n", "line 10\nkeep\ndrop\n", 1))
+	p := fileDiffOf(t, r, "f.txt", false)
+	j := changed(t, p, 0, "+drop")
+	if err := r.DiscardLines(ctx, p, 0, j, j); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := workFile(t, r, "f.txt"), strings.Replace(staged, "line 10\n", "line 10\nkeep\n", 1); got != want {
+		t.Errorf("work tree = %q", got)
+	}
+	if g(t, r, "show", ":f.txt") != staged {
+		t.Error("index changed")
+	}
+}
+
+func TestStageLinesStaleDiffRefused(t *testing.T) {
+	ctx := context.Background()
+	r := threeHunks(t)
+	p := fileDiffOf(t, r, "f.txt", false)
+	j := changed(t, p, 1, "+LINE 20")
+	write(t, r, "f.txt", numbered(40))
+	before := g(t, r, "ls-files", "--stage")
+	if err := r.StageLines(ctx, p, 1, j, j); !errors.Is(err, ErrHunkRejected) {
+		t.Fatalf("err = %v, want ErrHunkRejected", err)
+	}
+	if g(t, r, "ls-files", "--stage") != before {
+		t.Error("index changed by rejected lines")
+	}
+}
+
+// Every contiguous selection of a hunk must apply, including ones that cut
+// through the end of a file with no trailing newline.
+func TestStageLinesEveryRange(t *testing.T) {
+	ctx := context.Background()
+	cases := map[string][2]string{
+		"replace all":          {"a\nb\n", "A\nB\n"},
+		"middle and end":       {"1\n2\n3\n4\n5\n", "1\nx\n3\ny\nz\n"},
+		"no newline both":      {"a\nb", "a\nB"},
+		"no newline appended":  {"a\nb", "a\nb\nc"},
+		"newline added":        {"a\nb", "a\nB\nC\n"},
+		"newline removed":      {"a\nb\nc\n", "a\nB"},
+		"no newline two lines": {"a\nb\nc", "A\nB\nC"},
+	}
+	for name, c := range cases {
+		r := newRepo(t)
+		commit(t, r, "f.txt", c[0], "init")
+		write(t, r, "f.txt", c[1])
+		p := fileDiffOf(t, r, "f.txt", false)
+		if !p.Plain || len(p.Hunks) != 1 {
+			t.Fatalf("%s: plain=%v hunks=%d", name, p.Plain, len(p.Hunks))
+		}
+		for lo := 1; lo < len(p.Hunks[0].Lines); lo++ {
+			for hi := lo; hi < len(p.Hunks[0].Lines); hi++ {
+				g(t, r, "reset", "-q")
+				write(t, r, "f.txt", c[1])
+				err := r.StageLines(ctx, p, 0, lo, hi)
+				if errors.Is(err, ErrNoLinesSelected) {
+					continue
+				}
+				if err != nil {
+					t.Errorf("%s: stage %d-%d: %v", name, lo, hi, err)
+					continue
+				}
+				if err := r.UnstageLines(ctx, fileDiffOf(t, r, "f.txt", true), 0, 1, len(fileDiffOf(t, r, "f.txt", true).Hunks[0].Lines)-1); err != nil {
+					t.Errorf("%s: unstage after %d-%d: %v", name, lo, hi, err)
+				}
+				if err := r.DiscardLines(ctx, p, 0, lo, hi); err != nil {
+					t.Errorf("%s: discard %d-%d: %v", name, lo, hi, err)
+				}
+			}
+		}
+	}
+}
+
+func TestStageLinesNoTrailingNewline(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	commit(t, r, "f.txt", "a\nb", "init")
+	write(t, r, "f.txt", "a\nb\nc")
+	p := fileDiffOf(t, r, "f.txt", false)
+	j := changed(t, p, 0, "+c")
+	if err := r.StageLines(ctx, p, 0, j, j); err != nil {
+		t.Fatal(err)
+	}
+	if got := g(t, r, "show", ":f.txt"); got != "a\nb\nc" {
+		t.Errorf("index = %q", got)
 	}
 }

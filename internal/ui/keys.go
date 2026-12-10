@@ -92,6 +92,9 @@ Status
     n N      next / previous hunk
     space    stage hunk (unstage in the staged section)
     x        discard hunk (confirm, unstaged only)
+    v        select lines of the hunk; space and x then act on them
+      j k    move               J K  extend the selection
+      esc v  back to the hunk
 
 Log
   enter      toggle patch / stat
@@ -173,6 +176,11 @@ var (
 
 	kNextHunk = key.NewBinding(key.WithKeys("n"))
 	kPrevHunk = key.NewBinding(key.WithKeys("N"))
+
+	kLineMode   = key.NewBinding(key.WithKeys("v"))
+	kExtendDown = key.NewBinding(key.WithKeys("J"))
+	kExtendUp   = key.NewBinding(key.WithKeys("K"))
+	kLeaveLines = key.NewBinding(key.WithKeys("esc"))
 
 	kCopy = key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy commit hash"))
 

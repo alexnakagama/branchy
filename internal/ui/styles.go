@@ -18,6 +18,7 @@ type iconSet struct {
 	commit, history, deleted string
 	search, compare, focus   string
 	tag                      string
+	lineMark                 string // gutter of a selected diff line
 	pillLeft, pillRight      string
 	// files says the set has file-type icons (fileIcon). The unicode set has
 	// none, so its rows show no icon column.
@@ -32,7 +33,7 @@ var (
 		commit: "\uf417", history: "\uf1da", deleted: "\uf1f8",
 		search: "\uf002", compare: "\uf0ec", focus: "▸",
 		pillLeft: "\ue0b6", pillRight: "\ue0b4",
-		tag: "\uf02b", files: true,
+		tag: "\uf02b", files: true, lineMark: "┃",
 	}
 	unicodeIcons = iconSet{
 		branch: "○", remote: "◌", current: "●",
@@ -41,7 +42,7 @@ var (
 		commit: "◆", history: "↺", deleted: "✗",
 		search: "⌕", compare: "⇄", focus: "▸",
 		pillLeft: "▐", pillRight: "▌",
-		tag: "◇",
+		tag: "◇", lineMark: "┃",
 	}
 	icons = nerdIcons
 )

@@ -33,6 +33,24 @@ type hunkState struct {
 	// acted is set while a hunk action runs. After one that worked, the next
 	// hunk takes the selected one's place.
 	acted bool
+	// lines is line mode: the changed lines of hunk sel between anchor and cur
+	// are selected. Both index its Lines and are always on a `+` or `-` line.
+	lines       bool
+	cur, anchor int
+}
+
+// span is the selected lines of line mode, first and last.
+func (s *hunkState) span() (lo, hi int) { return min(s.cur, s.anchor), max(s.cur, s.anchor) }
+
+// changedLine returns the index of the first `+` or `-` line of h after from,
+// looking in the direction of step (1 or -1), or -1.
+func changedLine(h git.Hunk, from, step int) int {
+	for i := from + step; i > 0 && i < len(h.Lines); i += step {
+		if l := h.Lines[i]; strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-") {
+			return i
+		}
+	}
+	return -1
 }
 
 func hunkBody(h git.Hunk) string { return strings.Join(h.Lines[min(1, len(h.Lines)):], "\n") }
@@ -77,7 +95,11 @@ func (a *App) onPatch(key string, patch *git.Patch, scroll bool) {
 		// The selection moved to another file or section (the last hunk was
 		// staged, say). Don't let a repeated key press act on it unseen.
 		a.st.hunk.file, a.st.hunk.sel, a.st.hunk.body = id, 0, ""
+		a.st.hunk.lines = false
 		a.detailFocus = false
+	}
+	if a.st.hunk.body == "" {
+		a.st.hunk.lines = false // cur and anchor belong to a known hunk
 	}
 	if a.st.hunk.body != "" {
 		if i := a.st.hunk.find(patch.Hunks); i >= 0 {
@@ -86,6 +108,7 @@ func (a *App) onPatch(key string, patch *git.Patch, scroll bool) {
 		} else {
 			// The selected hunk changed or went: leave hunk mode rather than
 			// aim the next key at another one.
+			a.st.hunk.lines = false
 			a.detailFocus = false
 		}
 	}
@@ -110,6 +133,7 @@ func (s *hunkState) remember() {
 // shown now.
 func (a *App) enterDetail() {
 	a.detailFocus = true
+	a.st.hunk.lines = false
 	if e, ok := a.st.selected(); ok && a.view == viewStatus {
 		if id := hunkFileID(e); id != a.st.hunk.file {
 			a.st.hunk.file, a.st.hunk.sel, a.st.hunk.body = id, 0, ""
@@ -129,14 +153,26 @@ func (a *App) hunkMode() bool {
 	return a.view == viewStatus && a.detailFocus && a.patchReady()
 }
 
-// paintHunks draws the gutter beside the selected hunk.
+// paintHunks draws the gutter beside the selected hunk, and beside the
+// selected lines in line mode.
 func (a *App) paintHunks() {
-	sel := noHunk
+	sel, lines := noHunk, noHunk
 	if a.hunkMode() {
 		h := a.st.hunk.patch.Hunks[a.st.hunk.sel]
 		sel = hunkRange{h.Start, h.Start + len(h.Lines)}
+		if a.st.hunk.lines {
+			lo, hi := a.st.hunk.span()
+			lines = hunkRange{h.Start + lo, h.Start + hi + 1}
+		}
 	}
-	a.dt.paint(sel)
+	a.dt.paint(sel, lines)
+}
+
+// revealCursor scrolls the line cursor into view.
+func (a *App) revealCursor() {
+	if a.patchReady() {
+		a.dt.reveal(a.st.hunk.patch.Hunks[a.st.hunk.sel].Start + a.st.hunk.cur)
+	}
 }
 
 func (a *App) scrollToHunk() {
@@ -150,7 +186,12 @@ func (a *App) hunkTitle() string {
 	if !a.hunkMode() {
 		return ""
 	}
-	return styleDim.Render(fmt.Sprintf(" · hunk %d/%d", a.st.hunk.sel+1, len(a.st.hunk.patch.Hunks)))
+	title := fmt.Sprintf(" · hunk %d/%d", a.st.hunk.sel+1, len(a.st.hunk.patch.Hunks))
+	if a.st.hunk.lines {
+		lo, hi := a.st.hunk.span()
+		title += fmt.Sprintf(" · lines %d–%d", lo, hi)
+	}
+	return styleDim.Render(title)
 }
 
 // hunkTarget returns the entry and patch a hunk action would use, or the
@@ -186,9 +227,83 @@ func visibleHunks(p *git.Patch) int {
 	return n
 }
 
-// hunkKey handles the keys of hunk mode; ok is false for any other key, which
-// then scrolls the pane as usual.
+// enterLines starts line mode on the first changed line of the selected hunk.
+func (a *App) enterLines() {
+	_, p, refusal := a.hunkTarget()
+	if refusal != "" {
+		a.err = refusal
+		return
+	}
+	s := &a.st.hunk
+	if s.sel >= visibleHunks(p) {
+		a.err = "this hunk is past the display limit; use the whole-file keys"
+		return
+	}
+	first := changedLine(p.Hunks[s.sel], 0, 1)
+	if first < 0 {
+		a.err = "this hunk has no changed lines to select"
+		return
+	}
+	a.err = ""
+	s.lines, s.cur, s.anchor = true, first, first
+	a.revealCursor()
+}
+
+// moveLine moves the line cursor to the next changed line in the direction of
+// step. Without extend the selection is that line alone.
+func (a *App) moveLine(step int, extend bool) {
+	_, p, refusal := a.hunkTarget()
+	if refusal != "" {
+		a.err = refusal
+		return
+	}
+	a.err = ""
+	s := &a.st.hunk
+	if i := changedLine(p.Hunks[s.sel], s.cur, step); i >= 0 {
+		s.cur = i
+	}
+	if !extend {
+		s.anchor = s.cur
+	}
+	a.revealCursor()
+}
+
+// lineKey handles the keys that only line mode has.
+func (a *App) lineKey(msg tea.KeyPressMsg) bool {
+	switch {
+	case key.Matches(msg, kLeaveLines), key.Matches(msg, kLineMode):
+		a.err = ""
+		a.st.hunk.lines = false
+	case key.Matches(msg, kDown):
+		a.moveLine(1, false)
+	case key.Matches(msg, kUp):
+		a.moveLine(-1, false)
+	case key.Matches(msg, kExtendDown):
+		a.moveLine(1, true)
+	case key.Matches(msg, kExtendUp):
+		a.moveLine(-1, true)
+	default:
+		return false
+	}
+	return true
+}
+
+// hunkAction and linesAction are the runner's two forms of a hunk mutation.
+type (
+	hunkAction  func(ctx context.Context, p *git.Patch, i int) error
+	linesAction func(ctx context.Context, p *git.Patch, i, lo, hi int) error
+)
+
+// hunkKey handles the keys of hunk and line mode; ok is false for any other
+// key, which then scrolls the pane as usual.
 func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
+	if a.st.hunk.lines && a.lineKey(msg) {
+		return nil, true
+	}
+	if key.Matches(msg, kLineMode) {
+		a.enterLines()
+		return nil, true
+	}
 	var move int
 	switch {
 	case key.Matches(msg, kNextHunk):
@@ -207,6 +322,7 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	i, n := a.st.hunk.sel, len(p.Hunks)
 	if move != 0 {
 		a.err = ""
+		a.st.hunk.lines = false
 		a.st.hunk.sel = max(min(i+move, visibleHunks(p)-1), 0)
 		a.st.hunk.remember()
 		a.scrollToHunk()
@@ -219,6 +335,21 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 
 	f, g := e.file, a.git
 	label := fmt.Sprintf("hunk %d/%d", i+1, n)
+	lines := a.st.hunk.lines
+	lo, hi := a.st.hunk.span()
+	if lines {
+		label = fmt.Sprintf("lines %d–%d of %s", lo, hi, label)
+	}
+	// apply binds an action to the selection as it is now: the whole hunk, or
+	// in line mode the selected lines of it.
+	apply := func(whole hunkAction, part linesAction) func(context.Context) error {
+		return func(ctx context.Context) error {
+			if lines {
+				return part(ctx, p, i, lo, hi)
+			}
+			return whole(ctx, p, i)
+		}
+	}
 	if key.Matches(msg, kDiscard) {
 		if e.sec != secUnstaged {
 			a.err = "only unstaged hunks can be discarded; unstage it first"
@@ -226,12 +357,12 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 		}
 		return a.confirm("Discard "+label+" of "+sanitize(f.Path)+"?\nThis cannot be undone.", true, func() tea.Cmd {
 			a.st.hunk.acted = true
-			return a.mutate("discard "+label, localTimeout, func(ctx context.Context) error { return g.DiscardHunk(ctx, p, i) })
+			return a.mutate("discard "+label, localTimeout, apply(g.DiscardHunk, g.DiscardLines))
 		}), true
 	}
 	a.st.hunk.acted = a.busy == ""
 	if e.sec == secStaged {
-		return a.mutate("unstage "+label, localTimeout, func(ctx context.Context) error { return g.UnstageHunk(ctx, p, i) }), true
+		return a.mutate("unstage "+label, localTimeout, apply(g.UnstageHunk, g.UnstageLines)), true
 	}
-	return a.mutate("stage "+label, localTimeout, func(ctx context.Context) error { return g.StageHunk(ctx, p, i) }), true
+	return a.mutate("stage "+label, localTimeout, apply(g.StageHunk, g.StageLines)), true
 }

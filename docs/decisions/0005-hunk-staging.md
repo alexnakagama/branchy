@@ -22,6 +22,6 @@ Four rules shape the design:
 Patches that git produced and git applies leave no room for branchy's own patch arithmetic to be wrong. Because apply is atomic, a stale diff can only be refused; it can never be half-applied.
 
 ## Cost
-- No hunk splitting, no line-level selection and no editable patch.
+- No hunk splitting, no line-level selection and no editable patch. (Line-level selection came later: [0030](0030-line-staging.md).)
 - Untracked files are still staged whole: hunks for them would need `add -N`.
 - Detail loads in the Status view also parse the diff, which costs a little CPU inside the loader Cmd.
