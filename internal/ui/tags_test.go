@@ -88,7 +88,7 @@ func TestTagCreate(t *testing.T) {
 	if a.modal == nil || a.modal.editor == nil {
 		t.Fatal("the name must lead to the message editor")
 	}
-	press(t, a, "r", "e", "l", "ctrl+s")
+	press(t, a, "r", "e", "l", "enter")
 	if got := tagNames(t, dir); len(got) != 1 || got[0] != "v1" {
 		t.Fatalf("tags = %v", got)
 	}
@@ -103,7 +103,7 @@ func TestTagCreate(t *testing.T) {
 		t.Errorf("esc must cancel; tags = %v", tagNames(t, dir))
 	}
 	// an existing name is refused by git and reported
-	press(t, a, "n", "v", "1", "enter", "x", "ctrl+s")
+	press(t, a, "n", "v", "1", "enter", "x", "enter")
 	if a.err == "" || len(tagNames(t, dir)) != 1 {
 		t.Errorf("duplicate: err=%q tags=%v", a.err, tagNames(t, dir))
 	}
@@ -176,7 +176,7 @@ func TestTagFromLog(t *testing.T) {
 	if a.modal == nil || a.modal.prompt == nil {
 		t.Fatal("t in Log must open the name prompt")
 	}
-	press(t, a, "l", "o", "g", "enter", "m", "ctrl+s")
+	press(t, a, "l", "o", "g", "enter", "m", "enter")
 	if got := strings.TrimSpace(gitIn(t, dir, "rev-parse", "log^{commit}")); got != head {
 		t.Errorf("tag at %s, want the selected commit %s", got, head)
 	}
@@ -186,7 +186,7 @@ func TestTagFromBranch(t *testing.T) {
 	a, dir := startApp(t)
 	selectBranch(t, a, "feature")
 	want := strings.TrimSpace(gitIn(t, dir, "rev-parse", "feature"))
-	press(t, a, "t", "b", "r", "enter", "m", "ctrl+s")
+	press(t, a, "t", "b", "r", "enter", "m", "enter")
 	if got := strings.TrimSpace(gitIn(t, dir, "rev-parse", "br^{commit}")); got != want {
 		t.Errorf("tag at %s, want the branch tip %s", got, want)
 	}

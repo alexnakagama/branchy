@@ -11,12 +11,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Editor is a multi-line modal used for commit messages. ctrl+s submits and
-// esc cancels; an empty message can't be submitted. Below the text it counts
+// Editor is a multi-line modal used for commit messages. enter submits,
+// shift+enter starts a new line and esc cancels; an empty message can't be submitted. Below the text it counts
 // the subject line and reminds about the blank line that should follow it.
 type Editor struct {
 	Title string
-	// Submit names what ctrl+s does; "commit" when empty.
+	// Submit names what enter does; "commit" when empty.
 	Submit string
 	// Header lines are shown between the title and the text.
 	Header []string
@@ -44,6 +44,9 @@ func NewEditor(t Theme, title, initial string) (Editor, tea.Cmd) {
 	}
 	a.ShowLineNumbers = false
 	a.CharLimit = 0
+	// Not every terminal tells shift+enter from enter; alt+enter and ctrl+j
+	// work where it doesn't.
+	a.KeyMap.InsertNewline.SetKeys("shift+enter", "alt+enter", "ctrl+j")
 	a.SetValue(initial)
 	cmd := a.Focus()
 	return Editor{Title: title, area: a}, cmd
@@ -58,7 +61,7 @@ func (e Editor) Update(msg tea.Msg) (Editor, tea.Cmd, Result) {
 		switch k.String() {
 		case "esc", "ctrl+c":
 			return e, nil, Cancelled
-		case "ctrl+s":
+		case "enter", "ctrl+s":
 			if strings.TrimSpace(e.area.Value()) == "" {
 				e.err = "commit message is empty"
 				return e, nil, Pending
@@ -132,7 +135,7 @@ func (e Editor) View(t Theme, width, height int) string {
 	if submit == "" {
 		submit = "commit"
 	}
-	parts = append(parts, t.Dim.Render("ctrl+s: "+submit+"   esc: cancel"))
+	parts = append(parts, t.Dim.Render("enter: "+submit+"   shift+enter: new line   esc: cancel"))
 	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
 }
 

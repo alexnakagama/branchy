@@ -112,7 +112,7 @@ Stash
 
 Interactive rebase (i on the current branch)
   p s f d    pick / squash / fixup / drop the commit
-  r          reword it (ctrl+s keeps the message)
+  r          reword it (enter keeps the message)
   J K        move it down / up
   enter      run the plan (confirm)   esc  back, discarding it
 

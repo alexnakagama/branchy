@@ -80,13 +80,28 @@ const errEmpty = constErr("empty")
 
 func TestEditorRejectsEmpty(t *testing.T) {
 	e, _ := NewEditor(Theme{}, "msg", "")
-	e, _, res := e.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	e, _, res := e.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if res != Pending || e.err == "" {
 		t.Fatalf("empty message must not submit: %v", res)
 	}
 	e, _, _ = e.Update(k("h"))
-	if _, _, res = e.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}); res != Accepted {
+	if _, _, res = e.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); res != Accepted {
 		t.Error("non-empty message should submit")
+	}
+}
+
+func TestEditorNewLine(t *testing.T) {
+	for _, newline := range []tea.KeyPressMsg{
+		{Code: tea.KeyEnter, Mod: tea.ModShift},
+		{Code: tea.KeyEnter, Mod: tea.ModAlt},
+		{Code: 'j', Mod: tea.ModCtrl},
+	} {
+		e, _ := NewEditor(Theme{}, "msg", "a")
+		e, _, res := e.Update(newline)
+		e, _, _ = e.Update(k("b"))
+		if res != Pending || e.Value() != "a\nb" {
+			t.Errorf("%s: res=%v value=%q", newline.String(), res, e.Value())
+		}
 	}
 }
 
@@ -234,7 +249,7 @@ func TestEditorSubjectAndFooter(t *testing.T) {
 	}
 	for _, height := range []int{13, 18, 28, 60} {
 		out := view("s\nb", footer, height)
-		if !strings.Contains(out, "file000") || !strings.Contains(out, "more") || !strings.Contains(out, "ctrl+s") {
+		if !strings.Contains(out, "file000") || !strings.Contains(out, "more") || !strings.Contains(out, "esc: cancel") {
 			t.Errorf("height %d:\n%s", height, out)
 		}
 		if h := lipgloss.Height(out); h > height {

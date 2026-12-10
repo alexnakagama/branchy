@@ -84,7 +84,7 @@ While a merge, rebase or cherry-pick is in progress the banner says what is left
 | `space` | Stage / unstage selected file |
 | `a` | Stage all. With conflicts left it confirms first (default Cancel): they are all marked resolved as they are. |
 | `x` | Discard changes to selected file (confirm) |
-| `c` | Commit (message modal): counts the subject (warns past 72), hints when line 2 is not blank and lists the staged files. `ctrl+s` commits; `esc` closes and keeps the text for the next `c`, as does a failed commit. |
+| `c` | Commit (message modal): counts the subject (warns past 72), hints when line 2 is not blank and lists the staged files. `enter` commits, `shift+enter` starts a new line; `esc` closes and keeps the text for the next `c`, as does a failed commit. |
 | `A` | Amend last commit (message modal prefilled). The title warns when that commit is already pushed. |
 | `M` | Fix the staged changes into an earlier commit: open the commit picker ([fixup mode](#fixup-mode)). Refused with nothing staged, with unstaged changes to tracked files (untracked files are fine), with conflicts or an operation in progress, or with a detached HEAD. |
 | `s` | Stash all changes incl. untracked, optional message (prompt) |
@@ -202,7 +202,7 @@ Opened with `i` on the current branch; it has no number key and the Branches tab
 | Key | Action |
 |---|---|
 | `p` `s` `f` `d` | Pick / squash into the commit above / fixup (squash, dropping its message) / drop. `p` also undoes a reword. |
-| `r` | Reword (message modal, `ctrl+s` keeps it); the row is marked `*` |
+| `r` | Reword (message modal, `enter` keeps it); the row is marked `*` |
 | `J` `K` | Move the commit down / up |
 | `enter` | Run the plan. The confirm (default Cancel) says how many commits are rewritten and already pushed, and which reflog entry undoes it. |
 | `esc` | Back to Branches, discarding the plan (from the diff pane: back to the list) |
@@ -228,4 +228,4 @@ The plan keys and the other global actions do nothing here. A `fixup!` commit is
 ## Confirm modal
 `y` confirms, `n`/`esc` cancels; `tab`/arrows move focus and `enter` activates the focused button. The text names the exact target ("Delete branch feature/x?"). Default focus is Cancel for destructive actions, so a stray `enter` does nothing.
 
-Commit modal: `ctrl+s` commits, `esc` cancels.
+Commit modal: `enter` commits, `shift+enter` (or `alt+enter`, `ctrl+j`, for terminals that send `shift+enter` as `enter`) starts a new line, `esc` cancels.

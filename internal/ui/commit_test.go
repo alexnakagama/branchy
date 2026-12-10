@@ -84,7 +84,7 @@ func TestCommitEditorShowsStagedAndKeepsDraft(t *testing.T) {
 	if got := editorValue(t, a); got != "my draft" {
 		t.Fatalf("after amend: %q", got)
 	}
-	press(t, a, "ctrl+s")
+	press(t, a, "enter")
 	if got := strings.TrimSpace(gitIn(t, dir, "log", "-1", "--format=%s")); got != "my draft" {
 		t.Fatalf("commit = %q (err %q)", got, a.err)
 	}
@@ -104,7 +104,7 @@ func TestFailedCommitKeepsDraft(t *testing.T) {
 	writeHook(t, dir, "pre-commit", "#!/bin/sh\necho refused by hook >&2\nexit 1\n")
 	press(t, a, "c")
 	typeText(t, a, "keep me")
-	press(t, a, "ctrl+s")
+	press(t, a, "enter")
 	if !strings.Contains(a.err, "refused by hook") {
 		t.Fatalf("err = %q", a.err)
 	}

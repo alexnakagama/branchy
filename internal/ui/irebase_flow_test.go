@@ -87,15 +87,15 @@ func TestRebaseViewEditsPlan(t *testing.T) {
 	if a.seq != seq || a.modal == nil || a.modal.editor == nil || a.modal.editor.Value() != "one" {
 		t.Fatalf("r: seq=%d/%d modal=%v", a.seq, seq, a.modal)
 	}
-	mustContain(t, a, "ctrl+s: keep message")
-	press(t, a, "!", "ctrl+s")
+	mustContain(t, a, "enter: keep message")
+	press(t, a, "!", "enter")
 	if s := a.rb.steps[1]; s.Message != "one!" || s.Action != git.ActionPick {
 		t.Fatalf("step = %+v", s)
 	}
 	mustContain(t, a, "*", "one!")
 
 	// Submitting a message unchanged is not a reword.
-	press(t, a, "g", "r", "ctrl+s")
+	press(t, a, "g", "r", "enter")
 	if a.rb.steps[0].Message != "" {
 		t.Fatalf("unchanged message became a reword: %q", a.rb.steps[0].Message)
 	}
@@ -164,7 +164,7 @@ func TestRebaseSquashConfirmAndRun(t *testing.T) {
 
 func TestRebaseRefusedRunKeepsPlan(t *testing.T) {
 	a, dir := startRebaseFlow(t)
-	press(t, a, "i", "r", "!", "ctrl+s")
+	press(t, a, "i", "r", "!", "enter")
 	if err := writeFile(dir, "a.txt", "dirty\n"); err != nil {
 		t.Fatal(err)
 	}

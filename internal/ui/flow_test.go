@@ -111,7 +111,7 @@ func TestStageCommitFlow(t *testing.T) {
 	for _, r := range "add b" {
 		press(t, a, string(r))
 	}
-	press(t, a, "ctrl+s")
+	press(t, a, "enter")
 	if got := strings.TrimSpace(gitIn(t, dir, "log", "-1", "--format=%s")); got != "add b" {
 		t.Errorf("last commit = %q", got)
 	}
