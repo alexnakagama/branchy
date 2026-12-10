@@ -59,25 +59,36 @@ func (r Runner) ListGraph(ctx context.Context, all bool, limit int) ([]GraphRow,
 	if err != nil || !born && !all {
 		return nil, err
 	}
-	// The flags override log.showSignature (which would run gpg and print
-	// lines of its own), log.decorate, log.excludeDecoration and
-	// i18n.logOutputEncoding.
-	args := []string{"log", "--graph", "--color=never", "--no-show-signature", "--decorate=full",
-		"--decorate-refs=HEAD", "--decorate-refs=refs/heads/", "--decorate-refs=refs/remotes/",
-		"--decorate-refs=refs/tags/", "--encoding=UTF-8", graphFormat, "-n", strconv.Itoa(limit)}
-	if all {
-		args = append(args, "--branches", "--remotes", "--tags")
-	}
-	args = append(args, "--end-of-options")
-	if born {
-		args = append(args, "HEAD")
-	}
-	args = append(args, "--")
+	args := logArgs(true, all, born, limit)
 	res, err := r.Run(ctx, nil, args...)
 	if err != nil {
 		return nil, err
 	}
 	return parseGraph(res.Stdout)
+}
+
+// logArgs builds a `log` command that prints graphFormat records, up to and
+// including `--`, so that paths can be appended. extra holds more options.
+func logArgs(graph, all, born bool, limit int, extra ...string) []string {
+	args := []string{"log"}
+	if graph {
+		args = append(args, "--graph")
+	}
+	// The flags override log.showSignature (which would run gpg and print
+	// lines of its own), log.decorate, log.excludeDecoration and
+	// i18n.logOutputEncoding.
+	args = append(args, "--color=never", "--no-show-signature", "--decorate=full",
+		"--decorate-refs=HEAD", "--decorate-refs=refs/heads/", "--decorate-refs=refs/remotes/",
+		"--decorate-refs=refs/tags/", "--encoding=UTF-8", graphFormat, "-n", strconv.Itoa(limit))
+	if all {
+		args = append(args, "--branches", "--remotes", "--tags")
+	}
+	args = append(args, extra...)
+	args = append(args, "--end-of-options")
+	if born {
+		args = append(args, "HEAD")
+	}
+	return append(args, "--")
 }
 
 func parseGraph(out string) ([]GraphRow, error) {

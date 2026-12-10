@@ -164,6 +164,8 @@ func (a *App) leftTitle() string {
 		return styleBorderTitle.Render("/ " + sanitize(l.filter) + "▏")
 	case l.filter != "":
 		return styleBorderTitle.Render(name) + styleDim.Render(" (filter: "+sanitize(l.filter)+")")
+	case a.view == viewLog && a.lg.shownQuery != "":
+		return styleBorderTitle.Render(name) // it already has the count
 	}
 	return styleBorderTitle.Render(name) + styleDim.Render(fmt.Sprintf(" (%d)", l.count()))
 }

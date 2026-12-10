@@ -115,6 +115,10 @@ Log
              then confirm)
   o          check it out with a detached HEAD (confirm)
   L          history of one of its files (asks which)
+  ctrl+f     search the whole history   esc  clear the search
+             words: in the message      @name: author
+             +text: added or removed    ~regex: in changed lines
+             path:p: touching p         "..." keeps spaces
 
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
@@ -216,6 +220,7 @@ var (
 	kFileLog     = key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "file history"))
 	kBlame       = key.NewBinding(key.WithKeys("B"), key.WithHelp("B", "blame"))
 	kBlameParent = key.NewBinding(key.WithKeys(","), key.WithHelp(",", "blame parent"))
+	kSearch      = key.NewBinding(key.WithKeys("ctrl+f"), key.WithHelp("ctrl+f", "search history"))
 )
 
 func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {

@@ -314,6 +314,13 @@ The detailed plan is [plans/archive/file-history.md](plans/archive/file-history.
 
 Out of scope for M40: history of other refs than HEAD, blaming uncommitted changes.
 
+## M41: Full-history search in Log (implemented, see [ADR 0036](decisions/0036-log-search.md))
+The detailed plan is [plans/archive/log-search.md](plans/archive/log-search.md).
+
+`ctrl+f` in Log searches the whole history by message, author, added or removed text, regex in changed lines, or path; the matches replace the list, and the Log actions work on them.
+
+Out of scope for M41: graph lanes for results, `--committer`, date ranges, saved searches, searching from other views.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

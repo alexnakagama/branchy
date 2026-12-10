@@ -158,6 +158,16 @@ func (a *App) actions() []action {
 		add("Toggle patch or stat", kEnter, selection)
 		add("File history", kFileLog, idle, selection)
 		add("Show HEAD or all history", kStageAll)
+		add("Search history", kSearch, idle)
+		if a.lg.inSearch() {
+			// esc clears a local filter before the search.
+			add("Clear search", kEsc, func(a *App) string {
+				if a.lg.list.filter != "" {
+					return "clear the filter first"
+				}
+				return ""
+			})
+		}
 		add("Copy commit hash", kCopy, selection)
 		add("New branch at commit", kNew, idle, selection)
 		add("Tag this commit", kTag, idle, selection)

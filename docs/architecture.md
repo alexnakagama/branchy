@@ -7,7 +7,8 @@
 - `internal/git`: the only place that runs git.
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
-  - `graph.go`: `ListGraph` (`log --graph` of HEAD or `--all`, NUL fields, one record per line) into `GraphRow`s and `Ref`s; parsers `parseGraph`, `parseDecor`.
+  - `logsearch.go`: `SearchLog` (`log` filtered by a `LogQuery`, no `--graph`, same records as `ListGraph`) and `HeadCommit`.
+  - `graph.go`: `ListGraph` (`log --graph` of HEAD or `--all`, NUL fields, one record per line) into `GraphRow`s and `Ref`s; `logArgs`, shared with `SearchLog`; parsers `parseGraph`, `parseDecor`.
   - `watch.go`: `WatchPaths` (the files git writes) and `Fingerprint` (their mtimes and sizes; stats only, no git process).
   - `stash.go`: `ListStashes` (`stash list` with NUL fields), push/apply/pop/drop by commit hash, `StashShow` (diff against `^1` plus `ls-tree` of `^3`).
   - `reflog.go`: `ListReflog` (`reflog show --date=unix` with NUL fields, newest 500), `CreateBranchAt` (full-hash and commit check, `branch --end-of-options`, no switch).
@@ -45,6 +46,7 @@
   - `irebase.go`: the interactive rebase view (`viewRebase`, `App.rb`) and its keys; `irebase_reword.go`: the message editor; `irebase_confirm.go`: the `enter` confirm.
   - `fixup.go`: `M` in Status: refusal, the keys of the view's fixup mode, and the confirm.
   - `cherrypick.go`: the `K` scan, checklist rows and confirm.
+  - `logsearch.go`: `ctrl+f` in Log: the search prompt and `parseLogQuery`. The search is a mode of the Log load (`logView.query`, `loadLog`/`onLog`), not a view of its own.
   - `logactions.go`: `V`/`K`/`R`/`o` in Log: refusals, confirm texts and the reset mode choice.
   - `cleanup.go`: the `c` scan, checklist rows and the delete confirm.
   - `reflog.go`: the Reflog view, the session's deleted-branch list (`reflogView.deleted`) and the `n`/`R` actions.

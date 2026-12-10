@@ -1,5 +1,6 @@
+Status: done 2026-12-10
 # Full-history search in Log (M41)
-**Goal:** Search the whole history (message, author, pickaxe, regex, path) from Log instead of filtering only the 500 loaded rows. Results replace the list; detail pane and Log actions keep working.   **ADR:** to write, `docs/decisions/0036-log-search.md`
+**Goal:** Search the whole history (message, author, pickaxe, regex, path) from Log instead of filtering only the 500 loaded rows. Results replace the list; detail pane and Log actions keep working.   **ADR:** `docs/decisions/0036-log-search.md`
 
 ## Decisions
 - `ctrl+f` opens a one-line prompt (`openPrompt`); `/` stays the instant local filter. `ctrl+f` is unbound everywhere today.

@@ -170,7 +170,7 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 		"log": {"File history": "L", "Toggle patch or stat": "enter", "Show HEAD or all history": "a", "Copy commit hash": "y",
 			"New branch at commit": "n", "Tag this commit": "t", "Revert commit": "V",
 			"Cherry-pick onto HEAD": "K", "Reset current branch here": "R", "Check out commit (detached)": "o",
-			"Filter the list": "/"},
+			"Search history": "ctrl+f", "Filter the list": "/"},
 		"stash": {"Apply stash": "enter", "Pop stash": "o", "Drop stash": "d", "Stash all changes": "s",
 			"Filter the list": "/"},
 		"reflog": {"Toggle patch or stat": "enter", "New branch at entry": "n",

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -12,9 +13,13 @@ import (
 // logLimit is how many commits the Log view lists.
 const logLimit = 500
 
+// searchTimeout bounds a history search: `-S` and `-G` diff every commit.
+const searchTimeout = 2 * time.Minute
+
 // loadLog reads the Log view's rows. It has a generation of its own: `a`
 // reloads only these, and must not drop the rest of a refresh still running.
-// `--graph` can walk the whole history, so a superseded load is stopped.
+// `--graph` and a search can walk the whole history, so a superseded load is
+// stopped.
 func (a *App) loadLog() tea.Cmd {
 	a.lg.seq++
 	if a.lg.cancel != nil {
@@ -22,13 +27,29 @@ func (a *App) loadLog() tea.Cmd {
 	}
 	ctx, stop := context.WithCancel(a.ctx)
 	a.lg.cancel = stop
-	seq, all, g := a.lg.seq, a.lg.all, a.git
+	seq, all, query, g := a.lg.seq, a.lg.all, a.lg.query, a.git
+	a.lg.searching = query != ""
 	a.auto.inflight++
 	return func() tea.Msg {
-		c, cancel := context.WithTimeout(ctx, readTimeout)
+		m := logMsg{seq: seq, all: all, query: query}
+		if query == "" {
+			c, cancel := context.WithTimeout(ctx, readTimeout)
+			defer cancel()
+			m.rows, m.err = g.ListGraph(c, all, logLimit)
+			return m
+		}
+		c, cancel := context.WithTimeout(ctx, searchTimeout)
 		defer cancel()
-		m := logMsg{seq: seq, all: all}
-		m.rows, m.err = g.ListGraph(c, all, logLimit)
+		q, err := parseLogQuery(query)
+		if err != nil {
+			m.err = err
+			return m
+		}
+		// The matches may not include HEAD, which the Log actions need. Read
+		// first, so they are refused if it moves while the search runs. It
+		// stays "" on an unborn HEAD.
+		m.head, _ = g.HeadCommit(c)
+		m.rows, m.err = g.SearchLog(c, q, all, logLimit)
 		return m
 	}
 }
@@ -238,16 +259,17 @@ func (a *App) onLog(m logMsg) tea.Cmd {
 	if m.seq != a.lg.seq {
 		return nil
 	}
+	a.lg.searching = false
 	if m.err != nil {
-		// Back to the scope on screen: a scope that fails (a timeout on a big
-		// repository) would otherwise be retried by every refresh.
-		a.lg.all = a.lg.shownAll
+		// Back to what is on screen: a scope or search that fails (a timeout on
+		// a big repository) would otherwise be retried by every refresh.
+		a.lg.all, a.lg.query = a.lg.shownAll, a.lg.shownQuery
 		a.lg.pending = ""
 		a.err = errLine(m.err)
 		return nil
 	}
 	a.lg.set(m.rows)
-	a.lg.shownAll = m.all
+	a.lg.shownAll, a.lg.shownQuery, a.lg.searchHead = m.all, m.query, m.head
 	if hash := a.lg.pending; hash != "" {
 		a.lg.pending = ""
 		if !a.lg.list.selectID(hash) {

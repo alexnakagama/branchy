@@ -137,6 +137,8 @@ The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`
 |---|---|
 | `enter` | Toggle patch / stat in the detail pane |
 | `a` | Show the history of HEAD (default) / of HEAD and all branches, remote branches and tags. Kept across `r`, not across restarts |
+| `ctrl+f` | [Search](#history-search) the whole history |
+| `esc` | Clear the `/` filter; with none, cancel or clear the search |
 | `t` | Tag the selected commit (name prompt, then a message editor; see Tags) |
 | `y` | Copy the full commit hash |
 | `n` | New branch at the commit (prompt for the name; no switch) |
@@ -153,11 +155,26 @@ The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`
 | `keep` | reset | updated; uncommitted changes are kept, and git refuses if they overlap |
 | `hard` | reset | updated; uncommitted changes are **discarded** |
 
-`V` and `K` refuse a merge commit, an operation in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files. Conflicts use `C`/`S`/`X`. `R` refuses an operation in progress, a detached HEAD and a branch with no commits; `o` refuses only an operation in progress. `V`, `K` and `R` need HEAD among the loaded commits (else "press a"), and are refused if HEAD moves while the dialog is open.
+`V` and `K` refuse a merge commit, an operation in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files. Conflicts use `C`/`S`/`X`. `R` refuses an operation in progress, a detached HEAD and a branch with no commits; `o` refuses only an operation in progress. `V`, `K` and `R` need HEAD among the loaded commits (else "press a"; search results need not include it), and are refused if HEAD moves while the dialog is open.
 
 `y` sends the hash to the terminal with OSC 52. Some terminals ignore it, and tmux needs `set -g set-clipboard on`; branchy gets no answer, so it says "copied" either way.
 
 Rows that only join lanes, and day separators, can't be selected. A filter hides them, so the lanes of the matching commits look broken. A wide graph is cut with `…`. `/` also matches the names on the chips.
+
+### History search
+`/` filters only the loaded commits; `ctrl+f` asks git to search the whole history of the current scope (`HEAD` or `all`). The prompt takes terms separated by spaces, and a commit must match all of them, ignoring case:
+
+| Term | Matches |
+|---|---|
+| `word` | The commit message (git pattern). Several words are one phrase: `fix crash` needs them together, in that order |
+| `@name` | The author's name or email (git pattern) |
+| `+text` | Commits that add or remove the literal text (`git log -S`) |
+| `~regex` | Commits with an added or removed line matching the pattern (`git log -G`) |
+| `path:p` | Commits that touch the file or directory `p` (taken literally) |
+
+Quotes keep spaces within a term (`@"Ada Lovelace"`), and a term that starts with a quote is a plain word (`"@name"`). Each prefix can be used once. A `"` can't be searched for.
+
+The results replace the list, without graph lanes, and the title shows the query and the number of matches (`500+` when there are more). The detail pane, `/` and the Log keys work on them. `a` and `r` run the search again, as does an automatic refresh. `ctrl+f` starts with the current query; submitting it empty clears the search. A search stops after 2 minutes (`+` and `~` are slow in a big repository); if it fails, the list stays as it was. Jumping to a tag that is not among the results clears the search.
 
 ## Stash
 | Key | Action |

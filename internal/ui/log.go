@@ -49,6 +49,12 @@ type logView struct {
 	// all is the scope asked for with `a`; shownAll is the scope of rows, which
 	// the title shows. They differ while loading, and after a failed load.
 	all, shownAll bool
+	// query is the history search asked for, as typed ("" for none), and
+	// shownQuery the one rows came from. searching is set while one runs.
+	query, shownQuery string
+	searching         bool
+	// searchHead is HEAD's commit id when the search on screen ran.
+	searchHead string
 	// pending is a commit to select once the load in flight lands: a jump from
 	// a tag whose commit was outside the loaded scope.
 	pending string
@@ -250,7 +256,11 @@ func (v *logView) selectedRow() (logRow, bool) {
 }
 
 // head is the id of the commit HEAD points at, if it is among the loaded rows.
+// Search results need not include it, so there it comes with the load.
 func (v *logView) head() (string, bool) {
+	if v.shownQuery != "" {
+		return v.searchHead, v.searchHead != ""
+	}
 	for _, r := range v.rows {
 		for _, ref := range r.Refs {
 			if r.IsCommit && ref.Kind == git.RefHead {
@@ -261,16 +271,49 @@ func (v *logView) head() (string, bool) {
 	return "", false
 }
 
-// title names the view and the scope of what it lists.
+// maxQueryTitle caps the search in the title, so the count after it shows.
+const maxQueryTitle = 30
+
+// title names the view and the scope of what it lists. For a search it also
+// gives the number of matches, which the other lists get from leftTitle.
 func (v *logView) title() string {
+	name := "Log · HEAD"
 	if v.shownAll {
-		return "Log · all"
+		name = "Log · all"
 	}
-	return "Log · HEAD"
+	if v.shownQuery == "" {
+		return name
+	}
+	matches := "no matches"
+	switch n := v.commits(); {
+	case n >= logLimit:
+		matches = strconv.Itoa(logLimit) + "+"
+	case n > 0:
+		matches = strconv.Itoa(n)
+	}
+	return name + ` · search "` + clip(sanitize(v.shownQuery), maxQueryTitle) + `" · ` + matches
+}
+
+// commits counts the rows that are commits.
+func (v *logView) commits() int {
+	n := 0
+	for _, r := range v.rows {
+		if r.IsCommit {
+			n++
+		}
+	}
+	return n
 }
 
 func (v *logView) render(w int) string {
 	if len(v.rows) == 0 {
+		if v.shownQuery != "" {
+			hint := "Press a to search all history."
+			if v.shownAll {
+				hint = "Try other terms."
+			}
+			return emptyState(icons.commit, "No matching commits.", hint, w, v.list.height)
+		}
 		what := "No commits on HEAD."
 		if v.shownAll {
 			what = "No commits yet."
@@ -292,6 +335,10 @@ func (v *logView) render(w int) string {
 		r := v.rows[i]
 		graph := graphCell(r.glyphs, widths[0])
 		if r.day != "" {
+			// A search has no graph, so no gutter either.
+			if widths[0] == 0 {
+				return sectionRule(r.day, -1, w)
+			}
 			pad := strings.Repeat(" ", max(widths[0]-ansi.StringWidth(graph), 0)+colGap)
 			return graph + pad + sectionRule(r.day, -1, w-widths[0]-colGap)
 		}
@@ -337,6 +384,13 @@ func (a *App) logKey(msg tea.KeyPressMsg) tea.Cmd {
 		a.lg.all = !a.lg.all
 		a.err, a.info = "", ""
 		return a.loadLog()
+	}
+	switch {
+	case key.Matches(msg, kSearch):
+		return a.openLogSearch()
+	// A local filter is the first thing esc clears (navigate).
+	case key.Matches(msg, kEsc) && a.lg.list.filter == "" && a.lg.inSearch():
+		return a.searchLog("")
 	}
 	c, ok := a.lg.selected()
 	switch {

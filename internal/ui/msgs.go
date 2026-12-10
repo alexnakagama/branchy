@@ -59,12 +59,15 @@ type pollMsg struct {
 }
 
 // logMsg carries the Log view's rows. seq is logView.seq, not App.seq, and all
-// is the scope the rows were read with.
+// and query are the scope and search ("" for none) the rows were read with.
+// head is HEAD's commit id, set only for a search.
 type logMsg struct {
-	seq  int
-	all  bool
-	rows []git.GraphRow
-	err  error
+	seq   int
+	all   bool
+	query string
+	head  string
+	rows  []git.GraphRow
+	err   error
 }
 
 // stashMsg carries the stash list.

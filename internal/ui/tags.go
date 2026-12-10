@@ -279,19 +279,20 @@ func tagHead(t git.Tag) func(width int) []string {
 	}
 }
 
-// jumpToCommit shows hash in the Log. When the loaded scope doesn't hold it,
-// the Log switches to all history and selects it once that has loaded.
+// jumpToCommit shows hash in the Log. When the loaded rows don't hold it, the
+// Log drops any search, switches to all history and selects it once that has
+// loaded.
 func (a *App) jumpToCommit(hash string) tea.Cmd {
 	a.err, a.info = "", ""
 	found := a.lg.list.selectID(hash)
-	if !found && a.lg.shownAll {
+	if !found && a.lg.shownAll && !a.lg.inSearch() {
 		a.err = "commit " + sanitize(shortHash(hash)) + " is not in the loaded history"
 		return nil
 	}
 	if found {
 		return a.setView(viewLog)
 	}
-	a.lg.pending, a.lg.all = hash, true
+	a.lg.pending, a.lg.all, a.lg.query = hash, true, ""
 	return tea.Batch(a.setView(viewLog), a.loadLog())
 }
 
