@@ -66,11 +66,14 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 | `K` | Cherry-pick: list the selected branch's commits that HEAD lacks (oldest first, merges and already-applied changes left out), tick some (`space`, `a` for all), then confirm. Nothing is pre-ticked. Conflicts use `C`/`S`/`X`. |
 | `w` | New worktree with the branch checked out (prompt, default `../<repo>-<branch>`; a relative path is from the repository root). A remote branch uses its local twin, or creates a tracking branch. Refused for a branch that is already checked out, and for a path that exists. |
 | `v` | Compare: open the read-only [Compare](#compare) view for the selected branch. |
+| `o` | Open the selected branch's pull request in the browser. With none it says "no PR for <branch>". |
 | `c` | Clean up: scan for merged, squash/rebase-merged and gone branches, pick them in a checklist, then confirm (default Cancel). Merged and squash-merged ones are pre-ticked; gone branches that are not merged are unticked and red. |
 
 A branch checked out in another worktree carries a dim `wt` tag and the detail pane shows the path. `enter` and `d`/`D` refuse it with "checked out in <path>", and cleanup never lists it. Merge, rebase, cherry-pick, compare and rename work as usual.
 
 Branches already merged into the default branch carry a `merged` pill (their names are dimmed). The default branch is the remote's HEAD (`origin`, or the only remote), else local `main`, else `master`; the detail pane names it. With none of them there is no tag and `c` says so. The checked-out branch, the base, the base's local twin (`main` for `origin/main`) and `main`/`master`/`develop`/`trunk` are never listed. A branch still at the base's commit is listed as "no work of its own" and left unticked. Squash and rebase merges are only found by the scan (`c`), not by the tag.
+
+A local branch with a GitHub pull request carries a `#N` pill, colored by state (open, draft, merged, closed), with `✓`, `✗` or `●` for passing, failing or pending checks; the detail pane adds its title, review, checks and URL. They are read through the `gh` CLI at startup, on `r` and after fetch, pull and push. Without `gh`, a login or a GitHub remote, or with `--no-forge`, there are no pills.
 
 Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not red (or clears them; red rows are ticked one by one), `enter` accepts (needs at least one tick), `esc` cancels. If a branch moved after the scan, or is checked out now, it is kept and named in the error.
 

@@ -1,3 +1,4 @@
+Status: done 2026-12-10
 # PR status on the Branches view (M42)
 **Goal:** Show each local branch's GitHub PR (number, state, CI checks, review) as a pill in Branches rows and in the detail pane; `o` opens the PR in the browser.   **ADR:** to write: `docs/decisions/0037-pr-status.md`
 

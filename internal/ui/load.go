@@ -2,11 +2,13 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/alexnakagama/branchy/internal/forge"
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -110,6 +112,53 @@ func (a *App) loadStatus() tea.Cmd {
 		}
 		return m
 	}
+}
+
+// prLister lists the pull requests by branch name; forge.Client is the real one.
+type prLister interface {
+	ListPRs(context.Context) (map[string]forge.PR, error)
+}
+
+// forgeDefault is set once, before the program starts.
+var forgeDefault = true
+
+// SetForge turns pull request status on or off.
+func SetForge(on bool) { forgeDefault = on }
+
+// loadPRs reads the pull requests. It isn't part of refresh: the forge is slow
+// and rate-limited, so auto-refresh must not ask it.
+func (a *App) loadPRs() tea.Cmd {
+	if a.forge == nil || a.br.forgeOff {
+		return nil
+	}
+	a.br.prSeq++
+	seq, f, ctx := a.br.prSeq, a.forge, a.ctx
+	return func() tea.Msg {
+		m := prsMsg{seq: seq}
+		m.prs, m.err = f.ListPRs(ctx) // it has its own timeout
+		return m
+	}
+}
+
+// onPRs stores the pull requests. They are extra, so a failure shows no error:
+// the last good ones stay, unless the forge can't be used at all.
+func (a *App) onPRs(m prsMsg) tea.Cmd {
+	if m.seq != a.br.prSeq {
+		return nil
+	}
+	switch {
+	case errors.Is(m.err, forge.ErrUnavailable):
+		a.br.forgeOff, a.br.prs = true, nil
+	case m.err == nil:
+		a.br.prs = m.prs
+	default:
+		return nil
+	}
+	a.br.measure() // the pills widen the name column
+	if a.view == viewBranches {
+		return a.syncDetail(false)
+	}
+	return nil
 }
 
 // refresh re-reads branches, status, log, stashes, reflog and worktrees. Results carry a.seq, so a slow

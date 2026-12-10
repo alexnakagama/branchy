@@ -57,6 +57,15 @@ func selection(a *App) string {
 	return ""
 }
 
+func hasPR(a *App) string {
+	if b, ok := a.br.selected(); ok {
+		if _, ok := a.br.prOf(b); ok {
+			return ""
+		}
+	}
+	return "no PR for this branch"
+}
+
 // worktreeRow is selection for the Status actions that change a file.
 func worktreeRow(a *App) string {
 	e, ok := a.st.selected()
@@ -138,6 +147,7 @@ func (a *App) actions() []action {
 		add("New worktree for branch", kWorktree, idle, selection)
 		add("Compare branch with base", kCompare, selection)
 		add("Tag this branch", kTag, idle, selection)
+		add("Open pull request", kOpenPR, idle, selection, hasPR)
 		filter()
 	case viewStatus:
 		section = "Status"

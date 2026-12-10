@@ -15,6 +15,14 @@
 - A remote delete is always leased on the full hash of what was shown (`--force-with-lease=<ref>:<hash>`), behind a destructive confirm, and only for the branch the remote's fetch refspecs map to that tracking ref.
 - A remote name reaches `push` only if it is in `Remotes()`: git reads any other string as a path or URL.
 
+## Talking to the forge
+- Always via `internal/forge`, from a `tea.Cmd`, with a timeout. `gh` runs with prompts, colors and its update notice off.
+- Machine-readable output only (`--json`), with a fixture-based parser test.
+- Forge data is extra: a failure never sets the error line, and `ErrUnavailable` stops further calls.
+- Never call it from auto-refresh: the API is rate-limited.
+- Only `https://` URLs are handed to the browser.
+- Tests never reach GitHub: they use a stub `gh`, a fake `prLister` and a replaced `openURL`.
+
 ## Hunks
 - Patches come only from git's own `diff` output (ADR 0005). A whole hunk is sent to `git apply` unchanged. The only rewrite is `Patch.Lines`, which trims one hunk to the selected lines and recomputes its `@@` counts (ADR 0030). Never use `--recount`, `--3way` or fuzz.
 - `FileDiff` pins `-U3 --src-prefix=a/ --dst-prefix=b/ --no-relative` so user config can't change the patch format. Don't add flags that change hunk shape.

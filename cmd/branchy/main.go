@@ -27,6 +27,7 @@ func main() {
 
 func run() error {
 	dir := flag.String("C", ".", "run as if started in `dir`")
+	noForge := flag.Bool("no-forge", false, "don't ask GitHub (through gh) for pull requests")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -46,6 +47,7 @@ func run() error {
 	defer stop()
 	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
 	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
+	ui.SetForge(!*noForge)
 	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX"))           // "off" turns highlighting off
 	ui.SetAutoRefresh(os.Getenv("BRANCHY_AUTOREFRESH")) // "off" leaves refreshing to `r`
 	ui.SetMouse(os.Getenv("BRANCHY_MOUSE"))             // "off" leaves the mouse to the terminal

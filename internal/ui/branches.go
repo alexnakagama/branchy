@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/alexnakagama/branchy/internal/forge"
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -37,6 +38,12 @@ type branchesView struct {
 	// that push was of, until the rebase preview answers.
 	rebaseOnto string
 	rejected   string
+	// prs maps a branch name to its pull request, as of the last load that
+	// worked; prSeq is the generation of the latest load. forgeOff is set once
+	// the forge turns out to be unavailable, so it isn't asked again.
+	prs      map[string]forge.PR
+	prSeq    int
+	forgeOff bool
 }
 
 func (v *branchesView) set(m branchesMsg) {
@@ -181,6 +188,41 @@ func branchHead(b git.Branch, base string, merged bool, stat *git.Comparison, la
 	}
 }
 
+// prBlock draws the pull request of a branch, under its card.
+func prBlock(pr forge.PR, width int) []string {
+	state, style := "open", styleGreen
+	switch {
+	case pr.State == forge.Merged:
+		state, style = "merged", stylePRMerged
+	case pr.State == forge.Closed:
+		state, style = "closed", styleRed
+	case pr.Draft:
+		state, style = "draft", styleDim
+	}
+	rows := []kvRow{
+		{key: "pull request", val: []piece{{fmt.Sprintf("#%d %s", pr.Number, state), style}}},
+		kv("title", pr.Title),
+	}
+	switch pr.Review {
+	case "APPROVED":
+		rows = append(rows, kvRow{key: "review", val: []piece{{"approved", styleGreen}}})
+	case "CHANGES_REQUESTED":
+		rows = append(rows, kvRow{key: "review", val: []piece{{"changes requested", styleRed}}})
+	case "REVIEW_REQUIRED":
+		rows = append(rows, kvRow{key: "review", val: []piece{{"review required", styleYellow}}})
+	}
+	switch pr.Checks {
+	case forge.Pass:
+		rows = append(rows, kvRow{key: "checks", val: []piece{{"passing", styleGreen}}})
+	case forge.Fail:
+		rows = append(rows, kvRow{key: "checks", val: []piece{{"failing", styleRed}}})
+	case forge.Pending:
+		rows = append(rows, kvRow{key: "checks", val: []piece{{"pending", styleYellow}}})
+	}
+	rows = append(rows, kv("url", pr.URL))
+	return append(kvBlock(rows, width), "")
+}
+
 func maxKeyWidth(rows []kvRow) int {
 	w := 0
 	for _, r := range rows {
@@ -233,6 +275,10 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 	if b.Elsewhere() {
 		key += "/" + b.Worktree
 	}
+	pr, hasPR := a.br.prOf(b)
+	if hasPR {
+		key += fmt.Sprintf("/pr:%+v", pr)
+	}
 	load := func(ctx context.Context) (detailResult, error) {
 		var commits []git.Commit
 		heading := "Recent commits"
@@ -272,7 +318,11 @@ func (a *App) branchDetail() (string, string, detailLoader) {
 		}
 		card := branchHead(b, base, merged, stat, latestTag)
 		return detailResult{head: func(w int) []string {
-			return append(card(w), branchCommits(heading, commits, time.Now(), w)...)
+			out := card(w)
+			if hasPR {
+				out = append(out, prBlock(pr, w)...)
+			}
+			return append(out, branchCommits(heading, commits, time.Now(), w)...)
 		}}, nil
 	}
 	return key, sanitize(b.Name), load
@@ -318,6 +368,30 @@ func (a *App) branchesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.startCompare(b)
 	case key.Matches(msg, kWorktree):
 		return a.startWorktree(b)
+	case key.Matches(msg, kOpenPR):
+		return a.openPR(b)
 	}
 	return a.navigate(msg)
+}
+
+// openURL is forge.OpenURL, replaced by tests.
+var openURL = forge.OpenURL
+
+// openPR opens the pull request of b in the browser.
+func (a *App) openPR(b git.Branch) tea.Cmd {
+	pr, ok := a.br.prOf(b)
+	if !ok {
+		a.err, a.info = "", "no PR for "+sanitize(b.Name)
+		return nil
+	}
+	return func() tea.Msg { return openedMsg{number: pr.Number, err: openURL(pr.URL)} }
+}
+
+func (a *App) onOpened(m openedMsg) tea.Cmd {
+	if m.err != nil {
+		a.err, a.info = errLine(m.err), ""
+		return nil
+	}
+	a.err, a.info = "", fmt.Sprintf("opened #%d", m.number)
+	return nil
 }

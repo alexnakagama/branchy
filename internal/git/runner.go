@@ -101,7 +101,7 @@ func (r Runner) runEnv(ctx context.Context, stdin []byte, okCodes []int, env, ar
 	}
 	// exec.Cmd keeps the last value of a repeated variable.
 	cmd.Env = append(cmd.Env, env...)
-	isolate(cmd)
+	Isolate(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
@@ -186,6 +186,10 @@ func anchoredEnv(env []string) []string {
 		return slices.Contains(redirectVars, k)
 	})
 }
+
+// CleanEnv is the environment git runs with, for other programs that call git
+// themselves.
+func CleanEnv(env []string) []string { return cleanEnv(env) }
 
 // cleanEnv forces a stable, non-interactive environment and drops variables
 // that would redirect git away from the directory given with -C. Literal

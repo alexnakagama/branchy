@@ -83,6 +83,8 @@ Branches
              (wt marks a branch checked out in another worktree)
   v          compare: files the branch changes against the base, with diffs
   t          tag the branch tip (the detail shows the latest tag it contains)
+  o          open the branch's pull request in the browser
+             (#12 marks one; needs the gh CLI, --no-forge turns it off)
 
 Status
   space      stage / unstage           a  stage all (confirm if conflicted)
@@ -178,6 +180,7 @@ var (
 	kWorktree = key.NewBinding(key.WithKeys("w"))
 	kUpstream = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "set upstream"))
 	kPrune    = key.NewBinding(key.WithKeys("c"))
+	kOpenPR   = key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open PR"))
 
 	kInteractive = key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "interactive rebase"))
 	kStepPick    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pick"))
@@ -302,7 +305,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case key.Matches(msg, kRefresh):
 		a.err, a.info = "", ""
-		return a.refresh()
+		return tea.Batch(a.refresh(), a.loadPRs())
 	case key.Matches(msg, kFetch):
 		return a.mutate("fetch", remoteTimeout, a.git.Fetch)
 	case key.Matches(msg, kPull):

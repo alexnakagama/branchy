@@ -4,4 +4,5 @@ package git
 
 import "os/exec"
 
-func isolate(cmd *exec.Cmd) {}
+// Isolate does nothing on this platform.
+func Isolate(cmd *exec.Cmd) {}

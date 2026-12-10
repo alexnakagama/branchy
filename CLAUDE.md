@@ -18,8 +18,8 @@ gofmt -l .                          # must print nothing
 Verify before calling work done: `gofmt -l . && go vet ./... && go test ./...`
 
 ## Hard rules
-- All git access goes through `internal/git` (the runner). UI code never calls `exec` directly.
-- Git calls run inside `tea.Cmd`s and report back as messages. Never block in `Update` or `View`.
+- All git access goes through `internal/git` (the runner), and all forge (GitHub, `gh`) access through `internal/forge`. UI code never calls `exec` directly.
+- Git and forge calls run inside `tea.Cmd`s and report back as messages. Never block in `Update` or `View`.
 - Parse machine formats only (`--porcelain=v2 -z`, `--format` with `%x1f`/`%x1e` separators), with `LC_ALL=C`.
 - Every parser has a fixture-based test.
 - Destructive actions (delete branch, discard changes, force push) need a confirm modal.

@@ -119,7 +119,13 @@ func (a *App) hints() (view, shared, pinned []hint) {
 func (a *App) viewHints() []hint {
 	switch a.view {
 	case viewBranches:
-		return []hint{{"enter", "switch"}, {"n", "new"}, {"R", "rename"}, {"d", "delete"}, {"m", "merge"}, {"b", "rebase"}, {"c", "cleanup"}, {"w", "worktree"}}
+		hints := []hint{{"enter", "switch"}}
+		if b, ok := a.br.selected(); ok {
+			if _, ok := a.br.prOf(b); ok {
+				hints = append(hints, hint{"o", "open PR"})
+			}
+		}
+		return append(hints, hint{"n", "new"}, hint{"R", "rename"}, hint{"d", "delete"}, hint{"m", "merge"}, hint{"b", "rebase"}, hint{"c", "cleanup"}, hint{"w", "worktree"})
 	case viewStatus:
 		return a.statusHints()
 	case viewStash:

@@ -15,9 +15,11 @@ import (
 )
 
 // TestMain turns auto-refresh off: its tick would make every drain wait out
-// runWithTimeout. Its own tests turn it on.
+// runWithTimeout. Its own tests turn it on. It turns the forge off too, so no
+// test runs gh.
 func TestMain(m *testing.M) {
 	autoRefresh = false
+	forgeDefault = false
 	os.Exit(m.Run())
 }
 
@@ -75,7 +77,7 @@ func drain(t *testing.T, a *App, cmd tea.Cmd) {
 		case nil:
 		case tea.BatchMsg:
 			queue = append(queue, m...)
-		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, tagsMsg, compareMsg, fileLogMsg, commitFilesMsg, blameMsg, detailMsg, renderedMsg, resizeSettledMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg, stagedMsg, forcePreviewMsg:
+		case branchesMsg, statusMsg, logMsg, stashMsg, reflogMsg, worktreesMsg, tagsMsg, compareMsg, fileLogMsg, commitFilesMsg, blameMsg, detailMsg, renderedMsg, resizeSettledMsg, opDoneMsg, amendMsg, integrateMsg, cleanupMsg, pickMsg, rebaseScanMsg, rebaseMessageMsg, stagedMsg, forcePreviewMsg, prsMsg, openedMsg:
 			_, next := a.Update(m)
 			queue = append(queue, next)
 		default:

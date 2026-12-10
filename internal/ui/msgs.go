@@ -3,6 +3,7 @@ package ui
 import (
 	"os/exec"
 
+	"github.com/alexnakagama/branchy/internal/forge"
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -44,6 +45,19 @@ type statusMsg struct {
 	stamp     git.Stamp
 	files     []string
 	fileStamp git.Stamp
+}
+
+// prsMsg carries the pull requests by branch name. seq is App.br.prSeq.
+type prsMsg struct {
+	seq int
+	prs map[string]forge.PR
+	err error
+}
+
+// openedMsg says whether the browser was started for pull request number.
+type openedMsg struct {
+	number int
+	err    error
 }
 
 // autoTickMsg asks for a poll; gen drops all but the pending tick.

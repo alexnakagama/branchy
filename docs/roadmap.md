@@ -321,6 +321,13 @@ The detailed plan is [plans/archive/log-search.md](plans/archive/log-search.md).
 
 Out of scope for M41: graph lanes for results, `--committer`, date ranges, saved searches, searching from other views.
 
+## M42: Pull request status on Branches (implemented, see [ADR 0037](decisions/0037-pr-status.md))
+The detailed plan is [plans/archive/pr-status.md](plans/archive/pr-status.md).
+
+Each local branch shows its GitHub pull request (number, state, CI checks; review and URL in the detail pane), read through the `gh` CLI, and `o` opens it in the browser. `--no-forge` turns it off.
+
+Out of scope for M42: creating pull requests, "PR merged" as a cleanup reason, polling on a timer, GitLab, telling fork PRs apart.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

@@ -1,0 +1,23 @@
+[
+  {"number": 12, "title": "mixed checks", "url": "https://github.com/o/r/pull/12", "state": "OPEN", "isDraft": false, "headRefName": "feat/mixed", "reviewDecision": "APPROVED",
+   "statusCheckRollup": [
+     {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"},
+     {"__typename": "CheckRun", "status": "IN_PROGRESS", "conclusion": ""},
+     {"__typename": "StatusContext", "state": "FAILURE"}
+   ]},
+  {"number": 11, "title": "draft", "url": "https://github.com/o/r/pull/11", "state": "OPEN", "isDraft": true, "headRefName": "feat/draft", "reviewDecision": "",
+   "statusCheckRollup": [
+     {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SKIPPED"},
+     {"__typename": "StatusContext", "state": "PENDING"}
+   ]},
+  {"number": 10, "title": "green", "url": "https://github.com/o/r/pull/10", "state": "MERGED", "isDraft": false, "headRefName": "feat/green", "reviewDecision": "",
+   "statusCheckRollup": [
+     {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"},
+     {"__typename": "StatusContext", "state": "SUCCESS"}
+   ]},
+  {"number": 9, "title": "newer closed", "url": "https://github.com/o/r/pull/9", "state": "CLOSED", "isDraft": false, "headRefName": "feat/dup", "reviewDecision": "", "statusCheckRollup": []},
+  {"number": 5, "title": "older open", "url": "https://github.com/o/r/pull/5", "state": "OPEN", "isDraft": false, "headRefName": "feat/dup", "reviewDecision": "", "statusCheckRollup": []},
+  {"number": 7, "title": "merged", "url": "https://github.com/o/r/pull/7", "state": "MERGED", "isDraft": false, "headRefName": "feat/dup", "reviewDecision": "", "statusCheckRollup": []},
+  {"number": 3, "title": "old", "url": "https://github.com/o/r/pull/3", "state": "CLOSED", "isDraft": false, "headRefName": "feat/twice", "reviewDecision": "", "statusCheckRollup": null},
+  {"number": 4, "title": "new", "url": "https://github.com/o/r/pull/4", "state": "CLOSED", "isDraft": false, "headRefName": "feat/twice", "reviewDecision": "", "statusCheckRollup": null}
+]

@@ -22,7 +22,7 @@ type palette struct {
 	// onAccent is text on an accent or yellow background.
 	onAccent color.Color
 
-	green, red, yellow, cyan color.Color
+	green, red, yellow, cyan, purple color.Color
 
 	// selBg tints the selected row of a list; selBgBlur is the fainter tint
 	// when the list does not have focus.
@@ -52,6 +52,7 @@ var darkPalette = palette{
 	red:    lipgloss.Color("203"),
 	yellow: lipgloss.Color("220"),
 	cyan:   lipgloss.Color("81"),
+	purple: lipgloss.Color("141"),
 
 	selBg:     lipgloss.Color("238"),
 	selBgBlur: lipgloss.Color("236"),
@@ -86,6 +87,7 @@ var lightPalette = palette{
 	red:    lipgloss.Color("#af0000"),
 	yellow: lipgloss.Color("#875300"),
 	cyan:   lipgloss.Color("#005f73"),
+	purple: lipgloss.Color("#6f2da8"),
 
 	selBg:     lipgloss.Color("#cfe2f7"),
 	selBgBlur: lipgloss.Color("#e8eef5"),
@@ -119,7 +121,7 @@ var basicLightPalette = func() palette {
 	none := color.Color(lipgloss.NoColor{})
 	p := palette{
 		accent: blue, muted: gray, faint: gray, onAccent: lipgloss.Color("15"),
-		green: green, red: red, yellow: magenta, cyan: blue,
+		green: green, red: red, yellow: magenta, cyan: blue, purple: magenta,
 		selBg: gray, selBgBlur: none,
 		addBg: none, delBg: none,
 		addWordBg: green, delWordBg: lipgloss.Color("9"), wordFg: lipgloss.Color("0"),
@@ -158,6 +160,12 @@ var (
 	styleChipWT, styleChipEdgeWT         lipgloss.Style
 	styleChipAhead, styleChipEdgeAhead   lipgloss.Style
 	styleChipBehind, styleChipEdgeBehind lipgloss.Style
+	// Pull request pills, by state.
+	stylePRMerged                            lipgloss.Style
+	styleChipPROpen, styleChipEdgePROpen     lipgloss.Style
+	styleChipPRDraft, styleChipEdgePRDraft   lipgloss.Style
+	styleChipPRMerged, styleChipEdgePRMerged lipgloss.Style
+	styleChipPRClosed, styleChipEdgePRClosed lipgloss.Style
 	// Age buckets: under a day, up to 30 days, older.
 	styleAgeNew, styleAgeMid, styleAgeOld lipgloss.Style
 
@@ -281,6 +289,11 @@ func applyPalette(p palette) {
 	styleChipWT, styleChipEdgeWT = chip(colCyan)
 	styleChipAhead, styleChipEdgeAhead = chip(colGreen)
 	styleChipBehind, styleChipEdgeBehind = chip(colYellow)
+	styleChipPROpen, styleChipEdgePROpen = chip(colGreen)
+	styleChipPRDraft, styleChipEdgePRDraft = chip(colDim)
+	styleChipPRMerged, styleChipEdgePRMerged = chip(p.purple)
+	styleChipPRClosed, styleChipEdgePRClosed = chip(colRed)
+	stylePRMerged = fg(p.purple)
 
 	styleAgeNew, styleAgeMid, styleAgeOld = lipgloss.NewStyle(), fg(colDim), fg(p.faint)
 

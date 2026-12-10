@@ -109,9 +109,25 @@ func errLine(err error) string {
 	return sanitize(strings.Join(parts, " "))
 }
 
-// onOpDone ends a mutating operation and refreshes: state may have changed
-// even on failure (conflicts).
+// onOpDone ends a mutating operation. One that talked to a remote may have
+// changed the pull requests too.
 func (a *App) onOpDone(msg opDoneMsg) tea.Cmd {
+	cmd := a.finishOp(msg)
+	if usesRemote(msg.name) {
+		return tea.Batch(cmd, a.loadPRs())
+	}
+	return cmd
+}
+
+// usesRemote reports whether the operation called name fetched, pulled or pushed.
+func usesRemote(name string) bool {
+	verb, _, _ := strings.Cut(name, " ")
+	return verb == "fetch" || verb == "pull" || verb == "push" || name == "force push"
+}
+
+// finishOp clears the operation's state and refreshes: the repository may have
+// changed even on failure (conflicts).
+func (a *App) finishOp(msg opDoneMsg) tea.Cmd {
 	a.busy = ""
 	a.dropDetail()
 	a.st.hunk.actionDone(msg.err)

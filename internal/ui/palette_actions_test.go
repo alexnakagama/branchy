@@ -162,7 +162,7 @@ func TestActionsRunTheNamedKey(t *testing.T) {
 			"Delete branch": "d", "Force delete branch": "D", "Set upstream": "u", "Merge into HEAD": "m",
 			"Rebase HEAD onto branch": "b", "Interactive rebase": "i", "Cherry-pick commits from branch": "K",
 			"Clean up old branches": "c", "New worktree for branch": "w", "Compare branch with base": "v",
-			"Tag this branch": "t", "Filter the list": "/"},
+			"Tag this branch": "t", "Open pull request": "o", "Filter the list": "/"},
 		"status": {"Stage or unstage file": "space", "Stage all changes": "a", "Discard all changes to file": "x",
 			"Commit": "c", "Amend last commit": "A", "Fix up an earlier commit": "M", "Stash all changes": "s",
 			"File history": "L", "Take our side of conflict": "O", "Take their side of conflict": "T", "Open conflict in editor": "e",

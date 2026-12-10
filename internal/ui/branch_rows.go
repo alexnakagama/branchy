@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/alexnakagama/branchy/internal/forge"
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -60,6 +61,42 @@ func trackPills(ahead, behind int) string {
 	return strings.Join(parts, " ")
 }
 
+// prPill draws a pull request as "#N" and its checks, colored by its state.
+// Without colors the state is spelled out.
+func prPill(pr forge.PR) string {
+	state, plain, body, edge := "", styleGreen, styleChipPROpen, styleChipEdgePROpen
+	switch {
+	case pr.State == forge.Merged:
+		state, plain, body, edge = "merged", stylePRMerged, styleChipPRMerged, styleChipEdgePRMerged
+	case pr.State == forge.Closed:
+		state, plain, body, edge = "closed", styleRed, styleChipPRClosed, styleChipEdgePRClosed
+	case pr.Draft:
+		state, plain, body, edge = "draft", styleDim, styleChipPRDraft, styleChipEdgePRDraft
+	}
+	label := fmt.Sprintf("#%d", pr.Number)
+	if monochrome && state != "" {
+		label += " " + state
+	}
+	switch pr.Checks {
+	case forge.Pass:
+		label += " " + icons.checkPass
+	case forge.Fail:
+		label += " " + icons.checkFail
+	case forge.Pending:
+		label += " " + icons.checkPending
+	}
+	return pill(label, plain, body, edge)
+}
+
+// prOf is the pull request of a local branch.
+func (v *branchesView) prOf(b git.Branch) (forge.PR, bool) {
+	if b.IsRemote() {
+		return forge.PR{}, false
+	}
+	pr, ok := v.prs[b.Name]
+	return pr, ok
+}
+
 // badges are the markers that follow a branch name.
 func (v *branchesView) badges(b git.Branch) string {
 	var s string
@@ -71,6 +108,9 @@ func (v *branchesView) badges(b git.Branch) string {
 	}
 	if b.Elsewhere() {
 		s += " " + pill("wt", styleBadgeWT, styleChipWT, styleChipEdgeWT)
+	}
+	if pr, ok := v.prOf(b); ok {
+		s += " " + prPill(pr)
 	}
 	return s
 }

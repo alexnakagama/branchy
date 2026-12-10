@@ -3,7 +3,7 @@
 > M0–M19 are implemented. The MVP scope in the roadmap is covered.
 
 ## Packages
-- `cmd/branchy`: flags (`-C <dir>`), resolves the repo root (`git rev-parse --show-toplevel`), applies the `BRANCHY_*` settings and, in `theme.go`, picks the theme (`BRANCHY_THEME`, `NO_COLOR`, else a background query to the terminal, ADR 0019), then starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
+- `cmd/branchy`: flags (`-C <dir>`, `--no-forge`), resolves the repo root (`git rev-parse --show-toplevel`), applies the `BRANCHY_*` settings and, in `theme.go`, picks the theme (`BRANCHY_THEME`, `NO_COLOR`, else a background query to the terminal, ADR 0019), then starts the `tea.Program` with a context cancelled on SIGINT/SIGTERM. Exits with a clear error outside a repo or in a bare repo.
 - `internal/git`: the only place that runs git.
   - `runner.go`: runs `git -C <root> ...` with a scrubbed environment (`LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`, `SSH_ASKPASS_REQUIRE=never`, no `GIT_DIR`/`GIT_WORK_TREE`/`*ASKPASS`). Every command runs with `-c core.fsmonitor=false` (a repo's config must not run commands on open) and in its own session (`proc_unix.go`), so nothing can prompt on the tty; cancellation sends SIGTERM to the process group so git can release `index.lock`, with SIGKILL after `WaitDelay`. Remote ops add `-c core.sshCommand=ssh -o BatchMode=yes` only when the user has no ssh command configured. Output is capped at 64 MiB. `runEnv` adds variables for one call (`GIT_SEQUENCE_EDITOR`). `RunAllow` accepts extra exit codes (`diff --no-index`).
   - `branches.go`, `log.go`, `status.go`: commands + parsers into plain structs (`Branch`, `Commit`, `Status`/`FileChange`), plus `FileDiff`, `Show`, `InProgress`.
@@ -28,6 +28,8 @@
   - `resolve.go`: `Resolve` (take one side of a conflict; stages from `ls-files -u -z`, parser `parseUnmergedStages`) and `EditorCmd` (the editor command, built but not run).
   - `branch_actions.go`: switch/create/rename/delete branch (delete returns the hash it removed) and `CheckoutDetached`. Every user-supplied branch name goes through `ValidateBranchName`.
   - `stage.go`: stage/unstage/discard and commit/amend, and `LineCounts` (`diff --numstat -z`, staged and unstaged, keyed by path; the Status rows' `+N −N`; `statusMsg.counts`). `remote.go`: fetch, pull `--ff-only`, `Push`/`PushTo` (`ErrAmbiguousRemote`; they return what was sent). `push.go`: the `push --porcelain` parser, `PushRejectedError` and the summaries. `push_target.go`: where a branch pushes (`pushDest`) and `pushArgs`. `force.go`: `ForcePreview`/`ForcePush`, `SetUpstream`/`UnsetUpstream` and `DeleteRemoteBranch` (leased; refspecs checked by `checkTracking`).
+- `internal/forge`: the only place that talks to GitHub (ADR 0037).
+  - `forge.go`: `Client`, which runs `gh` in the repository root with prompts off, and `ErrUnavailable`. `prs.go`: `ListPRs` (`gh pr list --json`, parser `parsePRs`, one `PR` per head branch). `open.go`: `OpenURL` (https only, in the OS's browser).
 - `internal/ui`: Bubble Tea models.
   - `app.go`: the `App` root model, `New`, and `update`, which only routes each message to an `on…` handler. Shared machinery around it, one concern per file:
     - `keys.go`: key bindings and `handleKey` (global keys, then the active view's).
@@ -80,6 +82,7 @@ key press -> view returns tea.Cmd -> internal/git call (off the UI goroutine, wi
           -> after any mutation (success or failure): refresh (branches + status + log + stashes + reflog + worktrees)
           -> on error: first lines of stderr shown in the footer
 ```
+- Pull requests are loaded apart from the refresh (`loadPRs` -> `prsMsg`, in `load.go`): at startup, on `r` and after fetch, pull and push. A failure shows no error.
 - Refresh results carry a sequence number; results from an older refresh are dropped. Detail results carry a request key and are dropped if the selection moved on.
 - One mutating op at a time: while `busy` is set, further mutating keys are refused (not queued). Fetch/pull/push show a spinner and the UI stays responsive.
 - Changes made outside branchy are noticed by a 2s tick (`autorefresh.go`, M26, [ADR 0021](decisions/0021-auto-refresh.md)): `tick -> poll Cmd (git.Fingerprint of .git state and listed files; git status every 5s in a focused Status view) -> pollMsg -> refresh if anything differs -> next tick`. Regaining terminal focus refreshes at once. Neither happens under a dialog, help, the interactive rebase view, a running operation or a refresh still loading.

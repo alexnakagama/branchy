@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/alexnakagama/branchy/internal/forge"
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -49,6 +50,7 @@ type App struct {
 	cancel context.CancelFunc
 	git    git.Runner
 	root   string
+	forge  prLister // nil when pull request status is off
 
 	width, height int
 	view          viewID
@@ -100,7 +102,7 @@ func New(root string) *App { return NewWithContext(context.Background(), root) }
 // running git command.
 func NewWithContext(parent context.Context, root string) *App {
 	ctx, cancel := context.WithCancel(parent)
-	return &App{
+	a := &App{
 		ctx: ctx, cancel: cancel,
 		git:  git.Runner{Dir: root},
 		root: root,
@@ -111,14 +113,19 @@ func NewWithContext(parent context.Context, root string) *App {
 		auto:  autoState{focused: true},
 		mouse: mouseDefault,
 	}
+	if forgeDefault {
+		a.forge = forge.Client{Dir: root}
+	}
+	return a
 }
 
 // Init implements tea.Model.
 func (a *App) Init() tea.Cmd {
+	load := tea.Batch(a.refresh(), a.loadPRs())
 	if !autoRefresh {
-		return a.refresh()
+		return load
 	}
-	return tea.Batch(a.refresh(), a.tick())
+	return tea.Batch(load, a.tick())
 }
 
 // splitAt reports whether a diff pane width cells wide is drawn side by side.
@@ -212,6 +219,10 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.onWorktrees(msg)
 	case tagsMsg:
 		return a.onTags(msg)
+	case prsMsg:
+		return a.onPRs(msg)
+	case openedMsg:
+		return a.onOpened(msg)
 	case detailMsg:
 		return a.onDetail(msg)
 	case renderedMsg:
