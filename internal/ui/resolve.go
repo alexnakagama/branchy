@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // Conflict resolution from the Status view (ADR 0012). `O`/`T` take one side of
@@ -76,7 +77,12 @@ func takeText(op git.Operation, f git.FileChange, s git.Side) string {
 func (a *App) takeSide(f git.FileChange, s git.Side) tea.Cmd {
 	op := a.op
 	g := a.git
-	return a.confirm(takeText(op, f, s), true, func() tea.Cmd {
+	spec := confirmSpec{title: "Resolve conflict", yes: "Take this version", kind: components.KindDanger,
+		body: dialogBody{dText(takeText(op, f, s))}}
+	if sideMissing(f, s) {
+		spec.yes = "Delete the file"
+	}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate("resolve", localTimeout, func(ctx context.Context) error {
 			// The sides swap meaning between operations: only act on the one
 			// the confirm described.

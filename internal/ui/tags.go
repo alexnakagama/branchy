@@ -181,7 +181,11 @@ func (a *App) withRemote(title string, fn func(remote string) tea.Cmd) tea.Cmd {
 
 func (a *App) deleteTag(t git.Tag) tea.Cmd {
 	name := t.Name
-	return a.confirm("Delete tag "+tagLabel(t)+"?\nOnly the local tag goes; a remote keeps its copy.", true, func() tea.Cmd {
+	spec := confirmSpec{title: "Delete tag", yes: "Delete " + name, kind: components.KindDanger, body: dialogBody{
+		dText("Delete tag " + tagLabel(t) + "?\nOnly the local tag goes; a remote keeps its copy."),
+		dCard(kv("tag", name), kv("commit", t.Short)),
+	}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate("delete tag "+sanitize(name), localTimeout, func(ctx context.Context) error {
 			return a.git.DeleteTag(ctx, name)
 		})
@@ -193,7 +197,11 @@ func (a *App) deleteTag(t git.Tag) tea.Cmd {
 func (a *App) deleteTagEverywhere(t git.Tag) tea.Cmd {
 	name := t.Name
 	return a.withRemote("Delete tag "+tagLabel(t), func(remote string) tea.Cmd {
-		return a.confirm("Delete tag "+tagLabel(t)+" locally and on "+sanitize(remote)+"?\nOthers who fetched it keep their copy.", true, func() tea.Cmd {
+		spec := confirmSpec{title: "Delete tag", yes: "Delete on " + remote, kind: components.KindDanger, body: dialogBody{
+			dText("Delete tag " + tagLabel(t) + " locally and on " + sanitize(remote) + "?\nOthers who fetched it keep their copy."),
+			dCard(kv("remote", remote), kv("tag", name), kv("commit", t.Short)),
+		}}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			return a.mutate("delete tag "+sanitize(name)+" on "+sanitize(remote), remoteTimeout, func(ctx context.Context) error {
 				if err := a.git.DeleteRemoteTag(ctx, name, remote); err != nil {
 					return err

@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // Force push (`F`): preview in a Cmd, then a destructive confirm that lists
@@ -48,50 +49,44 @@ func (a *App) onForcePreview(m forcePreviewMsg) tea.Cmd {
 		return nil
 	}
 	a.help = false
-	return a.confirm(forceText(plan, a.width, a.height), true, func() tea.Cmd {
+	spec := confirmSpec{title: "Force push", yes: "Force push", kind: components.KindDanger, body: forceText(plan)}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutateInfo("force push", remoteTimeout, func(ctx context.Context) (string, error) {
 			return a.git.ForcePush(ctx, plan)
 		})
 	})
 }
 
-// forceText is the confirm for a force push, cut to fit the screen. The branch
-// and the target are wrapped, never cut short, since they say what is about to
-// be destroyed; commit lines are cut to the dialog's width and the lists to its
-// height. What is overwritten comes first and keeps its rows longest.
-func forceText(p git.ForcePlan, width, height int) string {
-	w := min(max(width-8, 24), 64)
-	rows := max(1, min((height-14)/2, maxForceRows))
+// forceText is the body of the force push confirm. The branch and the target
+// are wrapped, never cut short, since they say what is about to be destroyed;
+// commit lines are cut to the dialog's width and the lists to its height. What
+// is overwritten comes first and keeps its rows longest.
+func forceText(p git.ForcePlan) dialogBody {
+	branch := sanitize(p.Branch)
 	target := sanitize(strings.TrimPrefix(p.Tracking, "refs/remotes/"))
-	lines := append(wrapName("Force push "+sanitize(p.Branch), w), wrapName("to "+target+"?", w)...)
-	title := len(lines)
-	// Wrapped names on a short screen leave no room for "…and N more"; the
-	// heading above each list already gives the total.
-	cramped := title > 2 && height < 18
-	list := func(commits []git.Commit, total, n int) {
-		n = min(n, len(commits))
-		for _, c := range commits[:n] {
-			lines = append(lines, fmt.Sprintf("  %s %s: %s", c.Short, sanitize(c.Author), sanitize(c.Subject)))
+	body := dialogBody{{fixed: func(w int) []string {
+		return append(wrapName("Force push "+branch, w), wrapName("to "+target+"?", w)...)
+	}}}
+	list := func(heading string, commits []git.Commit, total int) dialogBlock {
+		shown := make([]git.Commit, min(len(commits), maxForceRows))
+		for i := range shown {
+			shown[i] = commits[i]
+			// Whose work it is matters before it is destroyed.
+			shown[i].Subject = commits[i].Author + ": " + commits[i].Subject
 		}
-		if total > n && n > 0 && !cramped {
-			lines = append(lines, fmt.Sprintf("  …and %d more", total-n))
-		}
+		b := dCommits(heading, shown)
+		b.total, b.counted = total, true
+		return b
 	}
 	if p.OverwrittenTotal == 0 {
-		lines = append(lines, "Nothing on the remote is overwritten.")
+		body = append(body, dText("Nothing on the remote is overwritten."))
 	} else {
-		lines = append(lines, fmt.Sprintf("OVERWRITES %s on the remote:", plural(p.OverwrittenTotal, "commit")))
-		list(p.Overwritten, p.OverwrittenTotal, rows)
+		heading := fmt.Sprintf("OVERWRITES %s on the remote:", plural(p.OverwrittenTotal, "commit"))
+		body = append(body, list(heading, p.Overwritten, p.OverwrittenTotal))
 	}
-	lines = append(lines, fmt.Sprintf("Sends %s:", plural(p.OutgoingTotal, "commit")))
-	// A short screen keeps only the count of what is sent.
-	if height >= 18 || p.OverwrittenTotal == 0 {
-		list(p.Outgoing, p.OutgoingTotal, rows)
-	}
-	for i := title; i < len(lines); i++ {
-		lines[i] = fit(lines[i], w)
-	}
-	return strings.Join(lines, "\n")
+	sent := list(fmt.Sprintf("Sends %s:", plural(p.OutgoingTotal, "commit")), p.Outgoing, p.OutgoingTotal)
+	sent.later = p.OverwrittenTotal > 0
+	return append(body, sent)
 }
 
 // wrapName breaks s into lines of w cells. A name too long for two lines loses

@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // maxDeleted caps how many deleted branches are remembered per session.
@@ -296,7 +297,8 @@ func (a *App) resetToRow(r reflogRow) tea.Cmd {
 	default:
 		branch, want, target := a.repo.Branch, a.rl.entries[0].Hash, r.entry.Hash
 		text := fmt.Sprintf("Reset %s to %s?\nCommits after it leave the branch; they stay in the reflog.\nUncommitted changes are kept; git refuses if the reset would overwrite them.", sanitize(branch), rowLabel(r))
-		return a.confirm(text, true, func() tea.Cmd {
+		spec := confirmSpec{title: "Reset branch", yes: "Reset " + branch, kind: components.KindDanger, body: dialogBody{dText(text)}}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			return a.mutate("reset "+sanitize(branch), localTimeout, func(ctx context.Context) error {
 				return a.git.ResetKeep(ctx, branch, want, target)
 			})

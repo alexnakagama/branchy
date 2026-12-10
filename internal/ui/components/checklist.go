@@ -90,7 +90,7 @@ func (c Checklist) Update(msg tea.KeyPressMsg) (Checklist, Result) {
 // list scrolls to keep the cursor row visible when it does not fit.
 func (c Checklist) View(t Theme, width, height int) string {
 	w := min(max(width-8, 30), 72)
-	// Box border and padding (6 rows), title, blank, blank, footer, hint.
+	// Everything but the list: the frame, title, blank rows, footer, hint.
 	rows := min(max(height-11, 3), max(len(c.Items), 1))
 	start := max(0, min(c.cursor-rows/2, len(c.Items)-rows))
 
@@ -117,11 +117,9 @@ func (c Checklist) View(t Theme, width, height int) string {
 	}
 
 	title := fmt.Sprintf("%s (%d of %d ticked)", c.Title, len(c.Selected()), len(c.Items))
-	parts := []string{t.Title.Render(ansi.Truncate(title, w, "…")), ""}
-	parts = append(parts, lines...)
-	parts = append(parts, "", t.Dim.Render(ansi.Truncate("space toggle  a all  enter accept  esc cancel", w, "…")))
 	if c.hint != "" {
-		parts = append(parts, t.Error.Render(c.hint))
+		lines = append(lines, t.Error.Render(c.hint))
 	}
-	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
+	return t.frame(title, KindNormal, lipgloss.JoinVertical(lipgloss.Left, lines...),
+		"space toggle  a all  enter accept  esc cancel", w)
 }

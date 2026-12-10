@@ -85,7 +85,7 @@ func TestLogResetSoft(t *testing.T) {
 func TestLogResetText(t *testing.T) {
 	for _, m := range resetModes {
 		for _, dirty := range []bool{false, true} {
-			text := resetText(m.mode, "main", "abc", dirty)
+			text := plainBody(resetText(m.mode, "main", "abc", dirty))
 			if !strings.HasSuffix(text, "the old tip stays in Reflog.") {
 				t.Errorf("%s: %q", m.mode, text)
 			}

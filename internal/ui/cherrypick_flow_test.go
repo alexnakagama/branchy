@@ -215,7 +215,7 @@ func TestPickSanitizesSubjects(t *testing.T) {
 		}
 	}
 	press(t, a, "a", "enter")
-	if strings.ContainsAny(a.modal.confirm.Text, "\x1b\u202e") {
+	if v := a.modalView(30); strings.Contains(v, "\x1b[2J") || strings.ContainsRune(v, '\u202e') {
 		t.Errorf("unsanitized confirm text")
 	}
 }

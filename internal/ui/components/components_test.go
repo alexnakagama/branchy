@@ -22,6 +22,15 @@ func k(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
 
+// textConfirm is a confirm whose body is one line of text.
+func textConfirm(text string, destructive bool) Confirm {
+	kind := KindNormal
+	if destructive {
+		kind = KindDanger
+	}
+	return NewDialog(Dialog{Title: "Confirm", Yes: "Yes", Kind: kind, Body: func(int, int) string { return text }})
+}
+
 func TestConfirmKeys(t *testing.T) {
 	tests := []struct {
 		destructive bool
@@ -37,7 +46,7 @@ func TestConfirmKeys(t *testing.T) {
 		{false, []string{"x", "q"}, Pending},
 	}
 	for _, tt := range tests {
-		c := NewConfirm("sure?", tt.destructive)
+		c := textConfirm("sure?", tt.destructive)
 		got := Pending
 		for _, key := range tt.keys {
 			c, got = c.Update(k(key))
@@ -369,4 +378,48 @@ func TestChoice(t *testing.T) {
 		t.Errorf("an empty list can't be accepted: %v", res)
 	}
 	_ = empty.View(testTheme, 80, 20) // must not panic
+}
+
+func TestDialogView(t *testing.T) {
+	var title string
+	var kind Kind
+	var width int
+	theme := Theme{Frame: func(ti string, k Kind, body, footer string, w int) string {
+		title, kind, width = ti, k, w
+		return body + "\n" + footer
+	}}
+	c := NewDialog(Dialog{Title: "Delete branch", Yes: "Delete feat/x", Kind: KindDanger,
+		Body: func(w, h int) string { return strings.Repeat("x", min(w, 200)) }})
+	out := ansi.Strip(c.View(theme, 200, 30))
+	if title != "✕ Delete branch" || kind != KindDanger || width != 90 {
+		t.Errorf("title=%q kind=%v width=%d", title, kind, width)
+	}
+	for _, want := range []string{"Delete feat/x  y", "Cancel  n", "y confirm · n/esc cancel · tab switch"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if !c.Destructive {
+		t.Error("a danger dialog is destructive")
+	}
+
+	textConfirm("sure?", false).View(theme, 200, 30)
+	if title != "Confirm" || kind != KindNormal || width != 40 {
+		t.Errorf("short text: title=%q kind=%v width=%d", title, kind, width)
+	}
+	textConfirm("sure?", false).View(theme, 40, 30)
+	if width != 32 {
+		t.Errorf("narrow screen: width=%d", width)
+	}
+	NewDialog(Dialog{Title: "Rebase", Kind: KindWarn}).View(theme, 80, 30)
+	if title != "! Rebase" {
+		t.Errorf("warn marker: %q", title)
+	}
+	// Without a Frame the title and labels still show.
+	out = ansi.Strip(textConfirm("sure?", false).View(Theme{}, 80, 30))
+	for _, want := range []string{"Confirm", "sure?", "Yes  y", "Cancel  n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("fallback missing %q:\n%s", want, out)
+		}
+	}
 }

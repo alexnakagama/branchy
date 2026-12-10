@@ -96,7 +96,8 @@ func (e Editor) View(t Theme, width, height int) string {
 
 	// What the box needs besides the text area and the footer: its frame, the
 	// title, the header, the status lines and the key help.
-	fixed := t.Box.GetVerticalFrameSize() + len(e.Header) + len(status) + 2
+	title := t.longTitle(e.Title, w)
+	fixed := t.Box.GetVerticalFrameSize() + len(title) + len(e.Header) + len(status) + 2
 	// Leave a few rows for the footer before the text area takes its share.
 	reserve := len(e.Footer)
 	if e.FooterTitle != "" {
@@ -104,7 +105,7 @@ func (e Editor) View(t Theme, width, height int) string {
 	}
 	e.area.SetHeight(min(max(height-fixed-min(reserve, 4), 3), 12))
 
-	parts := []string{t.Title.Render(e.Title)}
+	parts := title
 	for _, l := range e.Header {
 		parts = append(parts, ansi.Truncate(l, w, "…"))
 	}
@@ -139,8 +140,7 @@ func (e Editor) View(t Theme, width, height int) string {
 	if ansi.StringWidth(help) > w {
 		help = "enter: " + submit + "   esc: cancel"
 	}
-	parts = append(parts, t.Dim.Render(ansi.Truncate(help, w, "…")))
-	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
+	return t.frame(e.Title, KindNormal, lipgloss.JoinVertical(lipgloss.Left, parts...), help, w)
 }
 
 // alignRight puts right at the end of a w-cell row, cutting left to make room

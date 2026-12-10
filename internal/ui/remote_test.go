@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -282,18 +284,32 @@ func TestForceTextFitsSmallScreens(t *testing.T) {
 	plan := git.ForcePlan{Branch: "main", Tracking: "refs/remotes/origin/main",
 		Overwritten: commits, OverwrittenTotal: 60, Outgoing: commits, OutgoingTotal: 20}
 	for _, size := range [][2]int{{minWidth, minHeight}, {100, 30}, {200, 60}} {
-		text := forceText(plan, size[0], size[1])
-		// Box border, padding, buttons and the app's header and footer.
-		if n := strings.Count(text, "\n") + 1; n+8 > size[1] {
+		// As the modal sizes it: the header and footer, then the box around
+		// the body.
+		w, h := min(size[0]-8, 90), size[1]-10
+		text := ansi.Strip(forceText(plan).render(w, h))
+		if n := strings.Count(text, "\n") + 1; n > h {
 			t.Errorf("%v: %d lines:\n%s", size, n, text)
 		}
-		if strings.Contains(text, "\x1b[2J") || !strings.Contains(text, "more") {
+		for _, want := range []string{"OVERWRITES 60 commits", "abc1234", "Sends 20 commits"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%v: missing %q:\n%s", size, want, text)
+			}
+		}
+		if strings.Contains(text, "\x1b") {
 			t.Errorf("%v:\n%s", size, text)
 		}
 		for _, l := range strings.Split(text, "\n") {
-			if displayWidth(l) > 64 {
+			if displayWidth(l) > w {
 				t.Errorf("%v: line too wide: %q", size, l)
 			}
+		}
+	}
+	// With room for everything, each side lists its cap and counts the rest.
+	text := ansi.Strip(forceText(plan).render(90, 50))
+	for _, want := range []string{"… 55 more", "… 15 more"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q:\n%s", want, text)
 		}
 	}
 }
@@ -304,13 +320,14 @@ func TestForceTextKeepsLongNames(t *testing.T) {
 	commits := []git.Commit{{Short: "abc1234", Author: "A", Subject: "s"}}
 	plan := git.ForcePlan{Branch: branch, Tracking: "refs/remotes/origin/" + branch,
 		Overwritten: commits, OverwrittenTotal: 9, Outgoing: commits, OutgoingTotal: 9}
-	text := forceText(plan, minWidth, minHeight)
+	text := ansi.Strip(forceText(plan).render(minWidth-8, minHeight-10))
 	flat := strings.ReplaceAll(text, "\n", "")
 	if strings.Count(flat, branch) != 2 || !strings.Contains(flat, "to origin/"+branch+"?") {
 		t.Errorf("names cut:\n%s", text)
 	}
-	if n := strings.Count(text, "\n") + 1; n+8 > minHeight {
-		t.Errorf("%d lines:\n%s", n, text)
+	// Even with no row to spare, one overwritten commit stays in sight.
+	if !strings.Contains(text, "abc1234") {
+		t.Errorf("no overwritten commit:\n%s", text)
 	}
 	// Absurd names keep both ends.
 	got := strings.Join(wrapName("head"+strings.Repeat("y", 500)+"tail", 40), "")

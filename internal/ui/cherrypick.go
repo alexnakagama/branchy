@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -17,12 +16,8 @@ import (
 // onto HEAD, oldest first. The mutation is guarded by the HEAD hash from the
 // scan.
 
-const (
-	// maxConfirmCommits is how many commits the confirm lists before "and N more".
-	maxConfirmCommits = 6
-	// maxSubjectWidth cuts long subjects in the checklist and the confirm.
-	maxSubjectWidth = 72
-)
+// maxSubjectWidth cuts long subjects in the checklist and other one-line texts.
+const maxSubjectWidth = 72
 
 // pickRefusal says why a cherry-pick from b can't start in this state, or
 // returns "" when it can.
@@ -57,20 +52,14 @@ func pickTitle(branch, head string, scan git.CherryScan) string {
 	return t
 }
 
-// pickConfirmText is the confirm for picking picked (oldest first) from
-// branch onto head. Names are sanitized here.
-func pickConfirmText(branch, head string, picked []git.Commit) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Cherry-pick %s from %s onto %s?\n", plural(len(picked), "commit"), sanitize(branch), sanitize(head))
-	for i, c := range picked {
-		if i == maxConfirmCommits {
-			fmt.Fprintf(&sb, "\n  ...and %d more", len(picked)-maxConfirmCommits)
-			break
-		}
-		sb.WriteString("\n  " + pickLabel(c))
+// pickConfirmText is the body of the confirm for picking picked (oldest first)
+// from branch onto head.
+func pickConfirmText(branch, head string, picked []git.Commit) dialogBody {
+	return dialogBody{
+		dText(fmt.Sprintf("Cherry-pick %s from %s onto %s?", plural(len(picked), "commit"), sanitize(branch), sanitize(head))),
+		dCommits("", picked),
+		dText("On a conflict, C continues, S skips the commit and X undoes the whole pick."),
 	}
-	sb.WriteString("\n\nOn a conflict, C continues, S skips the commit and X undoes the whole pick.")
-	return sb.String()
 }
 
 // startPick handles `K`: run the preflight on the loaded state, then start
@@ -159,7 +148,9 @@ func (a *App) onPick(m pickMsg) tea.Cmd {
 		if len(picked) == 0 {
 			return nil
 		}
-		return a.confirm(pickConfirmText(branch, head, picked), false, func() tea.Cmd {
+		n := plural(len(picked), "commit")
+		spec := confirmSpec{title: "Cherry-pick", yes: "Cherry-pick " + n, body: pickConfirmText(branch, head, picked)}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			g := a.git
 			return a.mutate("cherry-pick "+plural(len(picked), "commit"), localTimeout, func(ctx context.Context) error {
 				return g.CherryPick(ctx, scan.Head, hashes)

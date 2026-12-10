@@ -1,3 +1,5 @@
+Status: done 2026-12-10
+
 # M39: Dialog redesign
 **Goal:** Confirms, prompts, choices, checklists and the editor get the panes' look: title on a colored border by kind, structured bodies (cards, commit and file rows, pills), buttons named after the action, an in-box key footer. No change in behavior or keys.   **ADR:** to write, `docs/decisions/0034-dialog-redesign.md` (last task)
 

@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // Fixup of an earlier commit with the staged changes (ADR 0015). `M` in Status
@@ -87,7 +88,7 @@ func (a *App) fixupKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 
 // fixupConfirmText describes folding the staged changes into target, which
 // must be one of the commits of scan.
-func fixupConfirmText(scan git.RebaseScan, target string) string {
+func fixupConfirmText(scan git.RebaseScan, target string) dialogBody {
 	at := max(slices.IndexFunc(scan.Commits, func(c git.Commit) bool { return c.Hash == target }), 0)
 	rewritten, pushed := scan.Commits[at:], 0
 	for _, c := range rewritten {
@@ -104,10 +105,14 @@ func fixupConfirmText(scan git.RebaseScan, target string) string {
 		text += fmt.Sprintf("\n%s of %s %s already pushed: you will need a force push (F).",
 			plural(pushed, "commit"), head, isAre(pushed))
 	}
+	body := dialogBody{dText(text)}
+	if pushed > 0 {
+		body = append(body, dPills("force push needed"))
+	}
 	// The reset also removes the changes from the files: say where they remain.
-	return text + fmt.Sprintf("\n\nUndo: in Reflog (5), select %s and press R."+
+	return append(body, dText(fmt.Sprintf("Undo: in Reflog (5), select %s and press R."+
 		"\nThat removes these changes from your files too; the reflog keeps the fixup! commit.",
-		shortHash(scan.Head))
+		shortHash(scan.Head))))
 }
 
 // stagedList names the first few files.
@@ -131,7 +136,9 @@ func (a *App) confirmFixup() tea.Cmd {
 		return nil
 	}
 	scan, target := a.rb.scan, step.Commit.Hash
-	return a.confirm(fixupConfirmText(scan, target), true, func() tea.Cmd {
+	spec := confirmSpec{title: "Fixup", yes: "Fold into " + shortHash(target), kind: components.KindDanger,
+		body: fixupConfirmText(scan, target)}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		g := a.git
 		run := a.mutate("fixup", rebaseTimeout, func(ctx context.Context) error {
 			return g.Fixup(ctx, scan, target)

@@ -10,10 +10,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // rebaseConfirmText describes running steps on scan. steps must be valid.
-func rebaseConfirmText(scan git.RebaseScan, steps []git.RebaseStep) string {
+func rebaseConfirmText(scan git.RebaseScan, steps []git.RebaseStep) dialogBody {
 	first := max(scan.FirstChanged(steps), 0)
 	rewritten, pushed := scan.Commits[first:], 0
 	for _, c := range rewritten {
@@ -50,7 +51,11 @@ func rebaseConfirmText(scan git.RebaseScan, steps []git.RebaseStep) string {
 		text += fmt.Sprintf("\n%s of %s %s already pushed: you will need a force push (F).",
 			plural(pushed, "commit"), head, isAre(pushed))
 	}
-	return text + fmt.Sprintf("\n\nUndo: in Reflog (5), select %s and press R.", shortHash(scan.Head))
+	body := dialogBody{dText(text)}
+	if pushed > 0 {
+		body = append(body, dPills("force push needed"))
+	}
+	return append(body, dText(fmt.Sprintf("Undo: in Reflog (5), select %s and press R.", shortHash(scan.Head))))
 }
 
 // confirmRebase handles `enter`: refuse an unusable plan, keeping it on
@@ -69,7 +74,10 @@ func (a *App) confirmRebase() tea.Cmd {
 		}
 		return nil
 	}
-	return a.confirm(rebaseConfirmText(scan, steps), true, func() tea.Cmd {
+	n := len(scan.Commits) - max(scan.FirstChanged(steps), 0)
+	spec := confirmSpec{title: "Interactive rebase", yes: "Rewrite " + plural(n, "commit"), kind: components.KindDanger,
+		body: rebaseConfirmText(scan, steps)}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		g := a.git
 		run := a.mutate("rebase", rebaseTimeout, func(ctx context.Context) error {
 			return g.InteractiveRebase(ctx, scan, steps)

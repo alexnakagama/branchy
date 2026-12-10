@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 var (
@@ -83,7 +84,8 @@ func TestPreviewText(t *testing.T) {
 			[]string{"Rebase main onto feature?\n", "3 commits incoming; fast-forward, nothing is rewritten."}, []string{"Replays"}, false},
 	}
 	for _, c := range cases {
-		text, destructive := previewText(c.kind, "main", "feature", c.in)
+		body, risk := previewText(c.kind, "main", "feature", c.in)
+		text, destructive := plainBody(body), risk == components.KindDanger
 		for _, w := range c.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s: %q missing %q", c.name, text, w)
@@ -100,7 +102,8 @@ func TestPreviewText(t *testing.T) {
 	}
 
 	// Names are sanitized.
-	text, _ := previewText(kindMerge, "ma\x1b[2Jin", "fe‮ature", git.Integration{Incoming: 1})
+	body, _ := previewText(kindMerge, "ma\x1b[2Jin", "fe\u202eature", git.Integration{Incoming: 1})
+	text := plainBody(body)
 	if strings.ContainsAny(text, "\x1b‮") {
 		t.Errorf("unsanitized name in %q", text)
 	}

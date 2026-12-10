@@ -23,11 +23,24 @@ type modal struct {
 	acceptChoice func(int) tea.Cmd
 }
 
-func (a *App) confirm(text string, destructive bool, onYes func() tea.Cmd) tea.Cmd {
+// confirmSpec is a confirm with a structured body.
+type confirmSpec struct {
+	// title sits on the border; yes names the action on the accept button.
+	title, yes string
+	kind       components.Kind
+	body       dialogBody
+	// focusCancel starts on Cancel; a danger confirm always does.
+	focusCancel bool
+}
+
+func (a *App) confirmDialog(s confirmSpec, onYes func() tea.Cmd) tea.Cmd {
 	if a.guardBusy() {
 		return nil
 	}
-	c := components.NewConfirm(text, destructive)
+	c := components.NewDialog(components.Dialog{
+		Title: s.title, Yes: sanitize(s.yes), Kind: s.kind,
+		Body: s.body.render, FocusCancel: s.focusCancel,
+	})
 	a.modal = &modal{confirm: &c, accept: func(string) tea.Cmd { return onYes() }}
 	return nil
 }
@@ -118,7 +131,7 @@ func (a *App) modalView(bodyH int) string {
 	m := a.modal
 	switch {
 	case m.confirm != nil:
-		return m.confirm.View(theme, a.width)
+		return m.confirm.View(theme, a.width, bodyH)
 	case m.prompt != nil:
 		return m.prompt.View(theme, a.width)
 	case m.checklist != nil:

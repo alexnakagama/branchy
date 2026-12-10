@@ -23,7 +23,9 @@ func (a *App) deleteRemoteBranch(b git.Branch) tea.Cmd {
 	name := sanitize(b.Name)
 	text := fmt.Sprintf("Delete %s ON THE REMOTE?\nBranch %s is removed from %s for everyone (it is at %s). branchy can't undo this.",
 		name, sanitize(b.Short), sanitize(b.Remote), b.Hash)
-	return a.confirm(text, true, func() tea.Cmd {
+	spec := confirmSpec{title: "Delete remote branch", yes: "Delete on " + b.Remote, kind: components.KindDanger,
+		body: dialogBody{dText(text), dCard(kv("remote", b.Remote), kv("branch", b.Short), kv("commit", b.Hash))}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate(fmt.Sprintf("delete %s (was %s)", name, b.Hash), remoteTimeout,
 			func(ctx context.Context) error { return a.git.DeleteRemoteBranch(ctx, b) })
 	})

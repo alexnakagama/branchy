@@ -33,7 +33,7 @@
     - `autorefresh.go`: the tick, poll and focus handlers (`App.auto`).
     - `detail.go`: the right-hand viewport, `syncDetail`/`dropDetail` and `onDetail`.
     - `ops.go`: `mutate`/`mutateInfo`/`mutateDeleting`, the busy lock, `onOpDone`, `errLine`.
-    - `modal.go`: confirm, prompt, editor, checklist and single-choice dialogs.
+    - `modal.go`: confirm, prompt, editor, checklist and single-choice dialogs. A confirm is described by a `confirmSpec` and opened with `confirmDialog`. `dialog.go`: the dialog frame (`dialogFrame`) and the body blocks of a confirm (`dialogBody`, ADR 0034).
     - `palette.go`: the command palette (`App.pal`). `palette_actions.go`: its action registry and availability checks. `fuzzy.go`: its matcher. `keymsg.go`: the key press for a binding's name.
     - `mouse.go`: hit-testing and what a click or the wheel does (`App.mouse`).
     - `render.go`: `View`, layout, panes (titles on the top border, inner padding) and empty states. `overlay.go`: `dimmed` and `overlay`, which draw dialogs over the dimmed panes. `header.go`: tabs and repository summary. `footer.go`: the one bottom line and its key hints. `help.go`: the scrolling `?` overlay.
@@ -51,11 +51,11 @@
   - `tags.go`: the Tags view (`viewTags`, `App.tg`), its `n`/`d`/`D`/`P` actions, `openTagCreate` (shared with `t` in Log and Branches) and `withRemote`.
   - `compare.go`: the Compare view (`viewCompare`, `App.cv`), `loadCompare`/`onCompare` and its keys.
   - `branches.go` (home), `status.go`, `log.go`, `stash.go`: per-view state, rendering and keys. `branch_actions.go` holds the Branches view's switch/delete flows; `stash.go` also the "stash and switch" offer (`stashView.offer`). `list.go` is the shared filterable list; `columns.go` lays out its rows. `branch_rows.go` draws the Branches list with its headings.
-  - `components/`: confirm modal, checklist, single choice (`Choice`), one-line prompt, commit-message editor (styled through `Theme`; it lays out header and footer rows that `ui` has already styled).
+  - `components/`: confirm modal (`Dialog`, `Kind`), checklist, single choice (`Choice`), one-line prompt, commit-message editor. All are styled through `Theme` and framed by `Theme.Frame`, which `ui` provides; bodies and the editor's header and footer rows arrive already styled by `ui`.
   - `keys.go`, `styles.go` (glyphs, token classes), `theme.go` (palettes, styles, `SetTheme`), `msgs.go`, `text.go` (sanitizing).
 
 ## Screen layout
-Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. Each pane is padded one column inside its border; bodies are sized with `paneInner(w)`. On Branches the list is sized to its rows (`branchesView.prefWidth`, clamped to [28, width/2]); other views use 2/5. When the list is empty, `geometry()` gives it the whole width and the detail pane is not drawn. `render()` builds the panes first, then a modal, the palette or help is composited on top of the dimmed panes (ADR 0024). The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
+Top to bottom: the header, the in-progress banner when there is one, two bordered panes, and the footer. `geometry()` gives the panes `height-2` rows (one less with a banner) and `layout()` gives lists and viewports two fewer, for the borders. Each pane is padded one column inside its border; bodies are sized with `paneInner(w)`. On Branches the list is sized to its rows (`branchesView.prefWidth`, clamped to [28, width/2]); other views use 2/5. When the list is empty, `geometry()` gives it the whole width and the detail pane is not drawn. `render()` builds the panes first, then a modal, the palette or help is composited on top of the dimmed panes (ADR 0024). A confirm is 40 to 90 columns wide, following its content, and cuts its lists to the body height (ADR 0034). The footer puts the busy, error or info message on the left and the hints on the right; a message wider than half the screen takes the whole line.
 
 ## Mouse (M28)
 See [ADR 0023](decisions/0023-mouse-support.md). While `App.mouse` is on, `View` asks for `MouseModeCellMotion`.

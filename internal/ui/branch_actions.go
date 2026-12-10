@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 func (a *App) headName() string {
@@ -96,7 +97,9 @@ func (a *App) deleteBranch(b git.Branch, force bool) tea.Cmd {
 	if force {
 		text = fmt.Sprintf("Force delete branch %s?\nCommits only reachable from it will be lost.", sanitize(b.Name))
 	}
-	return a.confirm(text, true, func() tea.Cmd {
+	spec := confirmSpec{title: "Delete branch", yes: "Delete " + b.Name, kind: components.KindDanger,
+		body: dialogBody{dText(text), dCard(kv("branch", b.Name), kv("commit", b.Hash))}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutateDeleting("delete "+sanitize(b.Name), localTimeout, func(ctx context.Context) ([]git.Candidate, error) {
 			hash, err := a.git.DeleteBranch(ctx, b.Name, force)
 			if err != nil {

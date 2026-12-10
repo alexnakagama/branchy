@@ -55,7 +55,7 @@ func TestFixupConfirmText(t *testing.T) {
 		Pushed: map[string]bool{hash("a"): true, hash("b"): true},
 		Staged: []string{"x\x1b[2J", "2", "3", "4", "5", "6", "7"},
 	}
-	got := fixupConfirmText(scan, hash("b"))
+	got := plainBody(fixupConfirmText(scan, hash("b")))
 	for _, want := range []string{"into bbbbbbb two", "Staged: x", "5 and 2 more.", "Rewrites 2 commits", "1 commit of feat", "is already pushed", "select ccccccc and press R", "from your files"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -64,7 +64,7 @@ func TestFixupConfirmText(t *testing.T) {
 	if strings.ContainsRune(got, 0x1b) {
 		t.Errorf("escape sequence not sanitized: %q", got)
 	}
-	if got := fixupConfirmText(scan, hash("c")); strings.Contains(got, "pushed") {
+	if got := plainBody(fixupConfirmText(scan, hash("c"))); strings.Contains(got, "pushed") {
 		t.Errorf("unpushed target mentions a push:\n%s", got)
 	}
 }

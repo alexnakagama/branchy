@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // Merge and rebase from the Branches view (ADR 0006). `m` merges the selected
@@ -65,24 +66,27 @@ func isAre(n int) string {
 	return "are"
 }
 
-// previewText is the confirm text for merging target into head (kind merge)
-// or rebasing head onto target (kind rebase), and whether the confirm is
-// destructive. Names are sanitized here. in.Incoming must be > 0.
-func previewText(kind, head, target string, in git.Integration) (text string, destructive bool) {
+// previewText is the confirm body for merging target into head (kind merge)
+// or rebasing head onto target (kind rebase), and how risky it is. Names are
+// sanitized here. in.Incoming must be > 0.
+func previewText(kind, head, target string, in git.Integration) (dialogBody, components.Kind) {
 	head, target = sanitize(head), sanitize(target)
 	incoming := plural(in.Incoming, "commit") + " incoming"
+	body := func(text string, pills ...string) dialogBody {
+		return dialogBody{dText(text), dPills(pills...)}
+	}
 	if kind == kindMerge {
-		text = fmt.Sprintf("Merge %s into %s?\n", target, head)
+		text := fmt.Sprintf("Merge %s into %s?\n", target, head)
 		if in.Outgoing == 0 {
 			// merge.ff=false in user config can still force a merge commit.
-			return text + incoming + "; can fast-forward (no merge commit).", false
+			return body(text+incoming+"; can fast-forward (no merge commit).", "fast-forward"), components.KindNormal
 		}
-		return text + fmt.Sprintf("%s; %s has %s of its own, so a merge commit is created.",
-			incoming, head, plural(in.Outgoing, "commit")), false
+		return body(text+fmt.Sprintf("%s; %s has %s of its own, so a merge commit is created.",
+			incoming, head, plural(in.Outgoing, "commit")), "merge commit"), components.KindNormal
 	}
-	text = fmt.Sprintf("Rebase %s onto %s?\n", head, target)
+	text := fmt.Sprintf("Rebase %s onto %s?\n", head, target)
 	if in.Outgoing == 0 {
-		return text + incoming + "; fast-forward, nothing is rewritten.", false
+		return body(text+incoming+"; fast-forward, nothing is rewritten.", "fast-forward"), components.KindNormal
 	}
 	newOnes := fmt.Sprintf("%d new ones", in.Incoming)
 	if in.Incoming == 1 {
@@ -100,8 +104,9 @@ func previewText(kind, head, target string, in git.Integration) (text string, de
 	if in.Pushed > 0 {
 		text += fmt.Sprintf("\n%s of %s %s already pushed: you will need a force push (F).",
 			plural(in.Pushed, "commit"), head, isAre(in.Pushed))
+		return body(text, "force push needed"), components.KindDanger
 	}
-	return text, true
+	return dialogBody{dText(text)}, components.KindDanger
 }
 
 // startIntegrate runs the preflight for `m`/`b` on b, then starts the Cmd that
@@ -186,8 +191,12 @@ func (a *App) onIntegrate(m integrateMsg) tea.Cmd {
 		return nil
 	}
 	b, in, kind := m.branch, m.in, m.kind
-	text, destructive := previewText(kind, m.head, b.Name, in)
-	return a.confirm(text, destructive, func() tea.Cmd {
+	body, risk := previewText(kind, m.head, b.Name, in)
+	spec := confirmSpec{title: "Merge", yes: "Merge " + b.Name, kind: risk, body: body}
+	if kind == kindRebase {
+		spec.title, spec.yes = "Rebase", "Rebase onto "+b.Name
+	}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate(kind+" "+sanitize(b.Name), localTimeout, func(ctx context.Context) error {
 			if kind == kindMerge {
 				return a.git.Merge(ctx, b, in)
@@ -273,7 +282,8 @@ func (a *App) skipOp() tea.Cmd {
 	case git.OpRevert:
 		text = "Skip the commit being reverted?\nIts revert, including any conflict resolution, is dropped; the reverts made before it stay."
 	}
-	return a.confirm(text, true, func() tea.Cmd {
+	spec := confirmSpec{title: "Skip commit", yes: "Skip commit", kind: components.KindDanger, body: dialogBody{dText(text)}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate("skip", opTimeout(op), func(ctx context.Context) error { return a.git.Skip(ctx, op) })
 	})
 }

@@ -61,10 +61,10 @@ func (p Prompt) Update(msg tea.Msg) (Prompt, tea.Cmd, Result) {
 func (p Prompt) View(t Theme, width int) string {
 	w := min(max(width-8, 24), 64)
 	p.input.SetWidth(w - 2)
-	parts := []string{t.Title.Render(p.Title), p.input.View()}
+	parts := append(t.longTitle(p.Title, w), p.input.View())
 	if p.err != "" {
-		parts = append(parts, t.Error.Render(p.err))
+		parts = append(parts, t.Error.Width(w).Render(p.err))
 	}
-	parts = append(parts, t.Dim.Render("enter: ok   esc: cancel"))
-	return t.Box.Width(w + 4).Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
+	body := lipgloss.JoinVertical(lipgloss.Left, parts...)
+	return t.frame(p.Title, KindNormal, body, "enter: ok   esc: cancel", w)
 }

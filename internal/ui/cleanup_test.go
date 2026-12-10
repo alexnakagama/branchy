@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -255,7 +257,7 @@ func TestCleanupConfirmText(t *testing.T) {
 		{"control characters are neutralised", []git.Candidate{c("x\x1b[2Jy", git.ReasonMerged)}, []string{"x?[2Jy"}, []string{"\x1b"}},
 	}
 	for _, tt := range tests {
-		got := cleanupConfirmText(tt.picked)
+		got := ansi.Strip(cleanupConfirmText(tt.picked).render(80, 30))
 		for _, w := range tt.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: missing %q in %q", tt.name, w, got)
@@ -272,9 +274,9 @@ func TestCleanupConfirmText(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		many = append(many, c(string(rune('a'+i)), git.ReasonMerged))
 	}
-	got := cleanupConfirmText(many)
-	if !strings.Contains(got, "Delete 12 branches?") || !strings.Contains(got, "...and 4 more") || strings.Contains(got, "  i\n") {
-		t.Errorf("a long list is cut after %d names: %q", maxConfirmNames, got)
+	got := ansi.Strip(cleanupConfirmText(many).render(80, 10))
+	if !strings.Contains(got, "Delete 12 branches?") || !strings.Contains(got, "… 5 more") || strings.Contains(got, "  h\n") {
+		t.Errorf("a long list is cut to the height: %q", got)
 	}
 }
 

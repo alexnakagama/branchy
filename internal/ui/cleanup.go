@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -16,9 +15,6 @@ import (
 // rebase-merged ones) and branches whose upstream is gone, and opens a
 // checklist. Accepting it opens a destructive confirm, which runs one
 // mutation that deletes the ticked branches.
-
-// maxConfirmNames is how many branch names the confirm lists before "and N more".
-const maxConfirmNames = 8
 
 // branchCount formats "1 branch" / "3 branches".
 func branchCount(n int) string {
@@ -57,27 +53,23 @@ func checklistItems(cands []git.Candidate, base string) []components.ChecklistIt
 	return items
 }
 
-// cleanupConfirmText is the confirm for deleting picked. Names are sanitized
-// here.
-func cleanupConfirmText(picked []git.Candidate) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Delete %s?\n", branchCount(len(picked)))
+// cleanupConfirmText is the body of the confirm for deleting picked.
+func cleanupConfirmText(picked []git.Candidate) dialogBody {
+	names := make([]string, len(picked))
 	unmerged := 0
 	for i, c := range picked {
 		if c.Reason == git.ReasonGone {
 			unmerged++
 		}
-		if i < maxConfirmNames {
-			sb.WriteString("\n  " + sanitize(c.Name))
-		}
+		names[i] = c.Name
 	}
-	if more := len(picked) - maxConfirmNames; more > 0 {
-		fmt.Fprintf(&sb, "\n  ...and %d more", more)
-	}
+	list := dList("", names)
+	list.counted = true // the question gives the total
+	body := dialogBody{dText("Delete " + branchCount(len(picked)) + "?"), list}
 	if unmerged > 0 {
-		fmt.Fprintf(&sb, "\n\n%d of them %s not merged: commits only on them will be lost.", unmerged, isAre(unmerged))
+		body = append(body, dText(fmt.Sprintf("%d of them %s not merged: commits only on them will be lost.", unmerged, isAre(unmerged))))
 	}
-	return sb.String()
+	return body
 }
 
 // startCleanup handles `c`: scan fresh state for candidates (answered by
@@ -144,7 +136,8 @@ func (a *App) onCleanup(m cleanupMsg) tea.Cmd {
 		if len(picked) == 0 {
 			return nil
 		}
-		return a.confirm(cleanupConfirmText(picked), true, func() tea.Cmd {
+		spec := confirmSpec{title: "Delete branches", yes: "Delete " + branchCount(len(picked)), kind: components.KindDanger, body: cleanupConfirmText(picked)}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			g := a.git
 			return a.mutateDeleting("delete "+branchCount(len(picked)), localTimeout, func(ctx context.Context) ([]git.Candidate, error) {
 				return g.DeleteBranches(ctx, picked)

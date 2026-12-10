@@ -210,7 +210,7 @@ func TestRebaseConfirmCountsPushed(t *testing.T) {
 		{Action: git.ActionPick, Commit: c("b"), Message: "x"},
 		{Action: git.ActionDrop, Commit: c("c")},
 	}
-	text := rebaseConfirmText(scan, steps)
+	text := plainBody(rebaseConfirmText(scan, steps))
 	for _, want := range []string{"Rewrite 2 commits of f?[31m?", "1 dropped, 1 reworded.",
 		"1 commit of f?[31m is already pushed: you will need a force push (F)."} {
 		if !strings.Contains(text, want) {

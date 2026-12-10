@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // mutate runs a mutating git operation off the UI goroutine. Only one runs at
@@ -77,10 +78,11 @@ func (a *App) abortOp() tea.Cmd {
 		a.info = "nothing to abort"
 		return nil
 	}
-	return a.confirm(fmt.Sprintf("Abort the %s in progress? Work done so far in it is discarded.", op), true,
-		func() tea.Cmd {
-			return a.mutate("abort "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Abort(ctx, op) })
-		})
+	spec := confirmSpec{title: "Abort " + string(op), yes: "Abort " + string(op), kind: components.KindDanger,
+		body: dialogBody{dText(fmt.Sprintf("Abort the %s in progress? Work done so far in it is discarded.", op))}}
+	return a.confirmDialog(spec, func() tea.Cmd {
+		return a.mutate("abort "+string(op), localTimeout, func(ctx context.Context) error { return a.git.Abort(ctx, op) })
+	})
 }
 
 // errLine condenses an error into one safe, printable line.

@@ -300,6 +300,13 @@ On the selected Log commit, `V` reverts it, `K` cherry-picks it onto HEAD, `R` r
 
 Out of scope for M38: reverting or cherry-picking merge commits, several commits at once, editing the revert message.
 
+## M39: Dialog redesign (implemented, see [ADR 0034](decisions/0034-dialog-redesign.md))
+The detailed plan is [plans/archive/dialog-redesign.md](plans/archive/dialog-redesign.md).
+
+Dialogs get the panes' look: the title on a border colored by risk, structured confirm bodies (cards, commit and file lists, pills), a button named after the action and a key footer inside the box. Keys are unchanged.
+
+Out of scope for M39: scrolling inside a confirm, moving the panes to the dialog's row helpers.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

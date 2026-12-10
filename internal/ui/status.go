@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 type section int
@@ -388,7 +389,10 @@ func (a *App) statusKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kSpace):
 		f := e.file
 		if e.sec == secConflict {
-			return a.confirm("Mark "+sanitize(f.Path)+" as resolved?\nIt is staged exactly as it is now, including any conflict markers left in it.", false, func() tea.Cmd {
+			spec := confirmSpec{title: "Mark resolved", yes: "Mark resolved", body: dialogBody{
+				dText("Mark " + sanitize(f.Path) + " as resolved?\nIt is staged exactly as it is now, including any conflict markers left in it."),
+			}}
+			return a.confirmDialog(spec, func() tea.Cmd {
 				return a.mutate("stage", localTimeout, func(ctx context.Context) error { return a.git.Stage(ctx, f) })
 			})
 		}
@@ -410,8 +414,18 @@ func (a *App) stageAll() tea.Cmd {
 	if n == 0 {
 		return run()
 	}
-	return a.confirm(fmt.Sprintf("Stage all, including %s?\nEach is marked resolved exactly as it is now, including any conflict markers left in it.",
-		plural(n, "conflicted file")), true, run)
+	var conflicted []dialogFile
+	for _, f := range a.repo.Files {
+		if f.Conflict {
+			conflicted = append(conflicted, dialogFile{Path: f.Path, Conflict: true})
+		}
+	}
+	spec := confirmSpec{title: "Stage all", yes: "Stage all", kind: components.KindDanger, body: dialogBody{
+		dText(fmt.Sprintf("Stage all, including %s?\nEach is marked resolved exactly as it is now, including any conflict markers left in it.",
+			plural(n, "conflicted file"))),
+		dFiles("", conflicted),
+	}}
+	return a.confirmDialog(spec, run)
 }
 
 func (a *App) discard(f git.FileChange) tea.Cmd {
@@ -419,11 +433,14 @@ func (a *App) discard(f git.FileChange) tea.Cmd {
 		a.err = "resolve the conflict first (O, T or e) before discarding"
 		return nil
 	}
+	spec := confirmSpec{title: "Discard changes", yes: "Discard changes", kind: components.KindDanger}
 	text := "Discard all changes to " + sanitize(f.Path) + "?\nThis cannot be undone."
 	if f.Untracked() {
+		spec.title, spec.yes = "Delete file", "Delete file"
 		text = "Delete untracked file " + sanitize(f.Path) + "?\nThis cannot be undone."
 	}
-	return a.confirm(text, true, func() tea.Cmd {
+	spec.body = dialogBody{dText(text)}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate("discard", localTimeout, func(ctx context.Context) error { return a.git.Discard(ctx, f) })
 	})
 }

@@ -58,11 +58,11 @@ func (c Choice) View(t Theme, width, height int) string {
 	if c.cursor < len(c.Items) {
 		hint = c.Items[c.cursor].Hint
 	}
-	// Box border and padding (6 rows), title, blank, blank, hint (2), footer.
+	// Everything but the list: the frame, title, blank rows, hint (2), footer.
 	rows := min(max(height-12, 2), max(len(c.Items), 1))
 	start := max(0, min(c.cursor-rows/2, len(c.Items)-rows))
 
-	parts := []string{t.Title.Render(ansi.Truncate(c.Title, w, "…")), ""}
+	var parts []string
 	for i := start; i < min(start+rows, len(c.Items)); i++ {
 		mark, style := "  ", t.Text
 		if i == c.cursor {
@@ -70,7 +70,7 @@ func (c Choice) View(t Theme, width, height int) string {
 		}
 		parts = append(parts, style.Width(w).Render(ansi.Truncate(mark+c.Items[i].Label, w, "…")))
 	}
-	parts = append(parts, "", t.Dim.Width(w).Render(hint),
-		t.Dim.Render(ansi.Truncate("j/k move  enter pick  esc cancel", w, "…")))
-	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
+	parts = append(parts, "", t.Dim.Width(w).Render(hint))
+	return t.frame(c.Title, KindNormal, lipgloss.JoinVertical(lipgloss.Left, parts...),
+		"j/k move  enter pick  esc cancel", w)
 }

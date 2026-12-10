@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // Hunk mode: the Status view's diff pane (reached with tab) selects one hunk of
@@ -359,7 +360,10 @@ func (a *App) hunkKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 			a.err = "only unstaged hunks can be discarded; unstage it first"
 			return nil, true
 		}
-		return a.confirm("Discard "+label+" of "+sanitize(f.Path)+"?\nThis cannot be undone.", true, func() tea.Cmd {
+		spec := confirmSpec{title: "Discard changes", yes: "Discard " + label, kind: components.KindDanger, body: dialogBody{
+			dText("Discard " + label + " of " + sanitize(f.Path) + "?\nThis cannot be undone."),
+		}}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			a.st.hunk.acted = true
 			return a.mutate("discard "+label, localTimeout, apply(g.DiscardHunk, g.DiscardLines))
 		}), true

@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 // stashRow is one row of the view: a day separator, or the stash at index
@@ -184,7 +185,10 @@ func (a *App) stashKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, kPop):
 		return a.mutate("pop "+sanitize(s.Short), localTimeout, func(ctx context.Context) error { return a.git.StashPop(ctx, s.Hash) })
 	case key.Matches(msg, kDelete):
-		return a.confirm("Drop stash "+stashLabel(s)+"?\nIts changes are lost; this cannot be undone from branchy.", true, func() tea.Cmd {
+		spec := confirmSpec{title: "Drop stash", yes: "Drop " + s.Short, kind: components.KindDanger, body: dialogBody{
+			dText("Drop stash " + stashLabel(s) + "?\nIts changes are lost; this cannot be undone from branchy."),
+		}}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			return a.mutate("drop "+sanitize(s.Short), localTimeout, func(ctx context.Context) error { return a.git.StashDrop(ctx, s.Hash) })
 		})
 	}
@@ -213,7 +217,10 @@ func (a *App) dirty() bool {
 
 // offerStashAndSwitch asks whether to stash and retry the failed switch.
 func (a *App) offerStashAndSwitch(o *stashOffer) tea.Cmd {
-	return a.confirm("Switching to "+o.target+" failed.\nStash changes (including untracked files) and switch?\nThe stash is kept; it is never popped automatically.", false, func() tea.Cmd {
+	spec := confirmSpec{title: "Stash and switch", yes: "Stash and switch", body: dialogBody{
+		dText("Switching to " + o.target + " failed.\nStash changes (including untracked files) and switch?\nThe stash is kept; it is never popped automatically."),
+	}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		msg := "branchy: before switching to " + o.target
 		if r := []rune(msg); len(r) > git.MaxStashMessage {
 			msg = string(r[:git.MaxStashMessage])

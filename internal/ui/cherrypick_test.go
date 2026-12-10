@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
@@ -47,8 +49,8 @@ func TestPickTitleAndConfirmText(t *testing.T) {
 	if got := pickTitle("feature", "main", git.CherryScan{Commits: cs, Total: 450}); !strings.HasSuffix(got, "(newest 8 of 450)") {
 		t.Errorf("capped title = %q", got)
 	}
-	text := pickConfirmText("fe\x1b[2Jature", "ma‮in", cs)
-	for _, w := range []string{"Cherry-pick 8 commits from", "subject a", "...and 2 more", "X undoes the whole pick"} {
+	text := ansi.Strip(pickConfirmText("fe\x1b[2Jature", "ma‮in", cs).render(80, 11))
+	for _, w := range []string{"Cherry-pick 8 commits from", "subject a", "… 2 more", "X undoes the whole pick"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("confirm text missing %q:\n%s", w, text)
 		}
@@ -56,7 +58,7 @@ func TestPickTitleAndConfirmText(t *testing.T) {
 	if strings.Contains(text, "subject h") || strings.ContainsAny(text, "\x1b‮") {
 		t.Errorf("long list or unsanitized names:\n%s", text)
 	}
-	if got := pickConfirmText("f", "m", cs[:1]); !strings.Contains(got, "Cherry-pick 1 commit from") {
+	if got := ansi.Strip(pickConfirmText("f", "m", cs[:1]).render(80, 11)); !strings.Contains(got, "Cherry-pick 1 commit from") {
 		t.Errorf("singular: %q", got)
 	}
 }

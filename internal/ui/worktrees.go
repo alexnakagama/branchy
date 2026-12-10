@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
+	"github.com/alexnakagama/branchy/internal/ui/components"
 )
 
 type worktreesView struct {
@@ -222,7 +223,8 @@ func (a *App) removeWorktree(w git.Worktree) tea.Cmd {
 		} else {
 			text += fmt.Sprintf("\nThe branch %s is kept.", sanitize(w.Branch))
 		}
-		return a.confirm(text, true, func() tea.Cmd {
+		spec := confirmSpec{title: "Remove worktree", yes: "Remove " + name, kind: components.KindDanger, body: dialogBody{dText(text)}}
+		return a.confirmDialog(spec, func() tea.Cmd {
 			return a.mutate("remove worktree "+name, localTimeout, func(ctx context.Context) error {
 				return a.git.RemoveWorktree(ctx, w)
 			})
@@ -246,13 +248,12 @@ func (a *App) pruneWorktrees() tea.Cmd {
 		a.info = "nothing to prune"
 		return nil
 	}
-	const shown = 3 // the confirm has to fit the smallest terminal
-	if n := len(gone); n > shown {
-		gone = append(gone[:shown], fmt.Sprintf("and %d more", n-shown))
-	}
-	text := "Forget the worktrees whose directory is gone?\n" + strings.Join(gone, "\n") +
-		"\nCommits only a detached HEAD there reached are lost."
-	return a.confirm(text, true, func() tea.Cmd {
+	spec := confirmSpec{title: "Prune worktrees", yes: "Prune", kind: components.KindDanger, body: dialogBody{
+		dText("Forget the worktrees whose directory is gone?"),
+		dList("", gone),
+		dText("Commits only a detached HEAD there reached are lost."),
+	}}
+	return a.confirmDialog(spec, func() tea.Cmd {
 		return a.mutate("prune worktrees", localTimeout, func(ctx context.Context) error {
 			return a.git.PruneWorktrees(ctx, paths)
 		})

@@ -138,7 +138,7 @@ func TestPaletteDropsLateDialog(t *testing.T) {
 	a, _ := startApp(t)
 	press(t, a, ":")
 	ran := false
-	a.confirm("late?", true, func() tea.Cmd { ran = true; return nil })
+	a.confirmDialog(confirmSpec{body: dialogBody{dText("late?")}}, func() tea.Cmd { ran = true; return nil })
 	a.Update(tea.FocusMsg{})
 	if a.modal != nil || a.pal == nil || a.info != paletteDropped {
 		t.Fatalf("modal %v, info %q", a.modal != nil, a.info)
