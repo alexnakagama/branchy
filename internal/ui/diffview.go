@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -112,7 +113,7 @@ func renderDiff(text string, width int, split bool) (rows []string, rowOf []int)
 		case hasPrefix(src[i], "diff --cc ", "diff --combined "):
 			i = r.combined(i)
 		default:
-			r.emit(i, colorLine(src[i]))
+			r.emit(i, colorStat(src[i]))
 			i++
 		}
 	}
@@ -123,6 +124,37 @@ func renderDiff(text string, width int, split bool) (rows []string, rowOf []int)
 func (r *diffRenderer) emit(i int, row string) {
 	r.rowOf[i] = len(r.rows)
 	r.rows = append(r.rows, row)
+}
+
+var (
+	// statFileRe is a diffstat file line: " path | 12 +++---".
+	statFileRe = regexp.MustCompile(`^( .* \| +\d+ )(\+*)(-*)$`)
+	// statTotalRe is the line closing a diffstat: " 2 files changed, ...".
+	statTotalRe = regexp.MustCompile(`^( \d+ files? changed)(, \d+ insertions?\(\+\))?(, \d+ deletions?\(-\))?$`)
+)
+
+// colorStat colors a diffstat line: the file count cyan, insertions green,
+// deletions red. Any other line is left to colorLine.
+func colorStat(l string) string {
+	paint := func(s lipgloss.Style, text string) string {
+		if text == "" {
+			return ""
+		}
+		return s.Render(text)
+	}
+	if m := statFileRe.FindStringSubmatch(l); m != nil {
+		return m[1] + paint(styleGreen, m[2]) + paint(styleRed, m[3])
+	}
+	if m := statTotalRe.FindStringSubmatch(l); m != nil {
+		out := styleCyan.Render(m[1])
+		for i, s := range []lipgloss.Style{styleGreen, styleRed} {
+			if part, ok := strings.CutPrefix(m[i+2], ", "); ok {
+				out += ", " + s.Render(part)
+			}
+		}
+		return out
+	}
+	return colorLine(l)
 }
 
 // colorLine colors a line that is not part of a plain unified diff.

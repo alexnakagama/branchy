@@ -138,31 +138,31 @@ func reflogText(e git.ReflogEntry) string {
 	if e.Action == "" {
 		return sanitize(e.Message)
 	}
-	return actionPill(e.Action) + " " + sanitize(e.Message)
+	return actionLabel(e.Action) + " " + sanitize(e.Message)
 }
 
-// actionPill draws a reflog action as a chip colored by what it did, going by
+// actionLabel draws a reflog action as text colored by what it did, going by
 // its first word ("commit (amend)", "pull --rebase (start)"). An action of no
-// known kind is dim text.
-func actionPill(action string) string {
+// known kind is dim.
+func actionLabel(action string) string {
 	if action == "" {
 		return ""
 	}
 	verb, _, _ := strings.Cut(action, " ")
-	label := sanitize(action)
+	style := styleDim
 	switch verb {
 	case "commit", "amend":
-		return pill(label, styleRefLocal, styleChipLocal, styleChipEdgeLocal)
+		style = styleRefLocal
 	case "checkout":
-		return pill(label, styleRefHead, styleChipHead, styleChipEdgeHead)
+		style = styleRefHead
 	case "merge", "pull", "cherry-pick":
-		return pill(label, styleBadgeMerged, styleChipMerged, styleChipEdgeMerged)
+		style = styleBadgeMerged
 	case "rebase":
-		return pill(label, styleBadgeWT, styleChipWT, styleChipEdgeWT)
+		style = styleBadgeWT
 	case "reset":
-		return pill(label, styleBadgeGone, styleChipGone, styleChipEdgeGone)
+		style = styleBadgeGone
 	}
-	return styleDim.Render(label + ":")
+	return style.Render(sanitize(action) + ":")
 }
 
 func (v *reflogView) selected() (reflogRow, bool) {
@@ -195,7 +195,7 @@ func (v *reflogView) render(w int) string {
 		// A deleted branch spans the columns of the entries below.
 		if d := r.deleted; d != nil {
 			return styleRed.Render(icons.deleted) + "  " +
-				pill("deleted", styleBadgeGone, styleChipGone, styleChipEdgeGone) + " " +
+				styleBadgeGone.Render("deleted:") + " " +
 				styleGreen.Render(sanitize(d.Name)) + " " + styleYellow.Render(shortHash(d.Hash))
 		}
 		e := r.entry

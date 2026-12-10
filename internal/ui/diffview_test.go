@@ -394,3 +394,22 @@ func TestRenderDiffKeepsSignsWithoutColor(t *testing.T) {
 		}
 	}
 }
+
+func TestColorStat(t *testing.T) {
+	g, r, c := styleGreen.Render, styleRed.Render, styleCyan.Render
+	for in, want := range map[string]string{
+		" a.go | 5 +++--":         " a.go | 5 " + g("+++") + r("--"),
+		" a b.go   |  1 +":        " a b.go   |  1 " + g("+"),
+		" a.go | 2 --":            " a.go | 2 " + r("--"),
+		" run.sh | 0":             " run.sh | 0",
+		" img | Bin 0 -> 9 bytes": " img | Bin 0 -> 9 bytes",
+		" 2 files changed, 3 insertions(+), 1 deletion(-)": c(" 2 files changed") + ", " + g("3 insertions(+)") + ", " + r("1 deletion(-)"),
+		" 1 file changed, 4 deletions(-)":                  c(" 1 file changed") + ", " + r("4 deletions(-)"),
+		" 1 file changed, 1 insertion(+)":                  c(" 1 file changed") + ", " + g("1 insertion(+)"),
+		"    a | b":                                        "    a | b",
+	} {
+		if got := colorStat(in); got != want {
+			t.Errorf("colorStat(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

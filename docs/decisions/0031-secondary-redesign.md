@@ -9,18 +9,14 @@ Stash, Reflog, Worktrees and Tags get the look of Log, Branches, Status and Comm
 
 | What | Chip pair |
 |---|---|
-| Reflog `commit`, `amend` | Local |
-| Reflog `checkout` | Head |
-| Reflog `merge`, `pull`, `cherry-pick` | Merged |
-| Reflog `rebase` | WT |
-| Reflog `reset`, and `deleted` branch rows | Gone |
-| Reflog, any other action | none (dim text) |
 | Stash branch | Local |
 | Worktree `main` | Head |
 | Worktree `current` | Local |
 | Worktree `locked` | Behind |
 | Worktree `prunable` | Gone |
 | Tag `annotated`, tag name in the detail | Tag |
+
+Reflog actions (and `deleted` on deleted-branch rows) are not pills: they were too loud, so only the text is colored, followed by a colon. `commit`/`amend` green, `checkout` accent, `merge`/`pull`/`cherry-pick` dim, `rebase` cyan, `reset`/`deleted` red, anything else dim.
 
 2. **Ages** in the Stash, Reflog and Tags lists use `ageStyle`.
 3. **Day separators** in Stash and Reflog, whose rows are in time order. `dayBreaks` picks the labels; the separators are `listModel.skip` rows with a `dayMark` id, so each view keeps its own `rows` and never indexes the git slice by list position.

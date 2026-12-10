@@ -492,7 +492,7 @@ func secondaryViews(w int) map[string]struct {
 	stashCard, treeCard, tagCard := card(stashHead(stash)), card(worktreeSummary(tree)), card(tagHead(tag))
 	return map[string]view{
 		"stash":         {sh.render(w), 2, []string{"{0}", "long message"}, []string{"main"}},
-		"reflog":        {rl.render(w), 3, []string{"old", "aaaaaaa", "bbbbbbb"}, []string{"deleted", "reset"}},
+		"reflog":        {rl.render(w), 3, []string{"old", "aaaaaaa", "bbbbbbb", "deleted:", "reset:"}, nil},
 		"worktrees":     {wt.render(w), 1, []string{"linked", "feature"}, []string{"main"}},
 		"tags":          {tg.render(w), 1, []string{"v1.0", "ccccccc", "long"}, []string{"annotated"}},
 		"stash card":    {stashCard, strings.Count(stashCard, "\n") + 1, []string{"date"}, []string{"main"}},

@@ -35,10 +35,10 @@ func TestReflogViewShowsEntries(t *testing.T) {
 	if a.view != viewReflog {
 		t.Fatal("key 5 must open the reflog view")
 	}
-	mustContain(t, a, "5 Reflog", "Reflog (2)", "Today ─", chip("commit")+" second", chip("commit (initial)")+" first")
+	mustContain(t, a, "5 Reflog", "Reflog (2)", "Today ─", "commit: second", "commit (initial): first")
 	gitIn(t, dir, "switch", "-q", "feature")
 	press(t, a, "r")
-	mustContain(t, a, "Reflog (3)", chip("checkout")+" moving from")
+	mustContain(t, a, "Reflog (3)", "checkout: moving from")
 	// the detail pane shows the selected commit
 	press(t, a, "j", "j")
 	mustContain(t, a, "first")
@@ -64,7 +64,7 @@ func TestDeletedRecordedByD(t *testing.T) {
 		t.Fatalf("deleted = %+v, want feature at %s", a.rl.deleted, tip)
 	}
 	press(t, a, "5")
-	mustContain(t, a, "Reflog (2)", chip("deleted")+" feature "+tip[:7])
+	mustContain(t, a, "Reflog (2)", "deleted: feature "+tip[:7])
 	if a.rl.rows[0].day == "" || a.rl.rows[1].deleted == nil {
 		t.Error("deleted branches come before the reflog entries")
 	}
@@ -175,7 +175,7 @@ func TestReflogResetKeepsUncommittedWork(t *testing.T) {
 		t.Error("uncommitted work lost")
 	}
 	// the commit is still reachable through the reflog
-	mustContain(t, a, chip("reset")+" moving to")
+	mustContain(t, a, "reset: moving to")
 }
 
 func TestReflogResetRefusedByGitWhenItWouldOverwrite(t *testing.T) {
@@ -294,16 +294,16 @@ func TestReflogDaySeparators(t *testing.T) {
 	}
 }
 
-func TestReflogActionPill(t *testing.T) {
+func TestReflogActionLabel(t *testing.T) {
 	restoreTheme(t)
 	monochrome = true
 	for action, want := range map[string]string{
-		"commit (amend)": "[commit (amend)]", "checkout": "[checkout]", "merge feature": "[merge feature]",
-		"pull --rebase (start)": "[pull --rebase (start)]", "cherry-pick": "[cherry-pick]",
-		"rebase (finish)": "[rebase (finish)]", "reset": "[reset]", "branch": "branch:", "": "",
+		"commit (amend)": "commit (amend):", "checkout": "checkout:", "merge feature": "merge feature:",
+		"pull --rebase (start)": "pull --rebase (start):", "cherry-pick": "cherry-pick:",
+		"rebase (finish)": "rebase (finish):", "reset": "reset:", "branch": "branch:", "": "",
 	} {
-		if got := screenOf(actionPill(action)); got != want {
-			t.Errorf("actionPill(%q) = %q, want %q", action, got, want)
+		if got := screenOf(actionLabel(action)); got != want {
+			t.Errorf("actionLabel(%q) = %q, want %q", action, got, want)
 		}
 	}
 }
