@@ -59,21 +59,21 @@ func worktreeHead(w git.Worktree) string {
 	return "detached " + shortHash(w.Head)
 }
 
-// worktreeTags are the marker pills of a row, each led by a space.
+// worktreeTags are the colored markers of a row, each led by a space.
 func worktreeTags(w git.Worktree) string {
 	var s string
 	for _, t := range []struct {
-		on                bool
-		name              string
-		plain, body, edge lipgloss.Style
+		on    bool
+		name  string
+		style lipgloss.Style
 	}{
-		{w.Main, "main", styleRefHead, styleChipHead, styleChipEdgeHead},
-		{w.Current, "current", styleRefLocal, styleChipLocal, styleChipEdgeLocal},
-		{w.Locked, "locked", styleYellow, styleChipBehind, styleChipEdgeBehind},
-		{w.Prunable, "prunable", styleBadgeGone, styleChipGone, styleChipEdgeGone},
+		{w.Main, "main", styleRefHead},
+		{w.Current, "current", styleRefLocal},
+		{w.Locked, "locked", styleYellow},
+		{w.Prunable, "prunable", styleBadgeGone},
 	} {
 		if t.on {
-			s += " " + pill(t.name, t.plain, t.body, t.edge)
+			s += " " + t.style.Render(t.name)
 		}
 	}
 	return s
@@ -147,7 +147,7 @@ func (a *App) worktreeDetail() (string, string, detailLoader) {
 }
 
 // worktreeSummary draws the card of a worktree: where it is, what it has
-// checked out (a branch as a pill) and its markers.
+// checked out (a branch in color) and its markers.
 func worktreeSummary(w git.Worktree) func(width int) []string {
 	return func(width int) []string {
 		rows := []kvRow{
@@ -161,10 +161,11 @@ func worktreeSummary(w git.Worktree) func(width int) []string {
 		out := kvBlock(rows, width)
 		keyW := maxKeyWidth(rows)
 		if w.Branch != "" && !w.Bare {
-			name := branchPill(w.Branch)
+			style := styleRefLocal
 			if w.Current {
-				name = pill(sanitize(w.Branch), styleRefHead, styleChipHead, styleChipEdgeHead)
+				style = styleRefHead
 			}
+			name := style.Render(sanitize(w.Branch))
 			out[1] = kvLine("head", keyW, name, width)
 		}
 		if tags != "" {

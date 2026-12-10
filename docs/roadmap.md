@@ -282,7 +282,7 @@ Out of scope for M35: ranges across hunks, mouse selection, untracked files, edi
 ## M36: Secondary views redesign (implemented, see [ADR 0031](decisions/0031-secondary-redesign.md))
 The detailed plan is [plans/archive/secondary-redesign.md](plans/archive/secondary-redesign.md).
 
-Stash, Reflog, Worktrees and Tags get pills, ages colored by freshness, day separators (Stash and Reflog), header cards and dotted commit lists.
+Stash, Reflog, Worktrees and Tags get pills, ages colored by freshness, day separators (Stash and Reflog), header cards and dotted commit lists. Worktrees later dropped its pills for colored text.
 
 Out of scope for M36: a worktree `dirty` pill, day separators in Tags.
 

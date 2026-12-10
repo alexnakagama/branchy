@@ -10,11 +10,9 @@ Stash, Reflog, Worktrees and Tags get the look of Log, Branches, Status and Comm
 | What | Chip pair |
 |---|---|
 | Stash branch | Local |
-| Worktree `main` | Head |
-| Worktree `current` | Local |
-| Worktree `locked` | Behind |
-| Worktree `prunable` | Gone |
 | Tag `annotated`, tag name in the detail | Tag |
+
+Worktree markers and the branch in the worktree card are not pills either, only colored text: `main` accent, `current` green, `locked` yellow, `prunable` red; the card's branch is accent for the current worktree, else green.
 
 Reflog actions (and `deleted` on deleted-branch rows) are not pills: they were too loud, so only the text is colored, followed by a colon. `commit`/`amend` green, `checkout` accent, `merge`/`pull`/`cherry-pick` dim, `rebase` cyan, `reset`/`deleted` red, anything else dim.
 
@@ -35,5 +33,4 @@ Reflog actions (and `deleted` on deleted-branch rows) are not pills: they were t
 - The Stash list keeps its `{n}` column.
 - `kvLine` (`render.go`) was added for card rows whose value is already styled, since `kvBlock` sanitizes colors away.
 - `commitList` had no callers left and was removed.
-- In the worktree card, the branch pill of the current worktree uses the Head pair, others Local.
 - The plan says tags are sorted by name; `ListTags` sorts newest first. They still get no separators.

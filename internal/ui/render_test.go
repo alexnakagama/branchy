@@ -509,10 +509,10 @@ func secondaryViews(w int) map[string]struct {
 	return map[string]view{
 		"stash":         {sh.render(w), 2, []string{"{0}", "long message"}, []string{"main"}},
 		"reflog":        {rl.render(w), 3, []string{"old", "aaaaaaa", "bbbbbbb", "deleted:", "reset:"}, nil},
-		"worktrees":     {wt.render(w), 1, []string{"linked", "feature"}, []string{"main"}},
+		"worktrees":     {wt.render(w), 1, []string{"linked", "feature"}, nil},
 		"tags":          {tg.render(w), 1, []string{"v1.0", "ccccccc", "long"}, []string{"annotated"}},
 		"stash card":    {stashCard, strings.Count(stashCard, "\n") + 1, []string{"date"}, []string{"main"}},
-		"worktree card": {treeCard, strings.Count(treeCard, "\n") + 1, []string{"linked"}, []string{"feature", "main", "current", "locked", "prunable"}},
+		"worktree card": {treeCard, strings.Count(treeCard, "\n") + 1, []string{"linked", "feature", "main current locked prunable"}, nil},
 		"tag card":      {tagCard, strings.Count(tagCard, "\n") + 1, []string{"ccccccc"}, []string{"v1.0"}},
 	}
 }
