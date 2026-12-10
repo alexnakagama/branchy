@@ -135,7 +135,11 @@ func (e Editor) View(t Theme, width, height int) string {
 	if submit == "" {
 		submit = "commit"
 	}
-	parts = append(parts, t.Dim.Render("enter: "+submit+"   shift+enter: new line   esc: cancel"))
+	help := "enter: " + submit + "   shift+enter: new line   esc: cancel"
+	if ansi.StringWidth(help) > w {
+		help = "enter: " + submit + "   esc: cancel"
+	}
+	parts = append(parts, t.Dim.Render(ansi.Truncate(help, w, "…")))
 	return t.Box.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
 }
 
