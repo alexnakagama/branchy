@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -262,6 +263,37 @@ func sectionRule(title string, n, w int) string {
 		return ansi.Truncate(head, max(w, 0), "")
 	}
 	return head + styleRule.Render(strings.Repeat("─", rest))
+}
+
+// kvLine draws a kvBlock row whose value is already styled and sanitized, such
+// as a pill: kvBlock would sanitize its colors away. keyW is the key column.
+func kvLine(key string, keyW int, val string, width int) string {
+	line := styleDim.Render(padTo(key, keyW)) + "  " + val
+	if width > 0 {
+		line = fit(line, width)
+	}
+	return line
+}
+
+// dayBreaks returns, for each date of a newest-first list, the label of the
+// day separator that goes before it, or "". Only a strictly earlier day than
+// the last separator's starts a new one, so dates out of order can't make it
+// flicker. A zero date gets none and doesn't reset the day.
+func dayBreaks(dates []time.Time, now time.Time) []string {
+	out := make([]string, len(dates))
+	var last time.Time
+	for i, t := range dates {
+		if t.IsZero() {
+			continue
+		}
+		d := t.In(now.Location())
+		day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
+		if last.IsZero() || day.Before(last) {
+			last = day
+			out[i] = dayLabel(d, now)
+		}
+	}
+	return out
 }
 
 // noMatch is the placeholder of a filter that hides every row.

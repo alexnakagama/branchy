@@ -279,6 +279,13 @@ The detailed plan is [plans/archive/line-staging.md](plans/archive/line-staging.
 
 Out of scope for M35: ranges across hunks, mouse selection, untracked files, editing a patch.
 
+## M36: Secondary views redesign (implemented, see [ADR 0031](decisions/0031-secondary-redesign.md))
+The detailed plan is [plans/archive/secondary-redesign.md](plans/archive/secondary-redesign.md).
+
+Stash, Reflog, Worktrees and Tags get pills, ages colored by freshness, day separators (Stash and Reflog), header cards and dotted commit lists.
+
+Out of scope for M36: a worktree `dirty` pill, day separators in Tags.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

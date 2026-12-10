@@ -97,9 +97,9 @@ func TestWorktreeViewEmptyState(t *testing.T) {
 func TestWorktreeViewList(t *testing.T) {
 	a, _, wt := startWorktreeApp(t)
 	press(t, a, "6")
-	mustContain(t, a, "Worktrees (2)", "main main current", "linked  feature")
+	mustContain(t, a, "Worktrees (2)", "main "+chip("main")+" "+chip("current"), "linked  feature")
 	press(t, a, "j")
-	mustContain(t, a, "Recent commits", "first")
+	mustContain(t, a, "head  "+chip("feature"), "Recent commits · 1", "● ", "first")
 	gitIn(t, wt, "switch", "-q", "--detach")
 	press(t, a, "r")
 	mustContain(t, a, "linked  detached ")

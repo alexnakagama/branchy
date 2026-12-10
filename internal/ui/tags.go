@@ -12,6 +12,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
 	"github.com/alexnakagama/branchy/internal/ui/components"
@@ -35,20 +36,27 @@ func (v *tagsView) set(tags []git.Tag) {
 	v.loaded = time.Now()
 	n := len(tags)
 	v.cols = []col{
-		{width: widest(n, func(i int) string { return sanitize(tags[i].Name) }), min: 8},
-		{width: widest(n, func(i int) string { return tagMark(tags[i]) }), drop: 3},
+		{width: widest(n, func(i int) string { return sanitize(tags[i].Name) + tagBadge(tags[i]) }), min: 8},
 		{width: widest(n, func(i int) string { return tags[i].Short }), drop: 2},
-		{width: widest(n, func(i int) string { return relSince(tags[i].Date, v.loaded) }), right: true, drop: 1},
+		{width: widest(n, func(i int) string { return v.age(tags[i]) }), right: true, drop: 1},
 		{width: widest(n, func(i int) string { return sanitize(tags[i].Subject) }), min: 10, flex: true},
 	}
 }
 
-// tagMark is the marker column: annotated tags carry a message and a tagger.
-func tagMark(t git.Tag) string {
-	if t.Annotated {
-		return "annotated"
+// tagBadge is the pill that follows the name of an annotated tag: one with a
+// message and a tagger.
+func tagBadge(t git.Tag) string {
+	if !t.Annotated {
+		return ""
 	}
-	return ""
+	return " " + pill("annotated", styleRefTag, styleChipTag, styleChipEdgeTag)
+}
+
+func (v *tagsView) age(t git.Tag) string {
+	if t.Date.IsZero() {
+		return ""
+	}
+	return relSince(t.Date, v.loaded)
 }
 
 // stamp identifies the tag set for caches that depend on it.
@@ -77,8 +85,14 @@ func (v *tagsView) render(w int) string {
 	widths := columns(w, v.cols)
 	return v.list.render(w, func(i int) string {
 		t := v.items[i]
-		return joinCells(widths, v.cols, styleGreen.Render(sanitize(t.Name)), styleDim.Render(tagMark(t)),
-			styleDim.Render(t.Short), styleDim.Render(relSince(t.Date, v.loaded)), sanitize(t.Subject))
+		badge := tagBadge(t)
+		// The name comes first: the badge is shown whole or not at all.
+		name := sanitize(t.Name)
+		if ansi.StringWidth(name)+ansi.StringWidth(badge) > widths[0] {
+			name, badge = fit(name, widths[0]), ""
+		}
+		return joinCells(widths, v.cols, styleGreen.Render(name)+badge,
+			styleDim.Render(t.Short), ageStyle(t.Date, v.loaded).Render(v.age(t)), sanitize(t.Subject))
 	})
 }
 
@@ -210,43 +224,50 @@ func (a *App) tagDetail() (string, string, detailLoader) {
 	g := a.git
 	key := fmt.Sprintf("tag:%s@%s", t.Name, t.Object)
 	return key, "tag " + sanitize(t.Name), func(ctx context.Context) (detailResult, error) {
-		res := detailResult{head: tagHead(t)}
-		var sb strings.Builder
+		var message []string
 		if t.Annotated {
 			msg, err := g.TagMessage(ctx, t.Name)
 			if err != nil {
 				return detailResult{}, err
 			}
 			if msg != "" {
-				sb.WriteString(sanitizeBlock(msg) + "\n\n")
+				message = append(splitLines(sanitizeBlock(capLines(msg, maxDetailLines))), "")
 			}
 		}
-		if !t.IsCommit {
-			res.text = sb.String()
-			return res, nil
+		var commits []git.Commit
+		if t.IsCommit {
+			var err error
+			if commits, err = g.ListCommits(ctx, t.Target, 20); err != nil {
+				return detailResult{}, err
+			}
 		}
-		commits, err := g.ListCommits(ctx, t.Target, 20)
-		if err != nil {
-			return detailResult{}, err
-		}
-		res.text = sb.String() + commitList("Commits", commits)
-		return res, nil
+		card := tagHead(t)
+		return detailResult{head: func(width int) []string {
+			out := append(card(width), message...)
+			if t.IsCommit {
+				out = append(out, branchCommits("Commits", commits, time.Now(), width)...)
+			}
+			return out
+		}}, nil
 	}
 }
 
-// tagHead draws what a tag points at and who made it.
+// tagHead draws the card of a tag: its name as a pill, what it points at and
+// who made it.
 func tagHead(t git.Tag) func(width int) []string {
 	return func(width int) []string {
 		target := t.Short
 		if !t.IsCommit {
 			target += " (not a commit)"
 		}
-		rows := []kvRow{kv("target", target)}
+		rows := []kvRow{{key: "tag"}, kv("target", target)}
 		if t.Tagger != "" {
 			rows = append(rows, kv("tagger", t.Tagger))
 		}
 		rows = append(rows, kv("date", relTime(t.Date)))
-		return append(kvBlock(rows, width), "")
+		out := kvBlock(rows, width)
+		out[0] = kvLine("tag", maxKeyWidth(rows), pill(sanitize(t.Name), styleRefTag, styleChipTag, styleChipEdgeTag), width)
+		return append(out, "")
 	}
 }
 

@@ -3,6 +3,9 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -11,9 +14,17 @@ import (
 	"github.com/alexnakagama/branchy/internal/git"
 )
 
+// stashRow is one row of the view: a day separator, or the stash at index
+// stash of the loaded list.
+type stashRow struct {
+	day   string
+	stash int
+}
+
 type stashView struct {
 	list    listModel
 	stashes []git.Stash
+	rows    []stashRow
 	cols    []col     // measured by set
 	loaded  time.Time // ages are relative to it
 	// offer is the branch switch that is running, kept so a failure on a
@@ -25,19 +36,47 @@ type stashView struct {
 }
 
 func (v *stashView) set(stashes []git.Stash) {
+	prevID, prevStash := v.list.selectedID(), 0
+	if i := v.list.selected(); i >= 0 {
+		prevStash = v.rows[i].stash
+	}
 	v.stashes = stashes
-	ids := make([]string, len(stashes))
-	labels := make([]string, len(stashes))
+	v.loaded = time.Now()
+	dates := make([]time.Time, len(stashes))
+	for i, s := range stashes {
+		dates[i] = s.Date
+	}
+	v.rows = v.rows[:0]
+	var ids, labels []string
 	// Identical state stashed twice in one second gives the same hash; number
 	// the repeats so ids stay unique. Not by position: a stash pushed outside
 	// would move the selection, and `enter` and `o` don't confirm.
 	seen := map[string]int{}
-	for i, s := range stashes {
-		ids[i], labels[i] = fmt.Sprintf("%s#%d", s.Hash, seen[s.Hash]), s.Branch+" "+s.Message
+	for i, day := range dayBreaks(dates, v.loaded) {
+		if day != "" {
+			ids = append(ids, dayMark+strconv.Itoa(len(v.rows)))
+			labels = append(labels, "")
+			v.rows = append(v.rows, stashRow{day: day})
+		}
+		s := stashes[i]
+		v.rows = append(v.rows, stashRow{stash: i})
+		ids = append(ids, fmt.Sprintf("%s#%d", s.Hash, seen[s.Hash]))
+		labels = append(labels, s.Branch+" "+s.Message)
 		seen[s.Hash]++
 	}
+	v.list.skip = func(i int) bool { return strings.HasPrefix(v.list.ids[i], dayMark) }
 	v.list.set(ids, labels)
-	v.loaded = time.Now()
+	// A popped or dropped selection passes to the stash that took its place.
+	// The list alone would go up from a heading, to a newer one. A filter
+	// hides the headings, so it needs no help.
+	if prevID != "" && v.list.filter == "" && !slices.Contains(ids, prevID) {
+		next := min(prevStash, len(stashes)-1)
+		for i, r := range v.rows {
+			if r.day == "" && r.stash == next {
+				v.list.selectID(ids[i])
+			}
+		}
+	}
 	n := len(stashes)
 	v.cols = []col{
 		{width: 1},
@@ -55,12 +94,17 @@ func stashText(s git.Stash) string {
 	if s.Branch == "" {
 		return sanitize(s.Message)
 	}
-	return styleGreen.Render(sanitize(s.Branch)) + ": " + sanitize(s.Message)
+	return branchPill(s.Branch) + " " + sanitize(s.Message)
+}
+
+// branchPill is a branch name as a local-branch chip.
+func branchPill(name string) string {
+	return pill(sanitize(name), styleRefLocal, styleChipLocal, styleChipEdgeLocal)
 }
 
 func (v *stashView) selected() (git.Stash, bool) {
-	if i := v.list.selected(); i >= 0 && i < len(v.stashes) {
-		return v.stashes[i], true
+	if i := v.list.selected(); i >= 0 && i < len(v.rows) {
+		return v.stashes[v.rows[i].stash], true
 	}
 	return git.Stash{}, false
 }
@@ -74,9 +118,13 @@ func (v *stashView) render(w int) string {
 	}
 	widths := columns(w, v.cols)
 	return v.list.render(w, func(i int) string {
-		s := v.stashes[i]
-		return joinCells(widths, v.cols, styleDim.Render(icons.stash), styleDim.Render(stashNum(i)),
-			stashText(s), styleDim.Render(relSince(s.Date, v.loaded)))
+		r := v.rows[i]
+		if r.day != "" {
+			return sectionRule(r.day, -1, w)
+		}
+		s := v.stashes[r.stash]
+		return joinCells(widths, v.cols, styleDim.Render(icons.stash), styleDim.Render(stashNum(r.stash)),
+			stashText(s), ageStyle(s.Date, v.loaded).Render(relSince(s.Date, v.loaded)))
 	})
 }
 
@@ -113,9 +161,14 @@ func stashHead(s git.Stash) func(width int) []string {
 	return func(width int) []string {
 		rows := []kvRow{kv("message", s.Message)}
 		if s.Branch != "" {
-			rows = append(rows, kvRow{key: "on", val: []piece{{s.Branch, styleGreen}, {"(" + relTime(s.Date) + ")", styleDim}}})
+			rows = append(rows, kvRow{key: "on"})
 		}
-		return append(kvBlock(rows, width), "")
+		rows = append(rows, kv("date", relTime(s.Date)))
+		out := kvBlock(rows, width)
+		if s.Branch != "" {
+			out[1] = kvLine("on", maxKeyWidth(rows), branchPill(s.Branch), width)
+		}
+		return append(out, "")
 	}
 }
 

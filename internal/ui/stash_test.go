@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexnakagama/branchy/internal/git"
 )
 
 func typeText(t *testing.T, a *App, s string) {
@@ -55,7 +57,7 @@ func TestStashFromStatusWithMessage(t *testing.T) {
 	}
 	mustContain(t, a, "Working tree clean", "4 Stash (1)")
 	press(t, a, "4")
-	mustContain(t, a, "Stashes (1)", "main: my work", "+changed", "Untracked files (1)", "new.txt")
+	mustContain(t, a, "Stashes (1)", "Today ─", chip("main")+" my work", "date", "+changed", "Untracked files (1)", "new.txt")
 }
 
 func TestStashEmptyMessageAndNothingToStash(t *testing.T) {
@@ -239,4 +241,45 @@ func TestStashHostileTextIsSanitized(t *testing.T) {
 		t.Errorf("escape sequence reached the screen: %q", s)
 	}
 	mustContain(t, a, "evil ?]0;pwn? msg")
+}
+
+func TestStashDaySeparators(t *testing.T) {
+	var v stashView
+	v.list.setHeight(10)
+	stash := func(hash string, age time.Duration) git.Stash {
+		return git.Stash{Hash: hash, Short: hash, Branch: "main", Message: "m " + hash, Date: time.Now().Add(-age)}
+	}
+	v.set([]git.Stash{stash("aaa", 0), stash("bbb", 10*24*time.Hour)})
+	if len(v.rows) != 4 || v.rows[0].day != "Today" || v.rows[2].day == "" || v.list.count() != 2 {
+		t.Fatalf("rows = %+v, count %d", v.rows, v.list.count())
+	}
+	v.list.step(1)
+	if s, ok := v.selected(); !ok || s.Hash != "bbb" {
+		t.Fatalf("selected = %+v, %v", s, ok)
+	}
+	// A newer stash shifts the rows; the selection stays on its hash.
+	v.set(append([]git.Stash{stash("ccc", 0)}, v.stashes...))
+	if s, ok := v.selected(); !ok || s.Hash != "bbb" {
+		t.Errorf("after refresh: %+v, %v", s, ok)
+	}
+}
+
+// Dropping the last stash of a day moves on to the older one, not back up.
+func TestStashSelectionAfterDropCrossesDay(t *testing.T) {
+	var v stashView
+	v.list.setHeight(10)
+	now := time.Now()
+	s0 := git.Stash{Hash: "s0", Date: now}
+	s1 := git.Stash{Hash: "s1", Date: now}
+	s2 := git.Stash{Hash: "s2", Date: now.AddDate(0, 0, -1)}
+	v.set([]git.Stash{s0, s1, s2})
+	v.list.step(1)
+	v.set([]git.Stash{s0, s2})
+	if s, ok := v.selected(); !ok || s.Hash != "s2" {
+		t.Errorf("selected = %+v, want s2", s)
+	}
+	v.set([]git.Stash{s0})
+	if s, ok := v.selected(); !ok || s.Hash != "s0" {
+		t.Errorf("selected = %+v, want s0", s)
+	}
 }

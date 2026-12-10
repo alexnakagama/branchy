@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/alexnakagama/branchy/internal/git"
 )
@@ -57,15 +59,21 @@ func worktreeHead(w git.Worktree) string {
 	return "detached " + shortHash(w.Head)
 }
 
-// worktreeTags are the dim markers of a row.
+// worktreeTags are the marker pills of a row, each led by a space.
 func worktreeTags(w git.Worktree) string {
 	var s string
 	for _, t := range []struct {
-		on   bool
-		name string
-	}{{w.Main, "main"}, {w.Current, "current"}, {w.Locked, "locked"}, {w.Prunable, "prunable"}} {
+		on                bool
+		name              string
+		plain, body, edge lipgloss.Style
+	}{
+		{w.Main, "main", styleRefHead, styleChipHead, styleChipEdgeHead},
+		{w.Current, "current", styleRefLocal, styleChipLocal, styleChipEdgeLocal},
+		{w.Locked, "locked", styleYellow, styleChipBehind, styleChipEdgeBehind},
+		{w.Prunable, "prunable", styleBadgeGone, styleChipGone, styleChipEdgeGone},
+	} {
 		if t.on {
-			s += " " + t.name
+			s += " " + pill(t.name, t.plain, t.body, t.edge)
 		}
 	}
 	return s
@@ -82,10 +90,13 @@ func (v *worktreesView) render(w int) string {
 	return v.list.render(w, func(i int) string {
 		t := v.worktrees[i]
 		icon, name, head := styleDim.Render(icons.worktree), worktreeDir(t), styleGreen.Render(worktreeHead(t))
+		if t.Branch == "" && !t.Bare {
+			head = styleDim.Render(worktreeHead(t))
+		}
 		if t.Prunable {
 			name, head = styleDim.Render(name), styleDim.Render(worktreeHead(t))
 		}
-		return joinCells(widths, v.cols, icon, name, head+styleDim.Render(worktreeTags(t)))
+		return joinCells(widths, v.cols, icon, name, head+worktreeTags(t))
 	})
 }
 
@@ -127,22 +138,39 @@ func (a *App) worktreeDetail() (string, string, detailLoader) {
 		if err != nil {
 			return detailResult{}, err
 		}
-		res.text = commitList("Recent commits", commits)
+		card := res.head
+		res.head = func(width int) []string {
+			return append(card(width), branchCommits("Recent commits", commits, time.Now(), width)...)
+		}
 		return res, nil
 	}
 }
 
-// worktreeSummary draws where a worktree is and what it has checked out.
+// worktreeSummary draws the card of a worktree: where it is, what it has
+// checked out (a branch as a pill) and its markers.
 func worktreeSummary(w git.Worktree) func(width int) []string {
 	return func(width int) []string {
 		rows := []kvRow{
 			{key: "path", val: []piece{{text: w.Path}}, path: true},
-			{key: "head", val: []piece{{worktreeHead(w), styleRefHead}}},
+			{key: "head", val: []piece{{worktreeHead(w), styleDim}}},
 		}
-		if tags := strings.TrimSpace(worktreeTags(w)); tags != "" {
-			rows = append(rows, kvRow{key: "state", val: []piece{{tags, styleDim}}})
+		tags := strings.TrimSpace(worktreeTags(w))
+		if tags != "" {
+			rows = append(rows, kvRow{key: "state"})
 		}
-		return append(kvBlock(rows, width), "")
+		out := kvBlock(rows, width)
+		keyW := maxKeyWidth(rows)
+		if w.Branch != "" && !w.Bare {
+			name := branchPill(w.Branch)
+			if w.Current {
+				name = pill(sanitize(w.Branch), styleRefHead, styleChipHead, styleChipEdgeHead)
+			}
+			out[1] = kvLine("head", keyW, name, width)
+		}
+		if tags != "" {
+			out[2] = kvLine("state", keyW, tags, width)
+		}
+		return append(out, "")
 	}
 }
 

@@ -189,17 +189,6 @@ func maxKeyWidth(rows []kvRow) int {
 	return w
 }
 
-// commitList is a heading and one line per commit, for the branch and worktree
-// details.
-func commitList(heading string, commits []git.Commit) string {
-	var sb strings.Builder
-	sb.WriteString(heading + "\n")
-	for _, c := range commits {
-		fmt.Fprintf(&sb, "%s  %-12s %s  %s\n", c.Short, relTime(c.Date), c.Author, c.Subject)
-	}
-	return sb.String()
-}
-
 // branchCommits draws commits under a section rule: a dim day label whenever
 // the day changes, then one line per commit with a dot, the short hash, the
 // subject, and the author and age at the right edge. Fields are sanitized.

@@ -167,9 +167,9 @@ func TestAutoRefreshKeepsStashSelection(t *testing.T) {
 	press(t, a, "r", "4")
 	stash("newer")
 	pollOnce(t, a)
-	i := a.sh.list.selected()
-	if i < 0 || !strings.Contains(a.sh.stashes[i].Message, "older") {
-		t.Errorf("selection moved to %d of %+v", i, a.sh.stashes)
+	s, ok := a.sh.selected()
+	if !ok || !strings.Contains(s.Message, "older") {
+		t.Errorf("selection moved to %+v of %+v", s, a.sh.stashes)
 	}
 }
 

@@ -1,3 +1,4 @@
+Status: done 2026-12-09
 # Secondary views redesign (M36)
 **Goal:** Give Stash (4), Reflog (5), Worktrees (6) and Tags (7) the look that Log/Branches/Status/Commit got in M30–M34: pills, freshness-colored ages, day separators, header cards, dotted commit lists. Rendering only.   **ADR:** to write, `docs/decisions/0031-secondary-redesign.md`
 

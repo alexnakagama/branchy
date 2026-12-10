@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -37,9 +39,10 @@ func (a *App) recordDeleted(cands []git.Candidate) {
 	a.rl.set(a.rl.entries)
 }
 
-// reflogRow is one row of the view: a branch deleted this session, or a
-// reflog entry. Exactly one of the two is set.
+// reflogRow is one row of the view: a day separator, a branch deleted this
+// session, or a reflog entry. Exactly one of the three is set.
 type reflogRow struct {
+	day     string
 	deleted *deletedBranch
 	entry   *git.ReflogEntry
 }
@@ -65,27 +68,41 @@ type reflogView struct {
 
 func (v *reflogView) set(entries []git.ReflogEntry) {
 	v.entries = entries
-	deleted := v.deleted
-	v.rows = v.rows[:0]
-	var ids, labels []string
-	for i := range deleted {
-		d := &deleted[i]
-		v.rows = append(v.rows, reflogRow{deleted: d})
-		ids = append(ids, fmt.Sprintf("d:%s#%d", d.Hash, i))
-		labels = append(labels, "deleted "+d.Name+" "+shortHash(d.Hash))
+	v.loaded = time.Now()
+	var items []reflogRow
+	var itemIDs, itemLabels []string
+	var dates []time.Time
+	for i := range v.deleted {
+		d := &v.deleted[i]
+		items = append(items, reflogRow{deleted: d})
+		itemIDs = append(itemIDs, fmt.Sprintf("d:%s#%d", d.Hash, i))
+		itemLabels = append(itemLabels, "deleted "+d.Name+" "+shortHash(d.Hash))
+		dates = append(dates, d.When)
 	}
 	// The same commit shows up many times in a reflog; number the repeats so
 	// ids stay unique and the selection survives a refresh.
 	seen := map[string]int{}
 	for i := range entries {
 		e := &entries[i]
-		v.rows = append(v.rows, reflogRow{entry: e})
-		ids = append(ids, fmt.Sprintf("r:%s#%d", e.Hash, seen[e.Hash]))
+		items = append(items, reflogRow{entry: e})
+		itemIDs = append(itemIDs, fmt.Sprintf("r:%s#%d", e.Hash, seen[e.Hash]))
 		seen[e.Hash]++
-		labels = append(labels, e.Short+" "+e.Action+" "+e.Message)
+		itemLabels = append(itemLabels, e.Short+" "+e.Action+" "+e.Message)
+		dates = append(dates, e.Date)
 	}
+	v.rows = v.rows[:0]
+	var ids, labels []string
+	for i, day := range reflogBreaks(dates, len(v.deleted), v.loaded) {
+		if day != "" {
+			ids = append(ids, dayMark+strconv.Itoa(len(v.rows)))
+			labels = append(labels, "")
+			v.rows = append(v.rows, reflogRow{day: day})
+		}
+		v.rows = append(v.rows, items[i])
+		ids, labels = append(ids, itemIDs[i]), append(labels, itemLabels[i])
+	}
+	v.list.skip = func(i int) bool { return strings.HasPrefix(v.list.ids[i], dayMark) }
 	v.list.set(ids, labels)
-	v.loaded = time.Now()
 	n := len(entries)
 	v.cols = []col{
 		{width: 1},
@@ -95,11 +112,57 @@ func (v *reflogView) set(entries []git.ReflogEntry) {
 	}
 }
 
+// reflogBreaks is dayBreaks over a list of two blocks, each newest first: the
+// n deleted branches, then the entries, which can be newer than all of them.
+func reflogBreaks(dates []time.Time, n int, now time.Time) []string {
+	top, rest := dayBreaks(dates[:n], now), dayBreaks(dates[n:], now)
+	var last string
+	for _, day := range top {
+		if day != "" {
+			last = day
+		}
+	}
+	for i, day := range rest {
+		if day != "" {
+			// No second heading when the entries start on the same day.
+			if day == last {
+				rest[i] = ""
+			}
+			break
+		}
+	}
+	return append(top, rest...)
+}
+
 func reflogText(e git.ReflogEntry) string {
 	if e.Action == "" {
 		return sanitize(e.Message)
 	}
-	return styleDim.Render(sanitize(e.Action)+":") + " " + sanitize(e.Message)
+	return actionPill(e.Action) + " " + sanitize(e.Message)
+}
+
+// actionPill draws a reflog action as a chip colored by what it did, going by
+// its first word ("commit (amend)", "pull --rebase (start)"). An action of no
+// known kind is dim text.
+func actionPill(action string) string {
+	if action == "" {
+		return ""
+	}
+	verb, _, _ := strings.Cut(action, " ")
+	label := sanitize(action)
+	switch verb {
+	case "commit", "amend":
+		return pill(label, styleRefLocal, styleChipLocal, styleChipEdgeLocal)
+	case "checkout":
+		return pill(label, styleRefHead, styleChipHead, styleChipEdgeHead)
+	case "merge", "pull", "cherry-pick":
+		return pill(label, styleBadgeMerged, styleChipMerged, styleChipEdgeMerged)
+	case "rebase":
+		return pill(label, styleBadgeWT, styleChipWT, styleChipEdgeWT)
+	case "reset":
+		return pill(label, styleBadgeGone, styleChipGone, styleChipEdgeGone)
+	}
+	return styleDim.Render(label + ":")
 }
 
 func (v *reflogView) selected() (reflogRow, bool) {
@@ -126,14 +189,18 @@ func (v *reflogView) render(w int) string {
 	widths := columns(w, v.cols)
 	return v.list.render(w, func(i int) string {
 		r := v.rows[i]
+		if r.day != "" {
+			return sectionRule(r.day, -1, w)
+		}
 		// A deleted branch spans the columns of the entries below.
 		if d := r.deleted; d != nil {
-			return styleRed.Render(icons.deleted) + "  " + styleRed.Render("deleted ") +
+			return styleRed.Render(icons.deleted) + "  " +
+				pill("deleted", styleBadgeGone, styleChipGone, styleChipEdgeGone) + " " +
 				styleGreen.Render(sanitize(d.Name)) + " " + styleYellow.Render(shortHash(d.Hash))
 		}
 		e := r.entry
 		return joinCells(widths, v.cols, styleDim.Render(icons.commit), styleYellow.Render(sanitize(e.Short)),
-			reflogText(*e), styleDim.Render(relSince(e.Date, v.loaded)))
+			reflogText(*e), ageStyle(e.Date, v.loaded).Render(relSince(e.Date, v.loaded)))
 	})
 }
 

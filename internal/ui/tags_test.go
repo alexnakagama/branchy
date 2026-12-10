@@ -3,6 +3,9 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/alexnakagama/branchy/internal/git"
 )
 
 func TestTagsViewLists(t *testing.T) {
@@ -21,7 +24,7 @@ func TestTagsViewLists(t *testing.T) {
 	press(t, a, "r")
 	mustContain(t, a, "light", "v1")
 	wide := screenOf(a.tg.render(100)) // the side-by-side pane drops the extra columns
-	for _, want := range []string{"annotated", "release one"} {
+	for _, want := range []string{chip("annotated"), "release one"} {
 		if !strings.Contains(wide, want) {
 			t.Errorf("wide list missing %q:\n%s", want, wide)
 		}
@@ -58,12 +61,12 @@ func TestTagDetail(t *testing.T) {
 	if key != "tag:v1@"+tg.Object || title != "tag v1" {
 		t.Errorf("key %q title %q", key, title)
 	}
-	mustContain(t, a, "target", "release one", "the body", "Commits")
+	mustContain(t, a, chip("v1"), "target", "release one", "the body", "Commits · 1")
 	selectTag("light")
 	if k, _, _ := a.tagDetail(); !strings.HasPrefix(k, "tag:light@") {
 		t.Errorf("key %q", k)
 	}
-	mustContain(t, a, "target", "Commits")
+	mustContain(t, a, chip("light"), "target", "Commits · 1")
 }
 
 func tagNames(t *testing.T, dir string) []string {
@@ -262,4 +265,19 @@ func TestBranchDetailLatestTag(t *testing.T) {
 		t.Error("the detail cache key must change when the tags do")
 	}
 	mustContain(t, a, "latest tag", "v1.0")
+}
+
+func TestTagBadgeWholeOrAbsent(t *testing.T) {
+	var v tagsView
+	v.list.setHeight(5)
+	v.set([]git.Tag{{Name: "release-2024.01", Ref: "refs/tags/release-2024.01", Short: "abc1234", Subject: "a subject line", Annotated: true, Date: time.Now()}})
+	for w := 30; w <= 90; w++ {
+		got := screenOf(v.render(w))
+		if strings.Contains(got, "annot") && !strings.Contains(got, "annotated"+icons.pillRight) {
+			t.Errorf("width %d: cut badge: %q", w, got)
+		}
+		if w >= 60 && !strings.Contains(got, "release-2024.01") {
+			t.Errorf("width %d: name cut: %q", w, got)
+		}
+	}
 }

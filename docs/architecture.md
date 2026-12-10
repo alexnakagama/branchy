@@ -149,5 +149,8 @@ See [ADR 0025](decisions/0025-log-redesign.md). `logView.set` builds `logRow`s (
 ## Branches redesign (M31)
 See [ADR 0026](decisions/0026-branches-redesign.md). The branch detail is drawn entirely by `detailResult.head` (`branchHead` card with `trackBar` and a `changed` row from `git.Compare`, then `branchCommits`), with `text` empty so the styles survive `prepareDetail`. A failed Compare only hides the stat row.
 
+## Secondary views redesign (M36)
+See [ADR 0031](decisions/0031-secondary-redesign.md). `stashView` and `reflogView` hold their own `rows`, with `day` separators placed by `dayBreaks` (`render.go`) and skipped through `listModel.skip`; list positions index `rows`, never the git slice. Reflog actions become chips in `actionPill`. The worktree and tag details are drawn entirely by `detailResult.head`: a card (`worktreeSummary`, `tagHead`), then `branchCommits`.
+
 ## Stash (M7)
 See [ADR 0004](decisions/0004-stash-view.md). Stashes are addressed by commit hash; the UI never passes `stash@{N}`. `s` (Status and Stash views) asks for an optional message and stashes everything including untracked files. If a branch switch from the Branches view fails while the loaded status is dirty, `opDoneMsg` handling offers "Stash and switch" (`App.offer`); it runs stash then switch as one mutation and never pops.

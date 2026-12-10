@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -34,10 +35,10 @@ func TestReflogViewShowsEntries(t *testing.T) {
 	if a.view != viewReflog {
 		t.Fatal("key 5 must open the reflog view")
 	}
-	mustContain(t, a, "5 Reflog", "Reflog (2)", "commit: second", "commit (initial): first")
+	mustContain(t, a, "5 Reflog", "Reflog (2)", "Today ─", chip("commit")+" second", chip("commit (initial)")+" first")
 	gitIn(t, dir, "switch", "-q", "feature")
 	press(t, a, "r")
-	mustContain(t, a, "Reflog (3)", "checkout: moving from")
+	mustContain(t, a, "Reflog (3)", chip("checkout")+" moving from")
 	// the detail pane shows the selected commit
 	press(t, a, "j", "j")
 	mustContain(t, a, "first")
@@ -63,8 +64,8 @@ func TestDeletedRecordedByD(t *testing.T) {
 		t.Fatalf("deleted = %+v, want feature at %s", a.rl.deleted, tip)
 	}
 	press(t, a, "5")
-	mustContain(t, a, "Reflog (2)", "deleted feature "+tip[:7])
-	if a.rl.rows[0].deleted == nil {
+	mustContain(t, a, "Reflog (2)", chip("deleted")+" feature "+tip[:7])
+	if a.rl.rows[0].day == "" || a.rl.rows[1].deleted == nil {
 		t.Error("deleted branches come before the reflog entries")
 	}
 }
@@ -174,7 +175,7 @@ func TestReflogResetKeepsUncommittedWork(t *testing.T) {
 		t.Error("uncommitted work lost")
 	}
 	// the commit is still reachable through the reflog
-	mustContain(t, a, "reset: moving to")
+	mustContain(t, a, chip("reset")+" moving to")
 }
 
 func TestReflogResetRefusedByGitWhenItWouldOverwrite(t *testing.T) {
@@ -262,3 +263,66 @@ func runGit(dir string, args ...string) error {
 
 // screenOf strips styling from rendered text.
 func screenOf(s string) string { return ansi.Strip(s) }
+
+// chip is a colored pill as it reads with the styling stripped.
+func chip(label string) string { return icons.pillLeft + label + icons.pillRight }
+
+func TestReflogDaySeparators(t *testing.T) {
+	var v reflogView
+	v.list.setHeight(10)
+	entry := func(hash string, age time.Duration) git.ReflogEntry {
+		return git.ReflogEntry{Hash: hash, Short: hash, Action: "commit", Message: "m " + hash, Date: time.Now().Add(-age)}
+	}
+	v.set([]git.ReflogEntry{entry("aaa", 0), entry("bbb", 10*24*time.Hour)})
+	if len(v.rows) != 4 || v.rows[0].day != "Today" || v.rows[2].day == "" || v.list.count() != 2 {
+		t.Fatalf("rows = %+v, count %d", v.rows, v.list.count())
+	}
+	for _, want := range []string{"aaa", "bbb"} {
+		if r, ok := v.selected(); !ok || r.hash() != want {
+			t.Errorf("selected = %+v, want %s", r, want)
+		}
+		v.list.step(1)
+	}
+	// A refresh keeps the selection, and a filter hides the separators.
+	v.set(v.entries)
+	if r, ok := v.selected(); !ok || r.hash() != "bbb" {
+		t.Errorf("after refresh: %+v", r)
+	}
+	v.list.setFilter("bbb")
+	if got := screenOf(v.render(60)); strings.Contains(got, "Today") || !strings.Contains(got, "bbb") {
+		t.Errorf("filtered = %q", got)
+	}
+}
+
+func TestReflogActionPill(t *testing.T) {
+	restoreTheme(t)
+	monochrome = true
+	for action, want := range map[string]string{
+		"commit (amend)": "[commit (amend)]", "checkout": "[checkout]", "merge feature": "[merge feature]",
+		"pull --rebase (start)": "[pull --rebase (start)]", "cherry-pick": "[cherry-pick]",
+		"rebase (finish)": "[rebase (finish)]", "reset": "[reset]", "branch": "branch:", "": "",
+	} {
+		if got := screenOf(actionPill(action)); got != want {
+			t.Errorf("actionPill(%q) = %q, want %q", action, got, want)
+		}
+	}
+}
+
+// Entries newer than a deleted branch, which is pinned above them, still get
+// their own heading.
+func TestReflogDayAfterDeleted(t *testing.T) {
+	var v reflogView
+	v.list.setHeight(10)
+	now := time.Now()
+	entry := git.ReflogEntry{Hash: "aaa", Short: "aaa", Date: now}
+	v.deleted = []deletedBranch{{Name: "old", Hash: "bbb", When: now.AddDate(0, 0, -1)}}
+	v.set([]git.ReflogEntry{entry})
+	if len(v.rows) != 4 || v.rows[0].day != "Yesterday" || v.rows[2].day != "Today" {
+		t.Errorf("older deletion: rows = %+v", v.rows)
+	}
+	v.deleted[0].When = now
+	v.set([]git.ReflogEntry{entry})
+	if len(v.rows) != 3 || v.rows[0].day != "Today" {
+		t.Errorf("same day: rows = %+v", v.rows)
+	}
+}

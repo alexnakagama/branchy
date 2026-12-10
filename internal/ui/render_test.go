@@ -1,13 +1,18 @@
 package ui
 
 import (
+	"bytes"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alexnakagama/branchy/internal/git"
@@ -424,5 +429,122 @@ func TestBranchesSplitFitsRows(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
 	if leftW, _, _ := a.geometry(); leftW != 80 {
 		t.Errorf("other view leftW = %d, want 80", leftW)
+	}
+}
+
+func TestDayBreaks(t *testing.T) {
+	now := time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
+	at := func(day, hour int) time.Time { return time.Date(2026, 3, day, hour, 0, 0, 0, time.UTC) }
+	dates := []time.Time{
+		at(10, 12), at(10, 1), // same day
+		{},        // no date: no separator, and the day is kept
+		at(10, 0), // still today
+		at(9, 23),
+		at(10, 5), // out of order: no separator
+		at(9, 2),
+		at(1, 2),
+	}
+	want := []string{"Today", "", "", "", "Yesterday", "", "", "Mar 1"}
+	if got := dayBreaks(dates, now); !reflect.DeepEqual(got, want) {
+		t.Errorf("dayBreaks = %q, want %q", got, want)
+	}
+	if got := dayBreaks(nil, now); len(got) != 0 {
+		t.Errorf("dayBreaks(nil) = %q", got)
+	}
+}
+
+// secondaryViews renders the four secondary lists, with every pill they have,
+// and their detail cards, at width w. want is what each must keep on screen.
+func secondaryViews(w int) map[string]struct {
+	out         string
+	rows        int
+	want, pills []string
+} {
+	date := time.Now()
+	hash := strings.Repeat("a", 40)
+
+	var sh stashView
+	sh.list.setHeight(20)
+	stash := git.Stash{Hash: hash, Short: "aaaaaaa", Branch: "main", Message: strings.Repeat("long message ", 8), Date: date}
+	sh.set([]git.Stash{stash})
+
+	var rl reflogView
+	rl.list.setHeight(20)
+	rl.deleted = []deletedBranch{{Name: "old", Hash: hash, When: date}}
+	rl.set([]git.ReflogEntry{{Hash: hash, Short: "bbbbbbb", Action: "reset", Message: strings.Repeat("long message ", 8), Date: date}})
+
+	var wt worktreesView
+	wt.list.setHeight(20)
+	tree := git.Worktree{Path: "/src/linked", Head: hash, Branch: "feature", Main: true, Current: true, Locked: true, Prunable: true}
+	wt.set([]git.Worktree{tree})
+
+	var tg tagsView
+	tg.list.setHeight(20)
+	tag := git.Tag{Name: "v1.0", Ref: "refs/tags/v1.0", Short: "ccccccc", Subject: strings.Repeat("long subject ", 8), Annotated: true, IsCommit: true, Date: date}
+	tg.set([]git.Tag{tag})
+
+	card := func(head func(int) []string) string { return strings.Join(head(w), "\n") }
+	type view = struct {
+		out         string
+		rows        int
+		want, pills []string
+	}
+	stashCard, treeCard, tagCard := card(stashHead(stash)), card(worktreeSummary(tree)), card(tagHead(tag))
+	return map[string]view{
+		"stash":         {sh.render(w), 2, []string{"{0}", "long message"}, []string{"main"}},
+		"reflog":        {rl.render(w), 3, []string{"old", "aaaaaaa", "bbbbbbb"}, []string{"deleted", "reset"}},
+		"worktrees":     {wt.render(w), 1, []string{"linked", "feature"}, []string{"main"}},
+		"tags":          {tg.render(w), 1, []string{"v1.0", "ccccccc", "long"}, []string{"annotated"}},
+		"stash card":    {stashCard, strings.Count(stashCard, "\n") + 1, []string{"date"}, []string{"main"}},
+		"worktree card": {treeCard, strings.Count(treeCard, "\n") + 1, []string{"linked"}, []string{"feature", "main", "current", "locked", "prunable"}},
+		"tag card":      {tagCard, strings.Count(tagCard, "\n") + 1, []string{"ccccccc"}, []string{"v1.0"}},
+	}
+}
+
+func TestSecondaryMonochrome(t *testing.T) {
+	restoreTheme(t)
+	SetTheme("dark", true, true, false)
+	sgr := regexp.MustCompile("\x1b\\[([0-9;:]*)m")
+	for name, v := range secondaryViews(100) {
+		plain := ansi.Strip(v.out)
+		for _, p := range v.pills {
+			if !strings.Contains(plain, "["+p+"]") {
+				t.Errorf("%s: missing [%s]:\n%s", name, p, plain)
+			}
+		}
+		if strings.ContainsAny(plain, icons.pillLeft+icons.pillRight) {
+			t.Errorf("%s: pill caps without color:\n%s", name, plain)
+		}
+		var out bytes.Buffer
+		w := colorprofile.Writer{Forward: &out, Profile: colorprofile.Ascii}
+		if _, err := w.WriteString(v.out); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range sgr.FindAllStringSubmatch(out.String(), -1) {
+			for _, p := range strings.Split(m[1], ";") {
+				if n, err := strconv.Atoi(p); err == nil && (n >= 30 && n < 50 || n >= 90 && n < 108) {
+					t.Fatalf("%s: color %q survives monochrome", name, m[0])
+				}
+			}
+		}
+	}
+}
+
+func TestSecondaryNarrow(t *testing.T) {
+	for name, v := range secondaryViews(60) {
+		lines := strings.Split(ansi.Strip(v.out), "\n")
+		if len(lines) != v.rows {
+			t.Errorf("%s: %d lines, want %d:\n%s", name, len(lines), v.rows, ansi.Strip(v.out))
+		}
+		for _, l := range lines {
+			if ansi.StringWidth(l) > 60 {
+				t.Errorf("%s: too wide: %q", name, l)
+			}
+		}
+		for _, s := range v.want {
+			if !strings.Contains(ansi.Strip(v.out), s) {
+				t.Errorf("%s: missing %q:\n%s", name, s, ansi.Strip(v.out))
+			}
+		}
 	}
 }
