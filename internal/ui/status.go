@@ -266,7 +266,7 @@ func (v *statusView) render(w int) string {
 		if e.sec == secCommitted {
 			code = statusStyled(sanitize(e.code()))
 		}
-		return joinCells(widths, v.cols, code, fileIcon(e.name()), fitPath(e.path(), widths[2]), v.counts(e))
+		return joinCells(widths, v.cols, code, styledFileIcon(e.name()), fitPath(e.path(), widths[2]), v.counts(e))
 	})
 }
 

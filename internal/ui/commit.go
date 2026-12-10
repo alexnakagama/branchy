@@ -134,7 +134,7 @@ func stagedRows(files []git.ChangedFile) (left, right []string) {
 			code = styleGreen.Render(sanitize(f.Status))
 		}
 		row := code + " "
-		if icon := fileIcon(f.Path); icon != "" {
+		if icon := styledFileIcon(f.Path); icon != "" {
 			row += icon + " "
 		}
 		left = append(left, row+sanitize(f.Path))

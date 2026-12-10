@@ -57,6 +57,22 @@ func TestFileIcon(t *testing.T) {
 	}
 }
 
+func TestStyledFileIcon(t *testing.T) {
+	prev := icons
+	t.Cleanup(func() { icons = prev })
+	icons = nerdIcons
+	for _, path := range []string{"main.go", "app.js", "x.unknown"} {
+		got := styledFileIcon(path)
+		if ansi.Strip(got) != fileIcon(path) || got == fileIcon(path) {
+			t.Errorf("styledFileIcon(%q) = %q, want the colored glyph", path, got)
+		}
+	}
+	icons = unicodeIcons
+	if got := styledFileIcon("main.go"); got != "" {
+		t.Errorf("unicode set: styledFileIcon = %q, want empty", got)
+	}
+}
+
 func TestSetIcons(t *testing.T) {
 	prev := icons
 	t.Cleanup(func() { icons = prev })

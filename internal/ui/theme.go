@@ -219,6 +219,29 @@ func laneStyle(i int) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(lanes[i%len(lanes)])
 }
 
+// styledFileIcon is fileIcon in the color of its file type, close to the one
+// the language is known by. The glyph alone still tells the types apart.
+func styledFileIcon(path string) string {
+	glyph := fileIcon(path)
+	if glyph == "" {
+		return ""
+	}
+	c := colDim // unknown types, lock files and Makefiles stay quiet
+	switch glyph {
+	case fileGlyphs[".go"]:
+		c = colCyan
+	case fileGlyphs[".md"], fileGlyphs[".ts"], fileGlyphs[".py"], fileGlyphs[".css"], fileGlyphs["dockerfile"]:
+		c = colAccent
+	case fileGlyphs[".js"], fileGlyphs[".json"]:
+		c = colYellow
+	case fileGlyphs[".rs"], fileGlyphs[".html"], fileGlyphs[".yaml"], fileGlyphs[".toml"]:
+		c = colRed
+	case fileGlyphs[".sh"]:
+		c = colGreen
+	}
+	return lipgloss.NewStyle().Foreground(c).Render(glyph)
+}
+
 // applyPalette rebuilds every color and style from p.
 func applyPalette(p palette) {
 	colAccent, colDim = p.accent, p.muted
