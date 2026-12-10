@@ -49,6 +49,7 @@ func run() error {
 	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX"))           // "off" turns highlighting off
 	ui.SetAutoRefresh(os.Getenv("BRANCHY_AUTOREFRESH")) // "off" leaves refreshing to `r`
 	ui.SetMouse(os.Getenv("BRANCHY_MOUSE"))             // "off" leaves the mouse to the terminal
+	ui.SetDiff(os.Getenv("BRANCHY_DIFF"))               // "split" or "unified"; default picks by width
 
 	theme, query, mono := themeEnv(os.Getenv("BRANCHY_THEME"), os.Getenv("NO_COLOR"))
 	// Without colors the palette doesn't matter, so don't ask.

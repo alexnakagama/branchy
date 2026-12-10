@@ -7,26 +7,27 @@ import (
 
 // Key bindings. Update docs/keys.md when these change.
 var (
-	kQuit     = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
-	kView1    = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
-	kView2    = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
-	kView3    = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
-	kView4    = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
-	kView5    = key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "reflog"))
-	kView6    = key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "worktrees"))
-	kView7    = key.NewBinding(key.WithKeys("7"), key.WithHelp("7", "tags"))
-	kTab      = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
-	kHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
-	kPalette  = key.NewBinding(key.WithKeys("ctrl+p", ":"), key.WithHelp(":", "commands"))
-	kMouse    = key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "toggle mouse"))
-	kRefresh  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
-	kFetch    = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
-	kPull     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
-	kPush     = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
-	kForce    = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
-	kAbort    = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase/cherry-pick"))
-	kContinue = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase/cherry-pick"))
-	kSkip     = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase/cherry-pick"))
+	kQuit      = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
+	kView1     = key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "branches"))
+	kView2     = key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "status"))
+	kView3     = key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "log"))
+	kView4     = key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "stash"))
+	kView5     = key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "reflog"))
+	kView6     = key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "worktrees"))
+	kView7     = key.NewBinding(key.WithKeys("7"), key.WithHelp("7", "tags"))
+	kTab       = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane"))
+	kHelp      = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
+	kPalette   = key.NewBinding(key.WithKeys("ctrl+p", ":"), key.WithHelp(":", "commands"))
+	kMouse     = key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "toggle mouse"))
+	kDiffSplit = key.NewBinding(key.WithKeys("|"), key.WithHelp("|", "toggle split diff"))
+	kRefresh   = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh"))
+	kFetch     = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "fetch"))
+	kPull      = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
+	kPush      = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
+	kForce     = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
+	kAbort     = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase/cherry-pick"))
+	kContinue  = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase/cherry-pick"))
+	kSkip      = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase/cherry-pick"))
 
 	kUp     = key.NewBinding(key.WithKeys("k", "up"))
 	kDown   = key.NewBinding(key.WithKeys("j", "down"))
@@ -47,6 +48,8 @@ const helpText = `Global
   : ctrl+p   command palette: search the actions of this view and run one
   ctrl+o     mouse on / off (off: the terminal selects text as usual)
              (click selects, double click is enter, the wheel scrolls)
+  |          diffs side by side / unified (side by side on its own when the
+             diff pane is wide)
   f          fetch            p  pull (fast-forward only)
   P          push             F  force push (confirm lists what is overwritten)
              (asks for a remote if there are several and no upstream; if the
@@ -215,6 +218,10 @@ func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if l := a.list(); l.filtering {
 		l.handleKey(msg)
 		return a.syncDetail(false)
+	}
+	// `|` is text, so unlike ctrl+o it comes after help and filters.
+	if key.Matches(msg, kDiffSplit) {
+		return a.toggleDiff()
 	}
 
 	if a.view == viewRebase {

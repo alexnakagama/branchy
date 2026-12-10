@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestHunkLineMode(t *testing.T) {
@@ -198,5 +199,42 @@ func TestHunkLineStaleDiffIsRefusedAndReloaded(t *testing.T) {
 	}
 	if a.st.hunk.lines {
 		t.Error("the reload must end line mode")
+	}
+}
+
+func TestHunkModeSplit(t *testing.T) {
+	a, dir := hunkApp(t)
+	_, cmd := a.Update(tea.WindowSizeMsg{Width: 140, Height: 60})
+	drain(t, a, cmd)
+	press(t, a, "tab", "v")
+	if !a.st.hunk.lines {
+		t.Fatalf("v must enter line mode, err=%q", a.err)
+	}
+	press(t, a, "|")
+	if !a.dt.split || a.st.hunk.lines {
+		t.Fatalf("going split must end line mode: split=%v lines=%v", a.dt.split, a.st.hunk.lines)
+	}
+	press(t, a, "v")
+	if a.st.hunk.lines || !a.hunkMode() || a.err != "line mode needs the unified diff (|)" {
+		t.Fatalf("lines=%v hunkMode=%v err=%q", a.st.hunk.lines, a.hunkMode(), a.err)
+	}
+
+	press(t, a, "n")
+	h := a.st.hunk.patch.Hunks[1]
+	first, last := a.dt.rowsOf(hunkRange{h.Start, h.Start + len(h.Lines)})
+	var marked int
+	for _, l := range strings.Split(ansi.Strip(a.dt.vp.View()), "\n") {
+		if strings.HasPrefix(l, "▌") {
+			marked++
+		}
+	}
+	// The -/+ pair shares a row, so the hunk is one row shorter than its lines.
+	if want := len(h.Lines) - 1; marked != want || last-first+1 != want {
+		t.Fatalf("%d rows marked, rows %d-%d, want %d", marked, first, last, want)
+	}
+	press(t, a, "space")
+	staged := gitIn(t, dir, "diff", "--cached")
+	if !strings.Contains(staged, "+LINE 20") || strings.Contains(staged, "+LINE 2\n") || strings.Contains(staged, "+LINE 39") {
+		t.Fatalf("staged:\n%s", staged)
 	}
 }

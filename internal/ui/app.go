@@ -21,6 +21,11 @@ const (
 	remoteTimeout = 10 * time.Minute
 	// Killing a rebase half-way is worse than waiting: hooks run per commit.
 	rebaseTimeout = 30 * time.Minute
+
+	// Diff pane widths: below splitMinWidth the two sides are unreadable,
+	// from splitAutoWidth on auto mode draws them.
+	splitMinWidth  = 70
+	splitAutoWidth = 120
 )
 
 type viewID int
@@ -60,6 +65,7 @@ type App struct {
 	rb    rebaseView
 	dt    detail
 	dtGen int // generation of the latest detail load
+	diff  diffMode
 	// resizeSeq counts width changes, so only the last of a burst redraws.
 	resizeSeq int
 	// dtCancel stops the superseded detail load's git process.
@@ -97,6 +103,7 @@ func NewWithContext(parent context.Context, root string) *App {
 		git:  git.Runner{Dir: root},
 		root: root,
 		dt:   newDetail(),
+		diff: diffDefault,
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		// Terminals without focus reporting never say they are focused.
 		auto:  autoState{focused: true},
@@ -110,6 +117,32 @@ func (a *App) Init() tea.Cmd {
 		return a.refresh()
 	}
 	return tea.Batch(a.refresh(), a.tick())
+}
+
+// splitAt reports whether a diff pane width cells wide is drawn side by side.
+func (a *App) splitAt(width int) bool {
+	switch a.diff {
+	case diffSplit:
+		return width >= splitMinWidth
+	case diffAuto:
+		return width >= splitAutoWidth
+	}
+	return false
+}
+
+// toggleDiff handles `|`: it switches to the opposite of what is on screen,
+// for the rest of the session.
+func (a *App) toggleDiff() tea.Cmd {
+	mode, state := diffSplit, "split diff"
+	if a.dt.split {
+		mode, state = diffUnified, "unified diff"
+	} else if a.dt.vp.Width() < splitMinWidth {
+		a.err, a.info = "too narrow for split diff", ""
+		return nil
+	}
+	a.diff = mode
+	a.err, a.info = "", state
+	return a.renderDetail()
 }
 
 // quit cancels running git commands and exits.

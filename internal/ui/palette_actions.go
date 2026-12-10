@@ -247,6 +247,7 @@ func (a *App) globalActions() []action {
 	}
 	add("Switch pane", kTab)
 	add("Toggle mouse", kMouse)
+	add("Toggle split diff", kDiffSplit)
 	// The plan editor takes f, p and r, and refuses P and F.
 	if !rebasing {
 		add("Refresh", kRefresh)

@@ -234,6 +234,10 @@ func (a *App) enterLines() {
 		a.err = refusal
 		return
 	}
+	if a.dt.split {
+		a.err = "line mode needs the unified diff (|)"
+		return
+	}
 	s := &a.st.hunk
 	if s.sel >= visibleHunks(p) {
 		a.err = "this hunk is past the display limit; use the whole-file keys"

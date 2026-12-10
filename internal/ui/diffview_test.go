@@ -136,7 +136,7 @@ func TestRenderDiff(t *testing.T) {
 			[]string{"M  f  +1 −0…", "+a", "output truncated"}},
 		{"not a diff", "just text\n", []string{"just text"}},
 	} {
-		rows, rowOf := renderDiff(tc.in, 100)
+		rows, rowOf := renderDiff(tc.in, 100, false)
 		checkRowOf(t, tc.in, rows, rowOf)
 		all := strings.Join(stripped(rows), "\n")
 		rest := all
@@ -165,7 +165,7 @@ func TestRenderDiffGutter(t *testing.T) {
 		50: {"  9  keep", "    -x := oldName(1)", " 10 +x := newName(1)", " 11  tail"},
 		40: {" keep", "-x := oldName(1)", "+x := newName(1)", " tail"},
 	} {
-		rows, _ := renderDiff(modifyDiff, width)
+		rows, _ := renderDiff(modifyDiff, width, false)
 		got := stripped(rows)[2:6]
 		for i := range want {
 			if strings.TrimRight(got[i], " ") != want[i] {
@@ -185,7 +185,7 @@ func TestRenderDiffFitsWidth(t *testing.T) {
 	long := strings.Repeat("宽 word ", 100)
 	in := fmt.Sprintf("diff --git a/%[1]s b/%[1]s\n--- a/f\n+++ b/%[1]s\n@@ -1,2 +1,2 @@ %[2]s\n %[2]s\n-%[2]sx\n+%[2]sy\n", strings.Repeat("dir/", 60)+"f", long)
 	for _, width := range []int{1, 2, 7, 20, 49, 50, 80, 121} {
-		rows, rowOf := renderDiff(in, width)
+		rows, rowOf := renderDiff(in, width, false)
 		if len(rowOf) != len(splitLines(in)) {
 			t.Fatal("rowOf")
 		}
@@ -199,7 +199,7 @@ func TestRenderDiffFitsWidth(t *testing.T) {
 }
 
 func TestRenderDiffHighlightsWords(t *testing.T) {
-	rows, _ := renderDiff(modifyDiff, 60)
+	rows, _ := renderDiff(modifyDiff, 60, false)
 	word := newPainter(styleAddWord)
 	if !strings.Contains(rows[4], word.open+"newName"+word.close) {
 		t.Errorf("added word not highlighted: %q", rows[4])
@@ -224,7 +224,7 @@ func TestRenderDiffSyntax(t *testing.T) {
 	t.Cleanup(func() { syntaxOn = prev })
 
 	syntaxOn = true
-	rows, _ := renderDiff(syntaxDiff, 60)
+	rows, _ := renderDiff(syntaxDiff, 60, false)
 	keyword := func(base lipgloss.Style) string {
 		p := newPainter(base.Foreground(syntaxFg[tokKeyword]))
 		return p.open + "func" + p.close
@@ -244,7 +244,7 @@ func TestRenderDiffSyntax(t *testing.T) {
 	}
 
 	syntaxOn = false
-	plain, _ := renderDiff(syntaxDiff, 60)
+	plain, _ := renderDiff(syntaxDiff, 60, false)
 	if !slices.Equal(stripped(rows), stripped(plain)) {
 		t.Errorf("colors changed the text:\n%q\n%q", stripped(rows), stripped(plain))
 	}
@@ -272,9 +272,9 @@ func TestRenderDiffSyntaxCut(t *testing.T) {
 		`s := "世界世界世界世界世界" // 宽宽宽宽` + "\n-x := \"aaaaaaaaaaaaaaaaaaaaaaaa\"\n+x := \"bbbbbbbbbbbbbbbbbbbbbbbb\"\n"
 	for width := 1; width <= 60; width++ {
 		syntaxOn = true
-		on, _ := renderDiff(in, width)
+		on, _ := renderDiff(in, width, false)
 		syntaxOn = false
-		off, _ := renderDiff(in, width)
+		off, _ := renderDiff(in, width, false)
 		if !slices.Equal(stripped(on), stripped(off)) {
 			t.Fatalf("width %d:\n%q\n%q", width, stripped(on), stripped(off))
 		}
@@ -284,7 +284,7 @@ func TestRenderDiffSyntaxCut(t *testing.T) {
 // A quoted path can hold control characters that only appear once unquoted.
 func TestRenderDiffSanitizesQuotedPaths(t *testing.T) {
 	in := "diff --git \"a/x\\033]0;t\\007\\342\\200\\256\\ny\" \"b/x\\033]0;t\\007\\342\\200\\256\\ny\"\nold mode 100644\nnew mode 100755\n"
-	rows, _ := renderDiff(in, 80)
+	rows, _ := renderDiff(in, 80, false)
 	if got := ansi.Strip(rows[0]); strings.ContainsAny(got, "\x1b\x07\n‮") || !strings.Contains(got, "x?]0;t??") {
 		t.Errorf("bar = %q", got)
 	}
@@ -300,7 +300,7 @@ func FuzzRenderDiff(f *testing.F) {
 	f.Add(syntaxDiff, 20)
 	f.Fuzz(func(t *testing.T, in string, width int) {
 		in = sanitizeBlock(in)
-		rows, rowOf := renderDiff(in, width%300)
+		rows, rowOf := renderDiff(in, width%300, false)
 		if len(rowOf) != len(splitLines(in)) {
 			t.Fatalf("rowOf %d", len(rowOf))
 		}
@@ -350,7 +350,7 @@ func BenchmarkRenderDiff(b *testing.B) {
 		b.Run(bc.name, func(b *testing.B) {
 			syntaxOn = bc.syntax
 			for b.Loop() {
-				renderDiff(in, 120)
+				renderDiff(in, 120, false)
 			}
 		})
 	}
@@ -360,12 +360,12 @@ func TestRenderDiffNarrowBar(t *testing.T) {
 	rename := "diff --git a/internal/ui/old_name.go b/internal/ui/new_name.go\nsimilarity index 100%\nrename from internal/ui/old_name.go\nrename to internal/ui/new_name.go\n"
 	mode := "diff --git a/internal/ui/some_long_name.go b/internal/ui/some_long_name.go\nold mode 100644\nnew mode 100755\n--- a/internal/ui/some_long_name.go\n+++ b/internal/ui/some_long_name.go\n@@ -1 +1 @@\n-a\n+b\n"
 	for _, width := range []int{29, 40, 120} {
-		rows, _ := renderDiff(rename, width)
+		rows, _ := renderDiff(rename, width, false)
 		got := ansi.Strip(rows[0])
 		if ansi.StringWidth(got) > width || !strings.Contains(got, "old_") || !strings.Contains(got, "new_") {
 			t.Errorf("width %d: rename bar %q", width, got)
 		}
-		rows, _ = renderDiff(mode, width)
+		rows, _ = renderDiff(mode, width, false)
 		got = ansi.Strip(rows[0])
 		if ansi.StringWidth(got) > width || !strings.Contains(got, "now executable") {
 			t.Errorf("width %d: mode bar %q", width, got)
@@ -374,7 +374,7 @@ func TestRenderDiffNarrowBar(t *testing.T) {
 }
 
 func TestRenderDiffKeepsTrailingSpacesInNames(t *testing.T) {
-	rows, _ := renderDiff("diff --git a/notes  b/notes\nrename from notes \nrename to notes\n", 0)
+	rows, _ := renderDiff("diff --git a/notes  b/notes\nrename from notes \nrename to notes\n", 0, false)
 	if got := ansi.Strip(rows[0]); got != "R  notes  → notes" {
 		t.Errorf("bar = %q", got)
 	}
@@ -386,7 +386,7 @@ func TestRenderDiffKeepsSignsWithoutColor(t *testing.T) {
 	SetTheme("dark", true, true, false)
 	diff := "diff --git a/f.go b/f.go\n--- a/f.go\n+++ b/f.go\n@@ -1,2 +1,2 @@\n same\n-old := 1\n+new := 2"
 	for _, width := range []int{30, 60, 100} {
-		rows, rowOf := renderDiff(diff, width)
+		rows, rowOf := renderDiff(diff, width, false)
 		for line, want := range map[int]string{5: "-old := 1", 6: "+new := 2"} {
 			if got := ansi.Strip(rows[rowOf[line]]); !strings.Contains(got, want) {
 				t.Errorf("width %d: row %q does not show %q", width, got, want)

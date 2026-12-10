@@ -42,7 +42,8 @@ type diffRenderer struct {
 	rowOf  []int
 	width  int // <= 0: unknown, nothing is padded or cut
 	mode   gutter
-	digits int // width of one line-number column
+	digits int  // width of one line-number column
+	split  bool // old and new side by side
 
 	addWord, delWord, num painter
 	// The painters of context, added and removed lines, one per token class;
@@ -87,8 +88,10 @@ func (p painter) paint(sb *strings.Builder, text string) {
 
 // renderDiff draws text, which must already be sanitized (sanitizeBlock), for
 // a pane width cells wide. rowOf maps every line index of text to the row that
-// shows it: file header lines collapse into one row, so the two differ.
-func renderDiff(text string, width int) (rows []string, rowOf []int) {
+// shows it: file header lines collapse into one row, so the two differ. With
+// split, hunks are drawn side by side and the two lines of a pair share a row,
+// so rowOf does not always rise.
+func renderDiff(text string, width int, split bool) (rows []string, rowOf []int) {
 	src := splitLines(text)
 	r := &diffRenderer{
 		src:   src,
@@ -99,7 +102,8 @@ func renderDiff(text string, width int) (rows []string, rowOf []int) {
 		addTok:  tokenPainters(styleAddLine, newPainter(styleAddLine)),
 		delTok:  tokenPainters(styleDelLine, newPainter(styleDelLine)),
 		addWord: newPainter(styleAddWord), delWord: newPainter(styleDelWord),
-		num: newPainter(styleGutter),
+		num:   newPainter(styleGutter),
+		split: split && width > 0,
 	}
 	for i := 0; i < len(src); {
 		switch {
@@ -208,6 +212,10 @@ lines:
 	}
 	marks := r.pairs(start, end)
 	toks := r.highlight(start, end)
+	if r.split {
+		r.hunkSplit(start, end, oldN, newN, h, marks, toks)
+		return end
+	}
 	for i = start; i < end; i++ {
 		l := r.src[i]
 		switch sign(l) {

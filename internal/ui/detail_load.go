@@ -126,7 +126,7 @@ func (a *App) onDetail(msg detailMsg) tea.Cmd {
 // diff that is not on screen.
 func (a *App) showDetailError(key string, err error) {
 	a.dt.cache, a.st.hunk.patch, a.dt.text = nil, nil, ""
-	a.dt.show(key, []string{"error: " + sanitize(errLine(err))}, nil, false)
+	a.dt.show(key, []string{"error: " + sanitize(errLine(err))}, nil, false, false)
 }
 
 // renderDetail draws the cached load at the pane's current width. The rows on
@@ -138,14 +138,15 @@ func (a *App) renderDetail() tea.Cmd {
 		return nil
 	}
 	key, gen, res, width := c.key, c.gen, c.res, a.dt.vp.Width()
+	split := a.splitAt(width)
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {
-				msg = renderedMsg{key: key, gen: gen, width: width, err: fmt.Errorf("internal error: %v", r)}
+				msg = renderedMsg{key: key, gen: gen, width: width, split: split, err: fmt.Errorf("internal error: %v", r)}
 			}
 		}()
-		rows, rowOf := drawDetail(res, width)
-		return renderedMsg{key: key, gen: gen, width: width, rows: rows, rowOf: rowOf}
+		rows, rowOf := drawDetail(res, width, split)
+		return renderedMsg{key: key, gen: gen, width: width, split: split, rows: rows, rowOf: rowOf}
 	}
 }
 
@@ -172,11 +173,12 @@ func (a *App) onResizeSettled(msg resizeSettledMsg) tea.Cmd {
 	return a.renderDetail()
 }
 
-// onRendered shows a drawn right pane, unless the load or the width moved on.
+// onRendered shows a drawn right pane, unless the load, the width or the diff
+// mode moved on.
 // The patch of a hunk diff is adopted here, with the rows it indexes.
 func (a *App) onRendered(msg renderedMsg) tea.Cmd {
 	c := a.dt.cache
-	if c == nil || msg.key != a.dt.key || msg.gen != a.dtGen || msg.gen != c.gen || msg.width != a.dt.vp.Width() {
+	if c == nil || msg.key != a.dt.key || msg.gen != a.dtGen || msg.gen != c.gen || msg.width != a.dt.vp.Width() || msg.split != a.splitAt(msg.width) {
 		return nil
 	}
 	if msg.err != nil {
@@ -184,8 +186,11 @@ func (a *App) onRendered(msg renderedMsg) tea.Cmd {
 		return nil
 	}
 	same := a.dt.shown == msg.key && a.dt.text == c.res.text
-	a.dt.show(msg.key, msg.rows, msg.rowOf, c.res.marked())
+	a.dt.show(msg.key, msg.rows, msg.rowOf, c.res.marked(), msg.split)
 	a.dt.text = c.res.text
+	if msg.split {
+		a.st.hunk.lines = false // a toggle or a resize ends line mode
+	}
 	if !c.drawn {
 		c.drawn = true
 		a.onPatch(msg.key, c.res.patch, !same)

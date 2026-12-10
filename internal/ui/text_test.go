@@ -56,7 +56,7 @@ func TestDrawDetailKeepsHunkLineIndexes(t *testing.T) {
 		want int
 	}{{nil, 1}, {head, 3}} {
 		res.head = tc.head
-		rows, rowOf := drawDetail(res, 60)
+		rows, rowOf := drawDetail(res, 60, false)
 		if got := rowOf[p.Hunks[0].Start]; got != tc.want || !strings.Contains(rows[got], "@@") {
 			t.Errorf("hunk start %d maps to row %d of %q", p.Hunks[0].Start, got, rows)
 		}

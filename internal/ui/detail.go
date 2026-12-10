@@ -20,6 +20,7 @@ type detail struct {
 	title string
 	shown string // key of the content currently in the viewport
 	text  string // loaded text of that content, to tell a reload from a change
+	split bool   // that content was drawn side by side
 
 	// cache is the latest load, nil while there is none to draw.
 	cache *detailCache
@@ -83,8 +84,9 @@ func prepareDetail(res detailResult) detailResult {
 }
 
 // drawDetail turns a prepared result into rows for a pane width cells wide.
-// It is CPU-heavy on big diffs, so it runs inside a Cmd, never in Update.
-func drawDetail(res detailResult, width int) (rows []string, rowOf []int) {
+// split draws a diff side by side. It is CPU-heavy on big diffs, so it runs
+// inside a Cmd, never in Update.
+func drawDetail(res detailResult, width int, split bool) (rows []string, rowOf []int) {
 	var head []string
 	if res.head != nil {
 		head = res.head(width)
@@ -93,7 +95,7 @@ func drawDetail(res detailResult, width int) (rows []string, rowOf []int) {
 		width = max(width-1, 1) // the hunk mark
 	}
 	if res.diff {
-		rows, rowOf = renderDiff(res.text, width)
+		rows, rowOf = renderDiff(res.text, width, split)
 	} else {
 		rows = splitLines(res.text)
 		rowOf = make([]int, len(rows))
@@ -112,7 +114,9 @@ func drawDetail(res detailResult, width int) (rows []string, rowOf []int) {
 
 // show puts drawn rows in the viewport. With marked they are kept for paint,
 // which draws them behind the hunk gutter; Update always paints afterwards.
-func (d *detail) show(key string, rows []string, rowOf []int, marked bool) {
+// split says the rows are a side-by-side diff.
+func (d *detail) show(key string, rows []string, rowOf []int, marked, split bool) {
+	d.split = split
 	d.rows, d.rowOf, d.painted = nil, nil, marks{hunkRange{-2, -2}, noHunk}
 	if marked {
 		d.rows, d.rowOf = rows, rowOf
@@ -163,12 +167,18 @@ func (d *detail) paint(sel, lines hunkRange) {
 	d.vp.SetContent(sb.String())
 }
 
-// rowsOf is the first and last row of a range of diff lines, or -1, -1.
+// rowsOf is the first and last row of a range of diff lines, or -1, -1. Rows
+// need not rise with the lines (a split diff puts a `+` beside an earlier `-`),
+// so every line of the range counts.
 func (d *detail) rowsOf(r hunkRange) (first, last int) {
 	if r.start < 0 || r.end <= r.start || r.start >= len(d.rowOf) {
 		return -1, -1
 	}
-	return d.row(r.start), d.row(r.end - 1)
+	first, last = d.rowOf[r.start], d.rowOf[r.start]
+	for _, row := range d.rowOf[r.start:min(r.end, len(d.rowOf))] {
+		first, last = min(first, row), max(last, row)
+	}
+	return first, last
 }
 
 // scrollTo puts line i of the diff at the top of the viewport.

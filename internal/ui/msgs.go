@@ -115,12 +115,13 @@ type detailMsg struct {
 	err error
 }
 
-// renderedMsg carries the right pane drawn for one width. It is dropped when
-// the load or the width has moved on.
+// renderedMsg carries the right pane drawn for one width and diff mode. It is
+// dropped when the load, the width or the mode has moved on.
 type renderedMsg struct {
 	key   string
 	gen   int
 	width int
+	split bool // drawn side by side
 	rows  []string
 	// rowOf maps a line index of the loaded text to its row.
 	rowOf []int

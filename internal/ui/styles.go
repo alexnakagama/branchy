@@ -99,6 +99,30 @@ const (
 	tokCount // how many classes there are
 )
 
+// diffMode says how diff panes are drawn.
+type diffMode int
+
+const (
+	diffAuto    diffMode = iota // side by side when the pane is wide enough
+	diffUnified                 // always unified
+	diffSplit                   // side by side wherever it fits
+)
+
+var diffDefault = diffAuto
+
+// SetDiff picks the mode diff panes start in: "split" or "unified"; anything
+// else means auto. Call it before the program starts.
+func SetDiff(name string) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "split":
+		diffDefault = diffSplit
+	case "unified":
+		diffDefault = diffUnified
+	default:
+		diffDefault = diffAuto
+	}
+}
+
 var syntaxOn = true
 
 // SetSyntax turns syntax highlighting off for "off", "0", "false" or "no";

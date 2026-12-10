@@ -286,6 +286,13 @@ Stash, Reflog, Worktrees and Tags get pills, ages colored by freshness, day sepa
 
 Out of scope for M36: a worktree `dirty` pill, day separators in Tags.
 
+## M37: Side-by-side diffs (implemented, see [ADR 0032](decisions/0032-side-by-side-diff.md))
+The detailed plan is [plans/archive/side-by-side-diff.md](plans/archive/side-by-side-diff.md).
+
+Diff panes draw old and new side by side when wide, and `|` switches between that and the unified diff.
+
+Out of scope for M37: line mode in the split view.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

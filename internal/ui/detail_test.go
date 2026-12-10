@@ -106,3 +106,21 @@ func TestFailedRedrawDropsHunks(t *testing.T) {
 		t.Errorf("a hidden hunk was staged:\n%s", got)
 	}
 }
+
+func TestRowsOf(t *testing.T) {
+	d := detail{rowOf: []int{0, 1, 2, 3, 1, 2, 4}}
+	for _, c := range []struct {
+		r           hunkRange
+		first, last int
+	}{
+		{hunkRange{1, 6}, 1, 3},  // ends below its highest row
+		{hunkRange{3, 5}, 1, 3},  // starts below its lowest row
+		{hunkRange{5, 20}, 2, 4}, // past the end
+		{hunkRange{7, 9}, -1, -1},
+		{noHunk, -1, -1},
+	} {
+		if first, last := d.rowsOf(c.r); first != c.first || last != c.last {
+			t.Errorf("rowsOf(%v) = %d, %d, want %d, %d", c.r, first, last, c.first, c.last)
+		}
+	}
+}

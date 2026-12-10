@@ -201,7 +201,7 @@ func TestBasicLightPalette(t *testing.T) {
 			t.Errorf("pale text color %v", fg)
 		}
 	}
-	rows, rowOf := renderDiff("diff --git a/f.go b/f.go\n--- a/f.go\n+++ b/f.go\n@@ -0,0 +1 @@\n+func f() {}", 100)
+	rows, rowOf := renderDiff("diff --git a/f.go b/f.go\n--- a/f.go\n+++ b/f.go\n@@ -0,0 +1 @@\n+func f() {}", 100, false)
 	if got, want := rows[rowOf[4]], styleAddLine.Render("+func f() {}"); !strings.Contains(got, strings.TrimSuffix(want, "\x1b[m")) {
 		t.Errorf("tokens colored over an untinted line: %q", got)
 	}

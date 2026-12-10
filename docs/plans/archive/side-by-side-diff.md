@@ -1,3 +1,4 @@
+Status: done 2026-12-10
 # Side-by-side diffs (M37)
 **Goal:** Every diff pane (Status, Compare, Log/Reflog/Rebase commits, Stash) can draw old and new side by side, automatically when the pane is wide and on demand with `|`.   **ADR:** `docs/decisions/0032-side-by-side-diff.md` (written at the end)
 

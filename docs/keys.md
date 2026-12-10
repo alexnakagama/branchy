@@ -6,6 +6,8 @@ Bindings are defined in `internal/ui/keys.go`. Update this file when they change
 
 Diffs are syntax highlighted; start with `BRANCHY_SYNTAX=off branchy` to turn that off.
 
+Diffs are drawn side by side (old left, new right) when the diff pane is at least 120 columns wide, and unified otherwise. `|` switches between the two for the session; start with `BRANCHY_DIFF=split` or `BRANCHY_DIFF=unified` to fix the starting choice (`auto` is the default). A pane under 70 columns is always unified.
+
 Changes made outside branchy (an editor, git in another terminal) appear on their own: when the terminal regains focus, and within a few seconds otherwise. Start with `BRANCHY_AUTOREFRESH=off branchy` to refresh only with `r`.
 
 Colors follow the terminal's background. If branchy guesses wrong (this can happen under tmux), or starts slowly because the terminal does not answer, set `BRANCHY_THEME=light` or `BRANCHY_THEME=dark`. `NO_COLOR=1` (any non-empty value) turns colors off; the focused pane is then marked with `▸`.
@@ -38,6 +40,7 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 | `r` | Refresh |
 | `:` `ctrl+p` | Command palette (see below) |
 | `ctrl+o` | Mouse on / off (see Mouse) |
+| `\|` | Diffs side by side / unified. Refused with "too narrow for split diff" in a pane under 70 columns. Typed as text in a filter. |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. `P` needs no confirm and says what it sent. If the remote is ahead it fetches and offers the `b` rebase onto the upstream (confirm); nothing is pushed until you press `P` again. |
 | `F` | Force push. The confirm (default Cancel) lists the commits overwritten on the remote and the ones sent, as of the last fetch; the push is leased on that remote commit. Refused with no upstream, or when a plain push of the branch would not go to its upstream. |
 | `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
@@ -104,7 +107,7 @@ Works on plain modifications of tracked files. Untracked, conflicted, binary, ne
 | `n` / `N` | Next / previous hunk (marked with `▌`; the pane title shows "hunk 2/5") |
 | `space` | Stage the hunk, or unstage it in the staged section |
 | `x` | Discard the hunk (confirm, default Cancel; unstaged section only) |
-| `v` | Select lines of the hunk: [line mode](#status-line-mode) |
+| `v` | Select lines of the hunk: [line mode](#status-line-mode). Needs the unified diff (`\|`) |
 | `j` `k` `g` `G` `ctrl+d` `ctrl+u` | Scroll |
 | `tab` | Back to the file list |
 
@@ -124,7 +127,7 @@ Hunk mode ends by itself when the selection moves to another file or section (fo
 | `g` `G` `ctrl+d` `ctrl+u` | Scroll |
 | `tab` | Back to the file list |
 
-A selection stays inside one hunk. After an action that works you are back in hunk mode.
+A selection stays inside one hunk. After an action that works you are back in hunk mode. Line mode also ends when the diff turns side by side (`|`, or a wider terminal).
 
 ## Log
 The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`●` commit, `○` merge, `◉` HEAD), one color per lane, and a pill for each branch, remote branch and tag on a commit (the icon tells the kinds apart; `[name]` without colors). The author is shown by first name, dimmed, and `── Today ──` style day separators split the list. The title says whether it lists `HEAD` or `all`.
