@@ -35,7 +35,7 @@ func integrateRefusal(kind string, st git.Status, op git.Operation) string {
 	switch {
 	case op == git.OpMerge:
 		return opPhrase(op) + " is already in progress: C to continue, X to abort"
-	case op == git.OpRebase || op == git.OpCherryPick:
+	case op == git.OpRebase || op == git.OpCherryPick || op == git.OpRevert:
 		return opPhrase(op) + " is already in progress: C to continue, S to skip, X to abort"
 	case op != git.OpNone:
 		return opPhrase(op) + " is already in progress: finish it outside branchy, or X to abort"
@@ -203,7 +203,7 @@ func continueRefusal(st git.Status, op git.Operation) string {
 	switch {
 	case op == git.OpNone:
 		return "nothing to continue"
-	case op != git.OpMerge && op != git.OpRebase && op != git.OpCherryPick:
+	case op != git.OpMerge && op != git.OpRebase && op != git.OpCherryPick && op != git.OpRevert:
 		return fmt.Sprintf("finish the %s outside branchy, or X to abort", op)
 	case st.HasConflict:
 		n := conflictCount(st)
@@ -223,8 +223,8 @@ func continueRefusal(st git.Status, op git.Operation) string {
 
 // skipRefusal says why `S` can't skip, or returns "" when it can.
 func skipRefusal(op git.Operation) string {
-	if op != git.OpRebase && op != git.OpCherryPick {
-		return "skip only applies to a rebase or cherry-pick in progress"
+	if op != git.OpRebase && op != git.OpCherryPick && op != git.OpRevert {
+		return "skip only applies to a rebase, cherry-pick or revert in progress"
 	}
 	return ""
 }
@@ -237,7 +237,7 @@ func opTimeout(op git.Operation) time.Duration {
 	return localTimeout
 }
 
-// continueOp handles `C`: finish the merge, rebase or cherry-pick in progress. It needs no
+// continueOp handles `C`: finish the merge, rebase, cherry-pick or revert in progress. It needs no
 // confirm: it only commits what the user resolved and staged.
 func (a *App) continueOp() tea.Cmd {
 	if a.guardBusy() {
@@ -255,7 +255,7 @@ func (a *App) continueOp() tea.Cmd {
 	return a.mutate("continue "+string(op), opTimeout(op), func(ctx context.Context) error { return a.git.Continue(ctx, op) })
 }
 
-// skipOp handles `S`: drop the commit the rebase or cherry-pick stopped on,
+// skipOp handles `S`: drop the commit the rebase, cherry-pick or revert stopped on,
 // after a confirm.
 func (a *App) skipOp() tea.Cmd {
 	if a.guardBusy() {
@@ -267,8 +267,11 @@ func (a *App) skipOp() tea.Cmd {
 		return nil
 	}
 	text := "Skip the commit being replayed?\nIts changes, including any conflict resolution, are dropped from the rebased branch."
-	if op == git.OpCherryPick {
+	switch op {
+	case git.OpCherryPick:
 		text = "Skip the commit being picked?\nIts changes, including any conflict resolution, are dropped; the commits picked before it stay."
+	case git.OpRevert:
+		text = "Skip the commit being reverted?\nIts revert, including any conflict resolution, is dropped; the reverts made before it stay."
 	}
 	return a.confirm(text, true, func() tea.Cmd {
 		return a.mutate("skip", opTimeout(op), func(ctx context.Context) error { return a.git.Skip(ctx, op) })
@@ -307,6 +310,11 @@ func bannerFor(st git.Status, op git.Operation) string {
 			return " CHERRY-PICK IN PROGRESS: " + left + ", S skip, X undo all picks "
 		}
 		return " CHERRY-PICK READY: no conflicts left, C to continue, S to skip, X to undo all picks "
+	case git.OpRevert:
+		if st.HasConflict {
+			return " REVERT IN PROGRESS: " + left + ", S skip, X abort "
+		}
+		return " REVERT READY: no conflicts left, C to continue, S to skip, X to abort "
 	case git.OpNone:
 		if st.HasConflict {
 			return " CONFLICTS: " + left + " "

@@ -19,6 +19,10 @@ func NewConfirm(text string, destructive bool) Confirm {
 	return Confirm{Text: text, Destructive: destructive, yes: !destructive}
 }
 
+// FocusCancel makes No the focused button without marking the confirm as
+// destructive.
+func (c *Confirm) FocusCancel() { c.yes = false }
+
 // Update handles a key press.
 func (c Confirm) Update(msg tea.KeyPressMsg) (Confirm, Result) {
 	switch msg.String() {

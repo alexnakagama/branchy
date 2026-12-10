@@ -6,12 +6,12 @@ import (
 	"fmt"
 )
 
-// Continue finishes an in-progress merge, rebase or cherry-pick after its conflicts were
-// resolved and staged. op is the operation the caller saw; it is refused if
+// Continue finishes an in-progress merge, rebase, cherry-pick or revert after
+// its conflicts were resolved and staged. op is the operation the caller saw; it is refused if
 // another one is in progress now. git's prepared message is used as is
 // (GIT_EDITOR=true), so no editor opens.
 func (r Runner) Continue(ctx context.Context, op Operation) error {
-	if op != OpMerge && op != OpRebase && op != OpCherryPick {
+	if op != OpMerge && op != OpRebase && op != OpCherryPick && op != OpRevert {
 		if op == OpNone {
 			return errors.New("nothing to continue")
 		}
@@ -42,15 +42,15 @@ func (r Runner) pickIsEmpty(ctx context.Context) bool {
 	return err == nil
 }
 
-// Skip drops the commit an in-progress rebase or cherry-pick stopped on and
-// goes on with the rest. The caller must confirm first: the commit's changes,
+// Skip drops the commit an in-progress rebase, cherry-pick or revert stopped on
+// and goes on with the rest. The caller must confirm first: the commit's changes,
 // including any conflict resolution, are dropped. op is the operation the
 // caller saw; it is refused if another one is in progress now.
 func (r Runner) Skip(ctx context.Context, op Operation) error {
 	if op == OpNone {
 		return errors.New("nothing to skip")
 	}
-	if op != OpRebase && op != OpCherryPick {
+	if op != OpRebase && op != OpCherryPick && op != OpRevert {
 		return fmt.Errorf("skip does not apply to a %s", op)
 	}
 	if err := r.expectInProgress(ctx, op); err != nil {

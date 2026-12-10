@@ -25,9 +25,9 @@ var (
 	kPull      = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pull (ff-only)"))
 	kPush      = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "push"))
 	kForce     = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "force push (with lease)"))
-	kAbort     = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase/cherry-pick"))
-	kContinue  = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase/cherry-pick"))
-	kSkip      = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase/cherry-pick"))
+	kAbort     = key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "abort merge/rebase/cherry-pick/revert"))
+	kContinue  = key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "continue merge/rebase/cherry-pick/revert"))
+	kSkip      = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "skip commit in rebase/cherry-pick/revert"))
 
 	kUp     = key.NewBinding(key.WithKeys("k", "up"))
 	kDown   = key.NewBinding(key.WithKeys("j", "down"))
@@ -54,9 +54,12 @@ const helpText = `Global
   P          push             F  force push (confirm lists what is overwritten)
              (asks for a remote if there are several and no upstream; if the
              remote is ahead it fetches and offers a rebase)
-  C          continue a merge, rebase or cherry-pick once conflicts are staged
-  S          skip the commit a rebase or cherry-pick stopped on (confirm)
-  X          abort an in-progress merge, rebase or cherry-pick (confirm)
+  C          continue a merge, rebase, cherry-pick or revert once conflicts
+             are staged
+  S          skip the commit a rebase, cherry-pick or revert stopped on
+             (confirm)
+  X          abort an in-progress merge, rebase, cherry-pick or revert
+             (confirm)
 
 Lists
   j k        move             g G  top / bottom   ctrl+d ctrl+u  page
@@ -105,6 +108,11 @@ Log
   y          copy the full commit hash (the terminal must allow OSC 52)
   n          new branch at the commit (no switch)
   t          tag the commit
+  V          revert the commit on HEAD (confirm; not for merges)
+  K          cherry-pick it onto HEAD (confirm; not for merges)
+  R          reset the current branch to it (pick soft / mixed / keep / hard,
+             then confirm)
+  o          check it out with a detached HEAD (confirm)
 
 Stash
   enter      apply (keeps the stash)   o  pop (drops only if clean)
@@ -149,6 +157,7 @@ var (
 	kCleanup  = key.NewBinding(key.WithKeys("c"))
 	kPick     = key.NewBinding(key.WithKeys("K"))
 	kReset    = key.NewBinding(key.WithKeys("R"))
+	kRevert   = key.NewBinding(key.WithKeys("V"))
 	kCompare  = key.NewBinding(key.WithKeys("v"))
 	kWorktree = key.NewBinding(key.WithKeys("w"))
 	kUpstream = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "set upstream"))
@@ -189,6 +198,8 @@ var (
 
 	kStash = key.NewBinding(key.WithKeys("s"))
 	kPop   = key.NewBinding(key.WithKeys("o"))
+
+	kCheckoutDetached = key.NewBinding(key.WithKeys("o"))
 )
 
 func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {

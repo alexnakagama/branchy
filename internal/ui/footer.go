@@ -168,7 +168,7 @@ func opHints(op git.Operation) []hint {
 	switch op {
 	case git.OpMerge:
 		return []hint{{"C", "continue"}, abort}
-	case git.OpRebase, git.OpCherryPick:
+	case git.OpRebase, git.OpCherryPick, git.OpRevert:
 		return []hint{{"C", "continue"}, {"S", "skip"}, abort}
 	case git.OpNone:
 		return nil

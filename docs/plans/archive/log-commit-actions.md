@@ -1,3 +1,5 @@
+Status: done 2026-12-10
+
 # Log commit actions (M38)
 **Goal:** act on the selected Log commit: revert it, reset the current branch to it, cherry-pick it onto HEAD, check it out detached.   **ADR:** to write, `docs/decisions/0033-log-commit-actions.md`
 

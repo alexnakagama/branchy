@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -114,55 +113,5 @@ func (r Runner) CreateBranchAt(ctx context.Context, name, hash string) error {
 	}
 	// Without --force, git refuses a name that is already taken.
 	_, err = r.Run(ctx, nil, "branch", "--end-of-options", name, hash)
-	return err
-}
-
-// ResetKeep moves the branch wantBranch (which must be the checked-out one) to the commit target with
-// `git reset --keep`: uncommitted changes are kept, and git refuses when the
-// move would overwrite one. wantHead and wantBranch are what the user saw when
-// confirming; the reset is refused with ErrPreviewStale if HEAD or the
-// checked-out branch changed since. It is also
-// refused on a detached or unborn HEAD and while an operation is in progress.
-func (r Runner) ResetKeep(ctx context.Context, wantBranch, wantHead, target string) error {
-	if !isFullHash(wantHead) {
-		return errors.New("no valid HEAD to check against")
-	}
-	if !isFullHash(target) {
-		return fmt.Errorf("invalid commit id %q", target)
-	}
-	head, err := r.resolveCommit(ctx, "HEAD")
-	if err != nil {
-		return err
-	}
-	if head != wantHead {
-		return fmt.Errorf("HEAD %w", ErrPreviewStale)
-	}
-	op, err := r.InProgress(ctx)
-	if err != nil {
-		return err
-	}
-	if op != OpNone {
-		return fmt.Errorf("a %s is already in progress", op)
-	}
-	st, err := r.Status(ctx)
-	if err != nil {
-		return err
-	}
-	switch {
-	case st.Detached:
-		return errors.New("HEAD is detached: switch to a branch first")
-	case st.Initial:
-		return errors.New("needs at least one commit")
-	case wantBranch == "" || st.Branch != wantBranch:
-		return fmt.Errorf("the checked-out branch %w", ErrPreviewStale)
-	}
-	got, err := r.resolveCommit(ctx, target)
-	if err != nil {
-		return fmt.Errorf("commit %s: %w", target[:7], err)
-	}
-	if got != target {
-		return fmt.Errorf("commit %s: unexpected id %s", target[:7], got)
-	}
-	_, err = r.Run(ctx, nil, "reset", "--keep", "--end-of-options", target, "--")
 	return err
 }

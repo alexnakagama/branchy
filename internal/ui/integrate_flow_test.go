@@ -288,5 +288,5 @@ func TestContinueSkipRefusals(t *testing.T) {
 func TestHelpShowsContinueAndSkip(t *testing.T) {
 	a, _ := startIsolated(t)
 	press(t, a, "?")
-	mustContain(t, a, "continue a merge, rebase or cherry-pick", "skip the commit a rebase or cherry-pick stopped on")
+	mustContain(t, a, "continue a merge, rebase, cherry-pick or revert", "skip the commit a rebase, cherry-pick or revert")
 }

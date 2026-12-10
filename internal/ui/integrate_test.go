@@ -106,7 +106,7 @@ func TestPreviewText(t *testing.T) {
 	}
 }
 
-func TestContinueAndSkipRefusal(t *testing.T) {
+func TestContinueRefusalAndSkipRefusal(t *testing.T) {
 	cases := []struct {
 		name string
 		st   git.Status
@@ -117,7 +117,9 @@ func TestContinueAndSkipRefusal(t *testing.T) {
 		{"cherry-pick ready", git.Status{}, git.OpCherryPick, ""},
 		{"cherry-pick conflict", git.Status{HasConflict: true, Files: []git.FileChange{conflicted}}, git.OpCherryPick,
 			"1 conflicted file left: resolve it and stage it with space in Status"},
-		{"revert", git.Status{}, git.OpRevert, "finish the revert outside branchy, or X to abort"},
+		{"revert ready", git.Status{}, git.OpRevert, ""},
+		{"revert conflict", git.Status{HasConflict: true, Files: []git.FileChange{conflicted}}, git.OpRevert,
+			"1 conflicted file left: resolve it and stage it with space in Status"},
 		{"am", git.Status{}, git.OpAm, "finish the am outside branchy, or X to abort"},
 		{"merge conflicts", git.Status{HasConflict: true, Files: []git.FileChange{conflicted, conflicted, modified}}, git.OpMerge,
 			"2 conflicted files left: resolve them and stage with space in Status"},
@@ -134,12 +136,12 @@ func TestContinueAndSkipRefusal(t *testing.T) {
 		}
 	}
 
-	for _, op := range []git.Operation{git.OpNone, git.OpMerge, git.OpRevert, git.OpAm} {
+	for _, op := range []git.Operation{git.OpNone, git.OpMerge, git.OpAm} {
 		if skipRefusal(op) == "" {
 			t.Errorf("skip during %q: want a refusal", op)
 		}
 	}
-	for _, op := range []git.Operation{git.OpRebase, git.OpCherryPick} {
+	for _, op := range []git.Operation{git.OpRebase, git.OpCherryPick, git.OpRevert} {
 		if r := skipRefusal(op); r != "" {
 			t.Errorf("skip during a %s: %q", op, r)
 		}
@@ -160,7 +162,8 @@ func TestBannerAndHints(t *testing.T) {
 		{"rebase ready", git.Status{}, git.OpRebase, []string{"REBASE READY", "no conflicts left, C to continue", "S to skip"}},
 		{"cherry-pick conflicts", conflict, git.OpCherryPick, []string{"CHERRY-PICK IN PROGRESS", "1 conflicted, O/T/e/space", "S skip", "X undo all picks"}},
 		{"cherry-pick ready", git.Status{}, git.OpCherryPick, []string{"CHERRY-PICK READY", "C to continue", "S to skip", "X to undo all picks"}},
-		{"revert", git.Status{}, git.OpRevert, []string{"REVERT IN PROGRESS: finish it outside branchy, or X to abort"}},
+		{"revert conflicts", conflict, git.OpRevert, []string{"REVERT IN PROGRESS", "1 conflicted, O/T/e/space", "S skip", "X abort"}},
+		{"revert ready", git.Status{}, git.OpRevert, []string{"REVERT READY", "C to continue", "S to skip"}},
 		{"stray conflict", conflict, git.OpNone, []string{"CONFLICTS: 1 conflicted, O/T/e/space"}},
 	}
 	for _, c := range cases {
@@ -180,6 +183,9 @@ func TestBannerAndHints(t *testing.T) {
 
 	if !strings.Contains(drawn(opHints(git.OpCherryPick)), "S skip") {
 		t.Error("the cherry-pick footer must offer skip")
+	}
+	if h := drawn(opHints(git.OpRevert)); !strings.Contains(h, "C continue") || !strings.Contains(h, "S skip") {
+		t.Errorf("the revert footer must offer continue and skip: %q", h)
 	}
 	if opHints(git.OpNone) != nil || !strings.Contains(drawn(opHints(git.OpRebase)), "S skip") ||
 		strings.Contains(drawn(opHints(git.OpMerge)), "S skip") || !strings.Contains(drawn(opHints(git.OpMerge)), "C continue") {

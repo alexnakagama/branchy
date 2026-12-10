@@ -43,9 +43,9 @@ Dialogs and the command palette ignore the mouse, so a confirm is only answered 
 | `\|` | Diffs side by side / unified. Refused with "too narrow for split diff" in a pane under 70 columns. Typed as text in a filter. |
 | `f` `p` `P` | Fetch / pull (fast-forward only) / push. A branch with no upstream is pushed to the only remote; with several, `P` asks which (type its name), pushes and sets the upstream. `P` needs no confirm and says what it sent. If the remote is ahead it fetches and offers the `b` rebase onto the upstream (confirm); nothing is pushed until you press `P` again. |
 | `F` | Force push. The confirm (default Cancel) lists the commits overwritten on the remote and the ones sent, as of the last fetch; the push is leased on that remote commit. Refused with no upstream, or when a plain push of the branch would not go to its upstream. |
-| `C` | Continue the merge, rebase or cherry-pick in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
-| `S` | Skip the commit a rebase or cherry-pick stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
-| `X` | Abort an in-progress merge, rebase or cherry-pick (confirm); for a cherry-pick it undoes every commit picked in that run |
+| `C` | Continue the merge, rebase, cherry-pick or revert in progress, once its conflicts are resolved and staged (no confirm; git's prepared message is used) |
+| `S` | Skip the commit a rebase, cherry-pick or revert stopped on (confirm, default Cancel: its changes and any resolution are dropped) |
+| `X` | Abort an in-progress merge, rebase, cherry-pick or revert (confirm); for a cherry-pick it undoes every commit picked in that run |
 | `q`, `ctrl+c` | Quit |
 
 ## Navigation (all lists)
@@ -76,7 +76,7 @@ Checklist keys: `j`/`k` move, `space` toggles, `a` ticks every row that is not r
 
 Before `m`/`b`/`K` ask anything they refuse: an operation already in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files (untracked files are fine). "Already up to date" is reported without a confirm. If HEAD or the branch moves while the confirm is open, the operation is refused with "changed since the preview; refresh".
 
-While a merge, rebase or cherry-pick is in progress the banner says what is left: "N conflicted, O/T/e/space in Status" (see [Status](#status)) or "no conflicts left, C to continue". The footer shows `C`/`S`/`X`.
+While a merge, rebase, cherry-pick or revert is in progress the banner says what is left: "N conflicted, O/T/e/space in Status" (see [Status](#status)) or "no conflicts left, C to continue". The footer shows `C`/`S`/`X`.
 
 ## Status
 | Key | Action |
@@ -92,7 +92,7 @@ While a merge, rebase or cherry-pick is in progress the banner says what is left
 | `O` / `T` | Conflicted file only: take ours / theirs whole and stage it (confirm, default Cancel; the confirm says what that side is, which swaps in a rebase). A side that has no version of the file deletes it, and the confirm says DELETE. |
 | `e` | Conflicted file only: open it in your git editor (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`). It does not mark the file resolved; `space` does (confirm). |
 
-`O`/`T`/`e` work after a merge, rebase, cherry-pick or stash pop. Symlink and submodule conflicts are refused. `O`/`T` are also refused if the file is no longer conflicted or the operation in progress changed since the confirm opened.
+`O`/`T`/`e` work after a merge, rebase, cherry-pick, revert or stash pop. Symlink and submodule conflicts are refused. `O`/`T` are also refused if the file is no longer conflicted or the operation in progress changed since the confirm opened.
 
 ### Status: committed, not pushed
 Below the working-tree files, rows tagged `unpushed` list what your local commits change that isn't pushed: one row per file, with net `+`/`−` counts, from the merge-base with the upstream (so commits only on the remote don't show). Without a usable upstream (none, gone, or detached HEAD) the default branch is the base, and the diff title says "(no upstream) vs main". The diff pane shows the file across all those commits.
@@ -139,6 +139,19 @@ The newest 500 commits with git's `--graph` lanes drawn in box-drawing glyphs (`
 | `t` | Tag the selected commit (name prompt, then a message editor; see Tags) |
 | `y` | Copy the full commit hash |
 | `n` | New branch at the commit (prompt for the name; no switch) |
+| `V` | Revert the commit: add a new commit on HEAD that undoes it, with git's default message (confirm) |
+| `K` | Cherry-pick the commit onto HEAD (confirm) |
+| `R` | Reset the current branch to the commit: pick a mode (`j`/`k`, `enter`; table below), then confirm (default Cancel for every mode) |
+| `o` | Check the commit out with a detached HEAD (confirm). git refuses if local changes would be overwritten |
+
+| Reset mode | Index | Files |
+|---|---|---|
+| `soft` | kept | kept |
+| `mixed` | reset (nothing stays staged) | kept |
+| `keep` | reset | updated; uncommitted changes are kept, and git refuses if they overlap |
+| `hard` | reset | updated; uncommitted changes are **discarded** |
+
+`V` and `K` refuse a merge commit, an operation in progress, a detached HEAD, a branch with no commits, and staged or unstaged changes to tracked files. Conflicts use `C`/`S`/`X`. `R` refuses an operation in progress, a detached HEAD and a branch with no commits; `o` refuses only an operation in progress. `V`, `K` and `R` need HEAD among the loaded commits (else "press a"), and are refused if HEAD moves while the dialog is open.
 
 `y` sends the hash to the terminal with OSC 52. Some terminals ignore it, and tmux needs `set -g set-clipboard on`; branchy gets no answer, so it says "copied" either way.
 
@@ -161,7 +174,7 @@ HEAD's reflog (newest 500), with the branches deleted in this session (`d`, `D` 
 |---|---|
 | `enter` | Toggle patch vs stat in the detail pane |
 | `n` | New branch at the selected entry, without switching (prompt; a deleted branch's name is prefilled). git refuses a name that already exists, or a commit that `gc` has pruned. |
-| `R` | Reset the current branch to the selected reflog entry with `reset --keep` (confirm, default Cancel). Uncommitted changes are kept; git refuses if they overlap. Refused on a detached or unborn HEAD, during a merge, rebase or cherry-pick, on a deleted row (use `n`), and when the entry is already HEAD. If HEAD moves while the confirm is open: "changed since the preview; refresh". |
+| `R` | Reset the current branch to the selected reflog entry with `reset --keep` (confirm, default Cancel). Uncommitted changes are kept; git refuses if they overlap. Refused on a detached or unborn HEAD, during a merge, rebase, cherry-pick or revert, on a deleted row (use `n`), and when the entry is already HEAD. If HEAD moves while the confirm is open: "changed since the preview; refresh". |
 
 ## Worktrees
 The main worktree first, then the linked ones, each with its directory name, branch (or `detached <hash>`) and the tags `main`, `current` (where branchy runs), `locked` and `prunable` (directory gone; shown dim). The detail pane has the full path and recent commits.

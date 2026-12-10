@@ -293,6 +293,13 @@ Diff panes draw old and new side by side when wide, and `|` switches between tha
 
 Out of scope for M37: line mode in the split view.
 
+## M38: Log commit actions (implemented, see [ADR 0033](decisions/0033-log-commit-actions.md))
+The detailed plan is [plans/archive/log-commit-actions.md](plans/archive/log-commit-actions.md).
+
+On the selected Log commit, `V` reverts it, `K` cherry-picks it onto HEAD, `R` resets the current branch to it (soft, mixed, keep or hard) and `o` checks it out detached.
+
+Out of scope for M38: reverting or cherry-picking merge commits, several commits at once, editing the revert message.
+
 ## Out of scope for the MVP
 Submodules. (Interactive rebase moved to M17.) (Continuing a merge or rebase moved to M9.) (Stash moved to M7, hunk-level staging to M8.)
 

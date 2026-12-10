@@ -333,3 +333,40 @@ func TestChecklistMarksDangerInText(t *testing.T) {
 		t.Errorf("view:\n%s", got)
 	}
 }
+
+func TestChoice(t *testing.T) {
+	its := []ChoiceItem{{Label: "soft", Hint: "keep all"}, {Label: "hard", Hint: "discard all"}}
+	run := func(keys ...string) (Choice, Result) {
+		c, res := NewChoice("Reset", its), Pending
+		for _, key := range keys {
+			c, res = c.Update(k(key))
+		}
+		return c, res
+	}
+	if c, res := run("enter"); res != Accepted || c.Selected() != 0 {
+		t.Errorf("enter takes the first row: %v %d", res, c.Selected())
+	}
+	if c, res := run("j", "j", "j", "enter"); res != Accepted || c.Selected() != 1 {
+		t.Errorf("j stops at the last row: %v %d", res, c.Selected())
+	}
+	if c, _ := run("j", "k", "k"); c.Selected() != 0 {
+		t.Errorf("k stops at the first row: %d", c.Selected())
+	}
+	for _, key := range []string{"esc", "ctrl+c"} {
+		if _, res := run(key); res != Cancelled {
+			t.Errorf("%s: %v", key, res)
+		}
+	}
+	c, _ := run("j")
+	out := c.View(testTheme, 80, 20)
+	for _, w := range []string{"Reset", "soft", "> hard", "discard all"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("view is missing %q:\n%s", w, out)
+		}
+	}
+	empty := NewChoice("t", nil)
+	if _, res := empty.Update(k("enter")); res != Pending {
+		t.Errorf("an empty list can't be accepted: %v", res)
+	}
+	_ = empty.View(testTheme, 80, 20) // must not panic
+}

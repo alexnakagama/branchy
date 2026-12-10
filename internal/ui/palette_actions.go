@@ -159,6 +159,10 @@ func (a *App) actions() []action {
 		add("Copy commit hash", kCopy, selection)
 		add("New branch at commit", kNew, idle, selection)
 		add("Tag this commit", kTag, idle, selection)
+		add("Revert commit", kRevert, idle, selection)
+		add("Cherry-pick onto HEAD", kPick, idle, selection)
+		add("Reset current branch here", kReset, idle, selection)
+		add("Check out commit (detached)", kCheckoutDetached, idle, selection)
 		filter()
 	case viewStash:
 		section = "Stash"

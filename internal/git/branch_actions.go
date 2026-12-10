@@ -56,6 +56,27 @@ func (r Runner) Switch(ctx context.Context, name string) error {
 	return err
 }
 
+// CheckoutDetached checks out the commit hash (a full id) with a detached HEAD.
+// It is refused while an operation is in progress, and git refuses when local
+// changes would be overwritten.
+func (r Runner) CheckoutDetached(ctx context.Context, hash string) error {
+	if !isFullHash(hash) {
+		return fmt.Errorf("invalid commit id %q", hash)
+	}
+	op, err := r.InProgress(ctx)
+	if err != nil {
+		return err
+	}
+	if op != OpNone {
+		return fmt.Errorf("a %s is already in progress", op)
+	}
+	if _, err := r.resolveCommit(ctx, hash); err != nil {
+		return fmt.Errorf("commit %s: %w", hash[:7], err)
+	}
+	_, err = r.Run(ctx, nil, "switch", "--detach", "--end-of-options", hash)
+	return err
+}
+
 // SwitchTrack creates a local branch tracking a remote-tracking branch and
 // checks it out. b must be a remote branch.
 func (r Runner) SwitchTrack(ctx context.Context, b Branch) error {

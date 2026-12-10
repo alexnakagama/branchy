@@ -12,12 +12,15 @@ type modal struct {
 	prompt    *components.Prompt
 	editor    *components.Editor
 	checklist *components.Checklist
+	choice    *components.Choice
 	// accept runs when the dialog is accepted; value is the prompt or editor text.
 	accept func(value string) tea.Cmd
 	// onCancel, if set, gets the text of a cancelled prompt or editor.
 	onCancel func(value string)
 	// acceptSel runs when a checklist is accepted, with the ticked rows.
 	acceptSel func(selected []int) tea.Cmd
+	// acceptChoice runs when a choice is accepted, with the picked row.
+	acceptChoice func(int) tea.Cmd
 }
 
 func (a *App) confirm(text string, destructive bool, onYes func() tea.Cmd) tea.Cmd {
@@ -36,6 +39,15 @@ func (a *App) openPrompt(title, initial string, validate func(string) error, onO
 	p, cmd := components.NewPrompt(theme, title, initial, validate)
 	a.modal = &modal{prompt: &p, accept: onOK}
 	return cmd
+}
+
+func (a *App) openChoice(title string, items []components.ChoiceItem, onPick func(int) tea.Cmd) tea.Cmd {
+	if a.guardBusy() {
+		return nil
+	}
+	c := components.NewChoice(title, items)
+	a.modal = &modal{choice: &c, acceptChoice: onPick}
+	return nil
 }
 
 func (a *App) modalUpdate(msg tea.Msg) tea.Cmd {
@@ -73,12 +85,23 @@ func (a *App) modalUpdate(msg tea.Msg) tea.Cmd {
 		var c components.Checklist
 		c, res = m.checklist.Update(k)
 		m.checklist = &c
+	case m.choice != nil:
+		k, ok := msg.(tea.KeyPressMsg)
+		if !ok {
+			return nil
+		}
+		var c components.Choice
+		c, res = m.choice.Update(k)
+		m.choice = &c
 	}
 	switch res {
 	case components.Accepted:
 		a.modal = nil
 		if m.checklist != nil {
 			return m.acceptSel(m.checklist.Selected())
+		}
+		if m.choice != nil {
+			return m.acceptChoice(m.choice.Selected())
 		}
 		return m.accept(text)
 	case components.Cancelled:
@@ -100,6 +123,8 @@ func (a *App) modalView(bodyH int) string {
 		return m.prompt.View(theme, a.width)
 	case m.checklist != nil:
 		return m.checklist.View(theme, a.width, bodyH)
+	case m.choice != nil:
+		return m.choice.View(theme, a.width, bodyH)
 	default:
 		return m.editor.View(theme, a.width, bodyH)
 	}

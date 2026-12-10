@@ -239,6 +239,26 @@ func (v *logView) selected() (git.Commit, bool) {
 	return git.Commit{}, false
 }
 
+// selectedRow is the row of the selected commit, which knows its parents.
+func (v *logView) selectedRow() (logRow, bool) {
+	if i := v.list.selected(); i >= 0 && i < len(v.rows) && v.rows[i].IsCommit {
+		return v.rows[i], true
+	}
+	return logRow{}, false
+}
+
+// head is the id of the commit HEAD points at, if it is among the loaded rows.
+func (v *logView) head() (string, bool) {
+	for _, r := range v.rows {
+		for _, ref := range r.Refs {
+			if r.IsCommit && ref.Kind == git.RefHead {
+				return r.Commit.Hash, true
+			}
+		}
+	}
+	return "", false
+}
+
 // title names the view and the scope of what it lists.
 func (v *logView) title() string {
 	if v.shownAll {
@@ -329,6 +349,14 @@ func (a *App) logKey(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.SetClipboard(c.Hash)
 	case key.Matches(msg, kTag):
 		return a.openTagCreate(c.Hash, c.Short)
+	case key.Matches(msg, kRevert):
+		return a.logAct(kindRevert)
+	case key.Matches(msg, kPick):
+		return a.logAct(kindPick)
+	case key.Matches(msg, kReset):
+		return a.logReset()
+	case key.Matches(msg, kCheckoutDetached):
+		return a.logCheckout()
 	case key.Matches(msg, kNew):
 		return a.branchAt(sanitize(c.Short)+" ("+clip(sanitize(c.Subject), 60)+")", c.Hash, "")
 	}
