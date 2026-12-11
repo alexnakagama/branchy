@@ -33,6 +33,8 @@ Destructive actions, such as deleting a branch, discarding changes or force push
 go install github.com/alexnakagama/branchy/cmd/branchy@latest
 ```
 
+Or download a Linux or macOS binary from the [releases page](https://github.com/alexnakagama/branchy/releases).
+
 Or build from source:
 
 ```sh
