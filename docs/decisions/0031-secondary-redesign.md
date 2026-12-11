@@ -10,7 +10,8 @@ Stash, Reflog, Worktrees and Tags get the look of Log, Branches, Status and Comm
 | What | Chip pair |
 |---|---|
 | Stash branch | Local |
-| Tag `annotated`, tag name in the detail | Tag |
+
+Tag `annotated` and the tag name in the detail pane are not pills, only text in the tag color.
 
 Worktree markers and the branch in the worktree card are not pills either, only colored text: `main` accent, `current` green, `locked` yellow, `prunable` red; the card's branch is accent for the current worktree, else green.
 

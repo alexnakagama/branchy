@@ -207,7 +207,7 @@ The main worktree first, then the linked ones, each with its directory name, bra
 | `c` | Prune the entries whose directory is gone (confirm, default Cancel) |
 
 ## Tags
-Tags, newest first, each with its name, an `annotated` pill on annotated tags, the short target, the age and the subject. The detail pane has the target, tagger, date, the full message and the commits at the target.
+Tags, newest first, each with its name, `annotated` in colored text on annotated tags, the short target, the age and the subject. The detail pane has the target, tagger, date, the full message and the commits at the target.
 
 | Key | Action |
 |---|---|

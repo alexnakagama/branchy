@@ -43,13 +43,13 @@ func (v *tagsView) set(tags []git.Tag) {
 	}
 }
 
-// tagBadge is the pill that follows the name of an annotated tag: one with a
+// tagBadge is the colored word that follows the name of an annotated tag: one with a
 // message and a tagger.
 func tagBadge(t git.Tag) string {
 	if !t.Annotated {
 		return ""
 	}
-	return " " + pill("annotated", styleRefTag, styleChipTag, styleChipEdgeTag)
+	return " " + styleRefTag.Render("annotated")
 }
 
 func (v *tagsView) age(t git.Tag) string {
@@ -260,7 +260,7 @@ func (a *App) tagDetail() (string, string, detailLoader) {
 	}
 }
 
-// tagHead draws the card of a tag: its name as a pill, what it points at and
+// tagHead draws the card of a tag: its name in the tag color, what it points at and
 // who made it.
 func tagHead(t git.Tag) func(width int) []string {
 	return func(width int) []string {
@@ -274,7 +274,7 @@ func tagHead(t git.Tag) func(width int) []string {
 		}
 		rows = append(rows, kv("date", relTime(t.Date)))
 		out := kvBlock(rows, width)
-		out[0] = kvLine("tag", maxKeyWidth(rows), pill(sanitize(t.Name), styleRefTag, styleChipTag, styleChipEdgeTag), width)
+		out[0] = kvLine("tag", maxKeyWidth(rows), styleRefTag.Render(sanitize(t.Name)), width)
 		return append(out, "")
 	}
 }
