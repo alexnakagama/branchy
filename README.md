@@ -50,6 +50,8 @@ BRANCHY_ICONS=unicode branchy    # without a Nerd Font
 BRANCHY_SYNTAX=off branchy       # diffs without syntax highlighting
 BRANCHY_THEME=light branchy      # or dark, when the guess is wrong
 BRANCHY_MOUSE=off branchy        # leave the mouse to the terminal (ctrl+o toggles it)
+branchy --version                # print the version (or -v)
+branchy --help                   # list the flags (or -h)
 ```
 
 branchy needs a repository with a work tree (bare repositories are not supported) and a terminal of at least 60x15.

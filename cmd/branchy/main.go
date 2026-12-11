@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -26,18 +27,25 @@ func main() {
 }
 
 func run() error {
-	dir := flag.String("C", ".", "run as if started in `dir`")
-	noForge := flag.Bool("no-forge", false, "don't ask GitHub (through gh) for pull requests")
-	flag.Parse()
+	opt, err := parseFlags(os.Args[1:], os.Stdout)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return nil
+	case err != nil:
+		return err
+	case opt.version:
+		fmt.Println(versionString(debug.ReadBuildInfo()))
+		return nil
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	root, err := git.RepoRoot(ctx, *dir)
+	root, err := git.RepoRoot(ctx, opt.dir)
 	cancel()
 	switch {
 	case errors.Is(err, git.ErrNotARepo):
-		return fmt.Errorf("%s is not inside a git repository", *dir)
+		return fmt.Errorf("%s is not inside a git repository", opt.dir)
 	case errors.Is(err, git.ErrBareRepo):
-		return fmt.Errorf("%s is a bare repository; branchy needs a work tree", *dir)
+		return fmt.Errorf("%s is a bare repository; branchy needs a work tree", opt.dir)
 	case err != nil:
 		return err
 	}
@@ -47,7 +55,7 @@ func run() error {
 	defer stop()
 	// Users without a Nerd Font set BRANCHY_ICONS=unicode.
 	ui.SetIcons(os.Getenv("BRANCHY_ICONS"))
-	ui.SetForge(!*noForge)
+	ui.SetForge(!opt.noForge)
 	ui.SetSyntax(os.Getenv("BRANCHY_SYNTAX"))           // "off" turns highlighting off
 	ui.SetAutoRefresh(os.Getenv("BRANCHY_AUTOREFRESH")) // "off" leaves refreshing to `r`
 	ui.SetMouse(os.Getenv("BRANCHY_MOUSE"))             // "off" leaves the mouse to the terminal
