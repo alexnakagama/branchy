@@ -90,3 +90,7 @@ Built with [Bubble Tea](https://charm.land), Bubbles and Lip Gloss. branchy runs
 - [Conventions](docs/conventions.md)
 - [Roadmap](docs/roadmap.md)
 - [Decision records](docs/decisions/)
+
+## License
+
+[MIT](LICENSE)
