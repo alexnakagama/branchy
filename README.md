@@ -70,7 +70,7 @@ Press `?` inside the app for help. The most common keys:
 
 | Key | Action |
 |---|---|
-| `1`–`6` | Branches / Status / Log / Stash / Reflog / Worktrees |
+| `1`–`7` | Branches / Status / Log / Stash / Reflog / Worktrees / Tags |
 | `j` `k` | Move |
 | `/` | Filter the list |
 | `tab` | Switch between list and detail pane |
