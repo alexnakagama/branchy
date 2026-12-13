@@ -6,6 +6,10 @@
   A branch-centric git TUI. Branches are the home screen; everything else is one key away.
 </p>
 
+<p align="center">
+  <img src="assets/branchy-demo.gif" alt="branchy demo: browsing branches, staging and committing, the log graph, comparing a branch and the command palette" width="100%">
+</p>
+
 ## Features
 
 - **Branches first:** local and remote branches with ahead/behind, last commit and a `merged` tag. Switch, create, rename, delete and set upstreams.
